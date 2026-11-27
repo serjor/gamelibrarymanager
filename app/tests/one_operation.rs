@@ -82,8 +82,7 @@ async fn the_next_operation_does_not_inherit_the_cancel_of_the_operation_before(
 /// nobody who asked for it, and the right stayed taken for ever.
 ///
 /// The future here waits and never ends, and the timeout drops it where it
-/// waits, which is what Tauri does with the future of a command that has no
-/// window. It measures no time: the limit only makes the drop occur, and the
+/// waits, which is what occurs to an operation whose caller goes away. It measures no time: the limit only makes the drop occur, and the
 /// assertions are about the state after it.
 #[tokio::test]
 async fn a_command_that_goes_away_frees_the_right_and_the_flag() {

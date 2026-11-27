@@ -53,10 +53,14 @@ struct RawPrice {
 
 And it becomes text once, where it is painted:
 
-```ts
-export function money(cents: number, currency: string): string {
-  return new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(cents / 100);
-}
+```rust
+// The arithmetic is with integers from start to end. The division gives the
+// units and the remainder gives the cents: no floating point touches them.
+let amount = if has_no_cents(&code) {
+    group_unsigned((cents + 50) / 100)
+} else {
+    format!("{}.{:02}", group_unsigned(cents / 100), cents % 100)
+};
 ```
 
 ### ❌ Bad
@@ -79,10 +83,11 @@ amount REAL NOT NULL
 let cut = 100 - (price * 100 / regular);
 ```
 
-```tsx
-// A quantity with no currency: it is shown in euros for no reason, and a user
-// who buys in pounds sees a price that is not their price.
-<span>{(price.amount / 100).toFixed(2)} €</span>
+```rust
+// A quantity with no currency, through floating point: it is shown in euros
+// for no reason, and a user who buys in pounds sees a price that is not their
+// price.
+div().child(format!("{:.2} €", price.amount as f64 / 100.0))
 ```
 
 ## 🧐 Real world examples
@@ -93,10 +98,9 @@ let cut = 100 - (price * 100 / regular);
   — the two forms that arrive, and which one is read.
 - [`migrations/0007_prices.up.sql`](../../migrations/0007_prices.up.sql) — the
   columns are `INTEGER`, and the currency is next to them.
-- [`src/features/wishlist/prices.ts`](../../src/features/wishlist/prices.ts) —
-  `money` is the only place where an amount becomes text.
-- [`src/features/wishlist/prices.test.ts`](../../src/features/wishlist/prices.test.ts)
-  — the same amount in two currencies is not written the same way.
+- [`app/src/view/prices.rs`](../../app/src/view/prices.rs) — `money` is the
+  only place where an amount becomes text. Its tests are in the same file: the
+  same amount in two currencies is not written the same way.
 
 ## 🔗 Related agreements
 

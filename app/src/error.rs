@@ -31,8 +31,8 @@ pub enum AppError {
     Busy,
 }
 
-// Tauri must serialise the error to send it to the frontend. It sends the
-// message and nothing else: an error is not a place to show internal state.
+// A report that is written out carries the error as its message and nothing
+// else: an error is not a place to show internal state.
 impl Serialize for AppError {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&self.to_string())

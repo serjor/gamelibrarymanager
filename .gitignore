@@ -1,8 +1,8 @@
 /target
-/dist
-node_modules
 *.db
 *.db-journal
 .env
 .DS_Store
-/src-tauri/gen/schemas
+/dist-packages
+node_modules
+/dist

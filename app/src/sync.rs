@@ -7,7 +7,7 @@
 //!
 //! It takes its collaborators and does not get them from the global state: thus
 //! you can test it from end to end against a pretend server and a real database,
-//! with no start of Tauri.
+//! with no window.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -37,7 +37,7 @@ pub struct SyncProgress {
     pub total: usize,
 }
 
-/// Receives the progress. A trait and not the `AppHandle` of Tauri, so that you
+/// Receives the progress. A trait and not a handle of the window, so that you
 /// can test the use case without you start the application.
 pub trait ProgressSink: Send + Sync {
     fn report(&self, progress: SyncProgress);
@@ -105,7 +105,7 @@ pub async fn sync_all(
 ///
 /// It takes its collaborators instead of the global state so that the switch
 /// and the isolation between stores can be proved against a pretend server and
-/// a real database, without starting Tauri.
+/// a real database, with no window.
 pub async fn sync_stores(
     db: &Database,
     secrets: &dyn SecretStore,

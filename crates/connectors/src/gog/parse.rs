@@ -120,8 +120,8 @@ pub fn parse_products(body: &str) -> HashMap<String, ProductInfo> {
 }
 
 /// GOG gives the images with no scheme (`//images-4.gog-statics.com/…`). If you
-/// keep them unchanged, the webview would resolve them against `tauri://` and
-/// would load none of them.
+/// keep them unchanged, they are not an address that the interface can ask
+/// for, and it would load none of them.
 fn with_scheme(url: &str) -> String {
     match url.strip_prefix("//") {
         Some(rest) => format!("https://{rest}"),
@@ -221,8 +221,8 @@ mod tests {
 
     #[test]
     fn the_image_with_no_scheme_is_completed() {
-        // GOG gives them as `//images-4.gog-statics.com/…`. Unchanged, the
-        // webview would resolve them against `tauri://` and would load none.
+        // GOG gives them as `//images-4.gog-statics.com/…`. Unchanged, they
+        // are not an address that the interface can ask for.
         let products = parse_products(
             r#"[{"id":1,"title":"X",
                  "images":{"logo":"//images-4.gog-statics.com/abc_glx_logo.jpg"},

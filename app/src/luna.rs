@@ -11,7 +11,7 @@
 //!
 //! It takes its collaborators and does not get them from the global state, as
 //! the prices do: thus you can test it from end to end against a pretend server
-//! and a real database, with no start of Tauri.
+//! and a real database, with no window.
 
 use metadata::LunaClient;
 use metadata::luna::LunaRegion;

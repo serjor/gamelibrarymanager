@@ -14,6 +14,9 @@ on:
 permissions:
   contents: write
 
+env:
+  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
 jobs:
   release:
     strategy:
@@ -26,34 +29,42 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Tauri system dependencies
+      - name: System dependencies of GPUI and of the login window
         if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev \
-            librsvg2-dev libayatana-appindicator3-dev
-      - run: bun install --frozen-lockfile
-      - name: Build and upload the installers
-        uses: tauri-apps/tauri-action@v0.6.2
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libgtk-3-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev \
+            libfontconfig-dev libfreetype-dev libvulkan1
+      # The version is fixed: the names of the files that the `assets` job
+      # looks for come from this program.
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --version 0.11.8 --locked
+      - name: Build the application
+        run: cargo build --release --locked -p gamelibrarymanager
+      # The configuration is in `app/Cargo.toml`, under
+      # `[package.metadata.packager]`.
+      - name: Make the installers
+        run: cargo packager --release -p gamelibrarymanager
+      - name: Upload the installers to a draft release
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          projectPath: .
-          tagName: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-          releaseName: Game Library Manager ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-          releaseBody: |
-            Download the file for your system:
-
-            - **Windows**: `Game.Library.Manager_<version>_x64-setup.exe`. The `.msi` is the same application for an installation managed by an administrator.
-            - **Linux**: `Game.Library.Manager_<version>_amd64.AppImage`. Make it executable (`chmod +x`) and start it. The `.deb` and the `.rpm` are for the package manager of your distribution.
-            - **macOS**: `Game.Library.Manager_<version>_aarch64.dmg`.
-          releaseDraft: true
-          prerelease: false
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft \
+              --title "Game Library Manager $TAG" \
+              --notes-file .github/release-notes.md || true
+          shopt -s nullglob
+          files=(dist-packages/*.exe dist-packages/*.msi dist-packages/*.AppImage \
+                 dist-packages/*.deb dist-packages/*.dmg)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::cargo-packager made no installer on ${{ matrix.os }}"
+            exit 1
+          fi
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
 
   # A release that has no Windows installer or no AppImage is not complete. The
   # matrix does not stop the other systems when one fails (fail-fast: false), so
@@ -67,12 +78,11 @@ jobs:
       - name: The release has the Windows installer and the AppImage
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
           assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
           echo "$assets"
           missing=0
-          for pattern in '_x64-setup\.exe$' '_amd64\.AppImage$'; do
+          for pattern in '_x64-setup\.exe$' '\.AppImage$'; do
             if ! grep -qE "$pattern" <<< "$assets"; then
               echo "::error::The release $TAG has no file that matches $pattern"
               missing=1
@@ -82,5 +92,4 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false

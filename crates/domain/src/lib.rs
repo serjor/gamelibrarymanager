@@ -1,8 +1,8 @@
-//! Domain core: entities and rules. No network, no database, no Tauri.
+//! Domain core: entities and rules. No network, no database, no interface.
 //!
 //! If a dependency on IO appears here one day, the architecture has broken. The
 //! `architecture` step of CI runs `cargo tree -p domain` and fails if it finds
-//! reqwest, sqlx or tauri in the tree.
+//! reqwest, sqlx or gpui in the tree.
 
 pub mod family;
 pub mod library;

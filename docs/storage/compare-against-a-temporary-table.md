@@ -103,6 +103,6 @@ sqlx::query("CREATE TEMP TABLE seen (app_id TEXT PRIMARY KEY)").execute(pool).aw
 - [To add metadata to a record writes its row again; it does not make a new one](enrich-records-in-place.md)
   — why the delete is logical: the copy can come back, and what the user wrote
   is still attached to it.
-- [A long pass saves as it goes, and a provider that cuts it off is a result](../tauri/long-passes-save-in-batches.md)
+- [A long pass saves as it goes, and a provider that cuts it off is a result](../shell/long-passes-save-in-batches.md)
   — the other place where a batch appears, and there it does change what is
   written: it is a save point, not a division of a comparison.

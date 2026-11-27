@@ -43,3 +43,21 @@ async-trait = "0.1"
 # To count the statements that sqlx runs: it records them in `sqlx::query`.
 log = "0.4"
 serde_json.workspace = true
+
+# How `cargo packager` makes the installers. The release workflow runs it.
+[package.metadata.packager]
+product-name = "Game Library Manager"
+identifier = "com.serjor.gamelibrarymanager"
+category = "Game"
+out-dir = "../dist-packages"
+icons = [
+    "icons/32x32.png",
+    "icons/128x128.png",
+    "icons/128x128@2x.png",
+    "icons/icon.icns",
+    "icons/icon.ico",
+]
+
+# The login windows of the stores use the web view of the system.
+[package.metadata.packager.deb]
+depends = ["libwebkit2gtk-4.1-0", "libgtk-3-0", "libxkbcommon0", "libxkbcommon-x11-0", "libvulkan1"]

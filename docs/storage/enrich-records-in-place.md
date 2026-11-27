@@ -98,7 +98,7 @@ DELETE FROM game WHERE id NOT IN (SELECT game_id FROM game_link)
 
 ## 🧐 Real world examples
 
-- [`src-tauri/src/identity.rs`](../../src-tauri/src/identity.rs) — `ensure_game`
+- [`app/src/identity.rs`](../../app/src/identity.rs) — `ensure_game`
   with `local_record`, and the `MatchDecision::Review` that keeps the local link.
 - [`crates/storage/src/repositories/game.rs`](../../crates/storage/src/repositories/game.rs)
   — `find_local_by_sort_title` (it looks only at records with no `igdb_id`) and
@@ -106,7 +106,7 @@ DELETE FROM game WHERE id NOT IN (SELECT game_id FROM game_link)
 - [`crates/storage/src/repositories/store_entry.rs`](../../crates/storage/src/repositories/store_entry.rs)
   — `pending_metadata`: the copies that you already see but that still wait for
   an identity, with the `manual` links removed.
-- [`src-tauri/tests/local_records.rs`](../../src-tauri/tests/local_records.rs) —
+- [`app/tests/local_records.rs`](../../app/tests/local_records.rs) —
   `when_igdb_is_configured_the_record_gets_metadata_and_keeps_the_status`
   examines that the `game_id` is the same before and after, and that the status
   is still there.

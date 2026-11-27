@@ -6,7 +6,7 @@
 //! JSON of the Web API, which gives the 64-bit identifiers as text. They are
 //! not recorded answers: the service does not accept the API key, and a token
 //! of a session is not something to keep in a repository. The live test
-//! `src-tauri/tests/live_steam_family.rs` reads the real family of the user.
+//! `app/tests/live_steam_family.rs` reads the real family of the user.
 //! The steamids and the names are invented.
 
 use connectors::SteamConnector;

@@ -65,14 +65,14 @@ connector.owned(&session, account.id).await?;
 
 - [`crates/storage/src/repositories/store_account.rs`](../../crates/storage/src/repositories/store_account.rs)
   marks the account and its copies in one transaction.
-- [`src-tauri/src/commands/mod.rs`](../../src-tauri/src/commands/mod.rs)
+- [`app/src/commands/mod.rs`](../../app/src/commands/mod.rs)
   finds the account by store and reference, then removes its credential.
-- [`src-tauri/src/sync.rs`](../../src-tauri/src/sync.rs) reads only active
+- [`app/src/sync.rs`](../../app/src/sync.rs) reads only active
   accounts before it calls a connector.
-- [`src-tauri/tests/disconnect.rs`](../../src-tauri/tests/disconnect.rs) checks
+- [`app/tests/disconnect.rs`](../../app/tests/disconnect.rs) checks
   the account, credential, copy, link, user state, and next synchronisation.
-- [`src/App.tsx`](../../src/App.tsx) asks for confirmation and says that the
-  records and notes stay.
+- [`app/src/ui/app.rs`](../../app/src/ui/app.rs) asks for confirmation in
+  `disconnect` and says that the records and notes stay.
 
 ## 🔗 Related agreements
 

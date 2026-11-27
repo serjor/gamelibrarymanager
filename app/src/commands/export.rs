@@ -35,7 +35,7 @@ pub async fn export_library(
     export_library_for(&state.db, Path::new(&path), format).await
 }
 
-/// The export use case without Tauri state. It keeps the file command easy to
+/// The export use case without the application state. It keeps the file command easy to
 /// test and makes the data sources explicit.
 pub async fn export_library_for(
     db: &Database,

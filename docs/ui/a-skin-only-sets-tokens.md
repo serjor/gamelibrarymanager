@@ -79,7 +79,7 @@ refuses, and the validator refuses it before that.
   and `}` in the values.
 - [`src/skins/skins.test.ts`](../../src/skins/skins.test.ts) examines each
   included skin with `validateSkin`.
-- [`src-tauri/src/commands/skins.rs`](../../src-tauri/src/commands/skins.rs)
+- [`app/src/commands/skins.rs`](../../app/src/commands/skins.rs)
   reads the skins folder and parses nothing: the validator stays in one place.
 - [`SKINS.md`](../../SKINS.md) is the guide for the authors of skins.
 

@@ -105,13 +105,13 @@ let guard = state.operation.lock().await;
 
 ## 🧐 Real world examples
 
-- [`src-tauri/src/state.rs`](../../src-tauri/src/state.rs) — `try_begin`,
+- [`app/src/state.rs`](../../app/src/state.rs) — `try_begin`,
   `OperationGuard` and its `Drop`.
-- [`src-tauri/src/commands/mod.rs`](../../src-tauri/src/commands/mod.rs) — the
+- [`app/src/commands/mod.rs`](../../app/src/commands/mod.rs) — the
   same one line in `sync_now`, `refresh_prices` and `resolve_identities`.
-- [`src-tauri/src/error.rs`](../../src-tauri/src/error.rs) — `AppError::Busy`,
+- [`app/src/error.rs`](../../app/src/error.rs) — `AppError::Busy`,
   with the message that the user reads.
-- [`src-tauri/tests/one_operation.rs`](../../src-tauri/tests/one_operation.rs) —
+- [`app/tests/one_operation.rs`](../../app/tests/one_operation.rs) —
   a second operation gives `Busy`, and a command that is dropped where it waits
   leaves the flag clear and the right free.
 

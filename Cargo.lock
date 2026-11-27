@@ -1144,7 +1144,7 @@ dependencies = [
 
 [[package]]
 name = "connectors"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "async-trait",
  "base64",
@@ -1800,7 +1800,7 @@ dependencies = [
 
 [[package]]
 name = "domain"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "async-trait",
  "serde",
@@ -2422,7 +2422,7 @@ dependencies = [
 
 [[package]]
 name = "gamelibrarymanager"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "async-trait",
  "connectors",
@@ -4065,7 +4065,7 @@ dependencies = [
 
 [[package]]
 name = "metadata"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "async-trait",
  "domain",
@@ -6059,7 +6059,7 @@ checksum = "1c107b6f4780854c8b126e228ea8869f4d7b71260f962fefb57b996b8959ba6b"
 
 [[package]]
 name = "secrets"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -6734,7 +6734,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "storage"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "domain",
  "log",

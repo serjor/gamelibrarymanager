@@ -1,6 +1,9 @@
 //! A text field. GPUI gives the pieces — the input handler, the shaped text —
 //! and no field, thus the field is here.
 //!
+//! It starts from `examples/input.rs` of GPUI 0.2.2 (Apache License 2.0,
+//! Copyright Zed Industries, Inc.): see `NOTICE`.
+//!
 //! One type for the three uses: one line, one line that hides what you type
 //! (a key or a passphrase), and more than one line (the notes of a game).
 
@@ -331,7 +334,7 @@ impl TextInput {
     }
 
     /// An offset in the text as an offset in the drawn text.
-    fn to_display(&self, offset: usize) -> usize {
+    fn display_offset(&self, offset: usize) -> usize {
         if self.masked {
             self.content[..offset].chars().count() * MASK.len()
         } else {
@@ -340,7 +343,7 @@ impl TextInput {
     }
 
     /// An offset in the drawn text as an offset in the text.
-    fn from_display(&self, offset: usize) -> usize {
+    fn content_offset(&self, offset: usize) -> usize {
         if self.masked {
             self.content
                 .char_indices()
@@ -353,7 +356,7 @@ impl TextInput {
 
     /// Where an offset is drawn, from the top left corner of the text.
     fn position_for_offset(&self, offset: usize) -> Option<Point<Pixels>> {
-        let display = self.to_display(offset);
+        let display = self.display_offset(offset);
         let paragraph = self
             .last_layout
             .iter()
@@ -383,7 +386,7 @@ impl TextInput {
         {
             Ok(index) | Err(index) => index,
         };
-        self.from_display(paragraph.start + index)
+        self.content_offset(paragraph.start + index)
     }
 
     fn offset_for_window_position(&self, position: Point<Pixels>) -> usize {
@@ -681,13 +684,13 @@ impl Element for TextElement {
     ) -> Self::PrepaintState {
         let colours = theme(cx).colours.clone();
         let input = self.input.read(cx);
-        let selected = input.to_display(input.selected_range.start)
-            ..input.to_display(input.selected_range.end);
-        let cursor = input.to_display(input.cursor_offset());
+        let selected = input.display_offset(input.selected_range.start)
+            ..input.display_offset(input.selected_range.end);
+        let cursor = input.display_offset(input.cursor_offset());
         let marked = input
             .marked_range
             .as_ref()
-            .map(|range| input.to_display(range.start)..input.to_display(range.end));
+            .map(|range| input.display_offset(range.start)..input.display_offset(range.end));
         let style = window.text_style();
         let line_height = window.line_height();
 

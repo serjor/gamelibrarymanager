@@ -125,6 +125,13 @@ impl Drop for OperationGuard<'_> {
 
 impl AppState {
     pub fn new(db: Database, secrets_path: PathBuf) -> Self {
+        Self::with_backend(db, secrets_path, secrets::detect(SERVICE))
+    }
+
+    /// The same state with the store of secrets decided by the caller. A test
+    /// of the interface asks for the encrypted file: the keyring of the person
+    /// who runs the tests is not a place for a test to read.
+    pub fn with_backend(db: Database, secrets_path: PathBuf, backend: Backend) -> Self {
         let http = http_client();
 
         let http_for_igdb = http.clone();
@@ -139,7 +146,6 @@ impl AppState {
         // the synchronisation obeys.
         connectors.insert(StoreId::Epic, Arc::new(EpicConnector::new(http)));
 
-        let backend = secrets::detect(SERVICE);
         let secrets: Option<Arc<dyn SecretStore>> = match backend {
             Backend::Keyring => Some(Arc::new(KeyringStore::new(SERVICE))),
             Backend::Passphrase => None,

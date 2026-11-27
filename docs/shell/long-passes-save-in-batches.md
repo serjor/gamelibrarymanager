@@ -110,15 +110,15 @@ for entry in pending {
 
 ## 🧐 Real world examples
 
-- [`src-tauri/src/identity.rs`](../../src-tauri/src/identity.rs) — `BATCH`, and
+- [`app/src/identity.rs`](../../app/src/identity.rs) — `BATCH`, and
   the `match` that separates a stop from the provider from a failure of the
   database.
-- [`src-tauri/tests/identity.rs`](../../src-tauri/tests/identity.rs) — a 429 in
+- [`app/tests/identity.rs`](../../app/tests/identity.rs) — a 429 in
   the middle keeps the work before the stop, with its reason.
-- [`src-tauri/src/sync.rs`](../../src-tauri/src/sync.rs) — the same division by
+- [`app/src/sync.rs`](../../app/src/sync.rs) — the same division by
   accounts: a store that fails is one line in `failures`, not the end of the
   pass.
-- [`src-tauri/src/prices.rs`](../../src-tauri/src/prices.rs) — the expensive
+- [`app/src/prices.rs`](../../app/src/prices.rs) — the expensive
   operation is to identify each wished-for game, and that is written game by
   game; the next pass makes the prices of a batch that failed again and does not
   search for anybody again.

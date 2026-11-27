@@ -110,14 +110,15 @@ report.failures.push(SyncFailure { reason: error.to_string(), /* … */ });
 - [`crates/storage/src/repositories/connector_state.rs`](../../crates/storage/src/repositories/connector_state.rs)
   — `record_error` never touches `enabled`, which is what keeps the decision of
   the user out of reach of the algorithm.
-- [`src-tauri/src/sync.rs`](../../src-tauri/src/sync.rs) — `sync_stores` reads
+- [`app/src/sync.rs`](../../app/src/sync.rs) — `sync_stores` reads
   the switch before the loop and writes the reason after each account.
-- [`src-tauri/tests/connector_switch.rs`](../../src-tauri/tests/connector_switch.rs)
+- [`app/tests/connector_switch.rs`](../../app/tests/connector_switch.rs)
   — a broken Epic next to a working Steam, which is the "done when" of phase 7.
 - [`crates/storage/tests/connector_state.rs`](../../crates/storage/tests/connector_state.rs)
   — recovering from an error does not switch a connector back on.
-- [`src/App.tsx`](../../src/App.tsx) — only the connectors with something to say
-  are shown; a store that works does not appear at all.
+- [`app/src/ui/data.rs`](../../app/src/ui/data.rs) — `provider_problems` gives
+  only the connectors with something to say; a store that works does not
+  appear at all.
 
 ## 🔗 Related agreements
 

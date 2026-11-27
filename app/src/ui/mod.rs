@@ -5,9 +5,12 @@ pub mod artwork;
 pub mod backend;
 pub mod data;
 pub mod fonts;
+pub mod game;
 pub mod kit;
 pub mod links;
 pub mod screens;
+#[cfg(test)]
+pub mod testing;
 pub mod theme;
 
 use std::path::PathBuf;

@@ -10,8 +10,8 @@ docs/
   connectors/  stores: endpoints, credentials, authentication
   domain/      pure rules: matching, normalisation
   storage/     schema, layers, migrations
-  tauri/       capabilities, commands, windows
-  ui/          React, first-start screens
+  shell/       the application shell: the use cases, the login windows, links
+  ui/          the GPUI interface: tokens, skins, screens
   testing/     fixtures, guard tests
 ```
 
@@ -57,16 +57,16 @@ These rules are not negotiable:
 
 ### ✅ Good
 
-Written from `docs/tauri/`, which is why the path starts with `../../` to reach
+Written from `docs/shell/`, which is why the path starts with `../../` to reach
 the root of the repository:
 
 ```markdown
 ## 🧐 Real world examples
 
-- [`src-tauri/capabilities/default.json`](../../src-tauri/capabilities/default.json)
-  lists the four addresses of the setup screens.
-- [`src-tauri/tests/capabilities.rs`](../../src-tauri/tests/capabilities.rs)
-  fails if one of them stops being permitted.
+- [`app/src/ui/links.rs`](../../app/src/ui/links.rs) lists the pages that the
+  interface can open, and `open` refuses each other address.
+- The tests at the end of that file fail if a page of a setup screen stops
+  being permitted.
 ```
 
 ### ❌ Bad
@@ -74,7 +74,7 @@ the root of the repository:
 ```markdown
 ## 🧐 Real world examples
 
-- The capability file has the list of permitted URLs.
+- A file of the interface has the list of permitted addresses.
 - There is a test that examines it.
 ```
 

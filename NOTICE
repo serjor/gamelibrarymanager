@@ -14,8 +14,16 @@ code from legendary or from Heroic Games Launcher (the two are GPLv3) agrees
 with this licence, but you must keep their copyright headers and record them
 here.
 
-Until now no third-party code has been copied or adapted: there is no external
-copyright header to keep.
+One file is adapted from third-party code:
+
+  The text field (app/src/ui/kit/text_input.rs)
+  It starts from the example `examples/input.rs` of GPUI 0.2.2, under the
+  Apache License 2.0:
+    - https://github.com/zed-industries/zed (crates/gpui/examples/input.rs)
+      Copyright (c) Zed Industries, Inc.
+  From there come the input handler and the element that shapes and paints the
+  text. The hidden field, the field of more than one line, the events and the
+  tokens were added here.
 
 There is knowledge taken from external projects. It is recorded here for
 honesty, although no licence makes that necessary:

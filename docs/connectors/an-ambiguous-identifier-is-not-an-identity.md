@@ -79,7 +79,7 @@ on the day that they ask why their play time is in a different record.
 - [`crates/connectors/tests/epic.rs`](../../crates/connectors/tests/epic.rs)
   — `a_copy_carries_the_offer_of_its_namespace` examines the two sides: the
   namespace with one offer gives it, the namespace with two does not.
-- [`src-tauri/src/identity.rs`](../../src-tauri/src/identity.rs) — `external_uid`
+- [`app/src/identity.rs`](../../app/src/identity.rs) — `external_uid`
   reads `offerId` from `raw`, and its absence is exactly what pushes the copy to
   the path of the title.
 - [`crates/domain/src/matching.rs`](../../crates/domain/src/matching.rs) —

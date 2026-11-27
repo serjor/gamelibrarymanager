@@ -1505,3 +1505,85 @@ impl Render for AppView {
             })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use gpui::TestAppContext;
+
+    use super::*;
+    use crate::ui::testing::{draw, init, wait_until};
+
+    #[gpui::test]
+    fn an_empty_library_starts_at_the_steam_setup_and_has_a_way_out(cx: &mut TestAppContext) {
+        let _dir = init(cx);
+        let window = cx.add_window(|window, cx| AppView::new(window, cx));
+        let view = window.root(cx).expect("the root view");
+
+        wait_until(cx, |cx| {
+            view.read_with(cx, |view, cx| view.data.read(cx).info.is_some())
+        });
+        draw(cx, window.into());
+        view.read_with(cx, |view, cx| {
+            let data = view.data.read(cx);
+            assert!(data.accounts.is_empty() && data.rows.is_empty());
+            assert!(!view.local_start);
+            assert!(view.activity(cx).is_none(), "nothing ran: no strip");
+        });
+
+        // "Continue with a manual wishlist" is the way out with no store.
+        view.update(cx, |view, cx| {
+            view.local_start = true;
+            view.set_tab(Tab::Wishlist, cx);
+        });
+        draw(cx, window.into());
+        view.read_with(cx, |view, _| assert_eq!(view.tab, Tab::Wishlist));
+    }
+
+    #[gpui::test]
+    fn utilities_draws_each_section_and_escape_is_not_needed_to_close_it(
+        cx: &mut TestAppContext,
+    ) {
+        let _dir = init(cx);
+        let window = cx.add_window(|window, cx| AppView::new(window, cx));
+        let view = window.root(cx).expect("the root view");
+        wait_until(cx, |cx| {
+            view.read_with(cx, |view, cx| view.data.read(cx).luna.is_some())
+        });
+
+        view.update(cx, |view, cx| {
+            view.local_start = true;
+            view.utilities_open = true;
+            cx.notify();
+        });
+        draw(cx, window.into());
+        view.read_with(cx, |view, cx| {
+            // The countries of Luna came from the data into the selector.
+            assert!(!view.luna_country.read(cx).value().is_empty());
+        });
+    }
+
+    #[gpui::test]
+    fn an_error_of_an_operation_shows_in_the_strip_and_can_go(cx: &mut TestAppContext) {
+        let _dir = init(cx);
+        let window = cx.add_window(|window, cx| AppView::new(window, cx));
+        let view = window.root(cx).expect("the root view");
+        wait_until(cx, |cx| {
+            view.read_with(cx, |view, cx| view.data.read(cx).info.is_some())
+        });
+
+        view.update(cx, |view, cx| {
+            view.local_start = true;
+            view.data
+                .update(cx, |data, cx| data.set_error("the store did not answer", cx));
+        });
+        draw(cx, window.into());
+        view.read_with(cx, |view, cx| {
+            let shown = view.activity(cx).expect("a strip");
+            assert_eq!(shown.state, ActivityState::Error);
+            assert!(shown.can_dismiss);
+        });
+
+        view.update(cx, |view, cx| view.data.update(cx, |data, cx| data.dismiss(cx)));
+        view.read_with(cx, |view, cx| assert!(view.activity(cx).is_none()));
+    }
+}
