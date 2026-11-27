@@ -27,7 +27,8 @@ mod form;
 
 use domain::{ManualWish, ManualWishId, PlatformFamily};
 use gpui::{
-    AnyElement, App, Context, Div, Entity, EventEmitter, FontWeight, Pixels, ScrollStrategy,
+    AnyElement, App, Context, Div, Entity, EventEmitter, Focusable, FontWeight, Pixels,
+    ScrollStrategy,
     SharedString, Subscription, UniformListScrollHandle, Window, div, prelude::*, px,
     uniform_list,
 };
