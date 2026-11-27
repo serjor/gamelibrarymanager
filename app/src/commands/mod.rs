@@ -1,16 +1,10 @@
 //! The commands given to the interface. They control the use cases and
 //! translate types: the logic lives in the domain and adapter crates.
 
-// Public because `generate_handler!` must reach the item that
-// `#[tauri::command]` generates, and a `pub use` of the function alone does not
-// bring it.
-pub mod epic;
 pub mod export;
-pub mod gog;
 pub mod luna;
 pub mod manual_wish;
 pub mod skins;
-pub mod steam_family;
 
 use domain::{
     AuthContext, ConnectorState, EntryKind, GameId, GameLink, LinkMethod, PlayStatus,
@@ -24,7 +18,6 @@ use storage::repositories::{
     MatchCandidateRepository, PriceRepository, PriceRow, SteamFamilyRepository,
     StoreAccountRepository, StoreEntryRepository, UserStateRepository,
 };
-use tauri::{AppHandle, Emitter, State};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -43,8 +36,7 @@ pub struct AppInfo {
     pub unlocked: bool,
 }
 
-#[tauri::command]
-pub async fn app_info(state: State<'_, AppState>) -> Result<AppInfo, AppError> {
+pub async fn app_info(state: &AppState) -> Result<AppInfo, AppError> {
     Ok(AppInfo {
         version: env!("CARGO_PKG_VERSION"),
         secrets_backend: state.backend,
@@ -53,9 +45,8 @@ pub async fn app_info(state: State<'_, AppState>) -> Result<AppInfo, AppError> {
 }
 
 /// Opens the encrypted store on the machines with no keyring.
-#[tauri::command]
 pub async fn unlock_secrets(
-    state: State<'_, AppState>,
+    state: &AppState,
     passphrase: String,
 ) -> Result<(), AppError> {
     state.unlock(&passphrase).await?;
@@ -65,9 +56,8 @@ pub async fn unlock_secrets(
 /// Connects a Steam account and examines the key against the API before it keeps
 /// the key: thus the user sees a copy-and-paste error immediately and not as an
 /// empty library.
-#[tauri::command]
 pub async fn connect_steam(
-    state: State<'_, AppState>,
+    state: &AppState,
     api_key: String,
     steam_id: String,
 ) -> Result<StoreAccountId, AppError> {
@@ -103,8 +93,7 @@ pub async fn connect_steam(
     Ok(id)
 }
 
-#[tauri::command]
-pub async fn list_accounts(state: State<'_, AppState>) -> Result<Vec<AccountView>, AppError> {
+pub async fn list_accounts(state: &AppState) -> Result<Vec<AccountView>, AppError> {
     Ok(StoreAccountRepository(&state.db)
         .active()
         .await?
@@ -129,22 +118,20 @@ pub async fn list_accounts(state: State<'_, AppState>) -> Result<Vec<AccountView
 /// A Steam account takes its family with it, and its session of the store
 /// leaves the webview: a family with no account would mark games for a person
 /// who is no longer here.
-#[tauri::command]
 pub async fn disconnect_account(
-    app: AppHandle,
-    state: State<'_, AppState>,
+    state: &AppState,
     store: StoreId,
     account_ref: String,
 ) -> Result<(), AppError> {
     let secrets = state.secrets().await?;
     disconnect_account_for(&state.db, secrets.as_ref(), store, &account_ref).await?;
     if store == StoreId::Steam {
-        steam_family::forget_steam_session(&app)?;
+        crate::login::forget_steam_session(state).await?;
     }
     Ok(())
 }
 
-/// The disconnect use case without Tauri state. Integration tests use this
+/// The disconnect use case without the application state. Integration tests use this
 /// entry point to exercise the database and the secret store together.
 pub async fn disconnect_account_for(
     db: &storage::Database,
@@ -185,8 +172,7 @@ pub struct AccountView {
 /// Only those: a store with nothing to say has no row, and the interface reads
 /// the absence as on and healthy. Writing the healthy state down would mean
 /// deciding on the first run which stores exist.
-#[tauri::command]
-pub async fn connector_states(state: State<'_, AppState>) -> Result<Vec<ConnectorState>, AppError> {
+pub async fn connector_states(state: &AppState) -> Result<Vec<ConnectorState>, AppError> {
     Ok(ConnectorStateRepository(&state.db).all().await?)
 }
 
@@ -196,9 +182,8 @@ pub async fn connector_states(state: State<'_, AppState>) -> Result<Vec<Connecto
 /// its own launcher, and the day that changes the user can switch it off and
 /// keep the rest of the library working instead of watching every
 /// synchronisation fail.
-#[tauri::command]
 pub async fn set_connector_enabled(
-    state: State<'_, AppState>,
+    state: &AppState,
     store: StoreId,
     enabled: bool,
 ) -> Result<(), AppError> {
@@ -208,17 +193,20 @@ pub async fn set_connector_enabled(
     Ok(())
 }
 
+/// What the interface gives to receive the progress of a long operation.
+pub type ProgressFn = dyn Fn(SyncProgress) + Send + Sync;
+
 /// Sends the progress to the window and reads the cancel flag.
 pub(crate) struct WindowProgress<'a> {
-    pub(crate) app: AppHandle,
+    pub(crate) report: &'a ProgressFn,
     pub(crate) state: &'a AppState,
 }
 
 impl ProgressSink for WindowProgress<'_> {
     fn report(&self, progress: SyncProgress) {
-        // If the window is no longer there, the progress does not matter: that
+        // If the window is no longer there, the function sends to nobody: that
         // is not a reason to stop an operation that continues correctly.
-        let _ = self.app.emit("sync:progress", progress);
+        (self.report)(progress);
     }
 
     fn cancelled(&self) -> bool {
@@ -226,33 +214,27 @@ impl ProgressSink for WindowProgress<'_> {
     }
 }
 
-/// The synchronisation runs in the Tauri runtime and sends progress, thus the
+/// The synchronisation runs in the Tokio runtime and sends progress, thus the
 /// window continues to answer while it runs.
-#[tauri::command]
-pub async fn sync_now(app: AppHandle, state: State<'_, AppState>) -> Result<SyncReport, AppError> {
+pub async fn sync_now(state: &AppState, report: &ProgressFn) -> Result<SyncReport, AppError> {
     // The guard lives to the end of the command, and it is what clears the
     // cancel flag when the command goes away.
     let _guard = state.try_begin().ok_or(AppError::Busy)?;
-    let progress = WindowProgress {
-        app: app.clone(),
-        state: &state,
-    };
-    let tokens = steam_family::WebviewTokens { app, state: &state };
-    sync::sync_all(&state, &progress, &tokens).await
+    let progress = WindowProgress { report, state };
+    let tokens = crate::login::WindowTokens { state };
+    sync::sync_all(state, &progress, &tokens).await
 }
 
 /// This applies to the three long operations: all of them stop at the next safe
 /// point, and only one of them runs, thus this cancel reaches the operation that
 /// the user sees.
-#[tauri::command]
-pub fn cancel_operation(state: State<'_, AppState>) {
+pub fn cancel_operation(state: &AppState) {
     state.cancel_operation();
 }
 
 /// All of the library in one query. With one thousand games, one query for each
 /// game to find its stores is what makes the grid jump.
-#[tauri::command]
-pub async fn library(state: State<'_, AppState>) -> Result<Vec<LibraryRow>, AppError> {
+pub async fn library(state: &AppState) -> Result<Vec<LibraryRow>, AppError> {
     Ok(LibraryRepository(&state.db).all().await?)
 }
 
@@ -275,9 +257,8 @@ pub struct StateUpdate {
 /// the interface answered a save with a complete refresh — all of the library,
 /// all of the review queue and all of the prices, eight commands — to see one
 /// status change on one row.
-#[tauri::command]
 pub async fn set_user_state(
-    state: State<'_, AppState>,
+    state: &AppState,
     game_id: String,
     status: Option<PlayStatus>,
     rating: Option<u8>,
@@ -300,9 +281,8 @@ pub async fn set_user_state(
 /// The bulk bar marked thirty games with thirty commands, one after another,
 /// and then asked for the library again. Here it is one command, and the answer
 /// is exactly the rows that changed.
-#[tauri::command]
 pub async fn set_user_state_many(
-    state: State<'_, AppState>,
+    state: &AppState,
     updates: Vec<StateUpdate>,
 ) -> Result<Vec<LibraryRow>, AppError> {
     save_states(&state.db, &updates).await
@@ -314,7 +294,7 @@ pub async fn set_user_state_many(
 /// query as the list.
 ///
 /// It takes a `Database` and not the state so that a test reaches it with no
-/// Tauri, in the same way as `summary`.
+/// the window, in the same way as `summary`.
 pub async fn save_states(
     db: &storage::Database,
     updates: &[StateUpdate],
@@ -371,7 +351,7 @@ pub struct LibrarySummary {
 /// what a database is for.
 ///
 /// It takes a `Database` and not the state so that a test reaches it with no
-/// Tauri, in the same way as `sync`, `prices` and `identity`.
+/// the window, in the same way as `sync`, `prices` and `identity`.
 pub async fn summary(db: &storage::Database) -> Result<LibrarySummary, AppError> {
     let entries = StoreEntryRepository(db);
     Ok(LibrarySummary {
@@ -382,17 +362,15 @@ pub async fn summary(db: &storage::Database) -> Result<LibrarySummary, AppError>
     })
 }
 
-#[tauri::command]
-pub async fn library_summary(state: State<'_, AppState>) -> Result<LibrarySummary, AppError> {
+pub async fn library_summary(state: &AppState) -> Result<LibrarySummary, AppError> {
     summary(&state.db).await
 }
 
 /// Keeps the IGDB credentials of the user and examines them before: if the
 /// client secret is incorrect, you know it here and not in the middle of the
 /// first synchronisation.
-#[tauri::command]
 pub async fn set_igdb_credentials(
-    state: State<'_, AppState>,
+    state: &AppState,
     client_id: String,
     client_secret: String,
 ) -> Result<(), AppError> {
@@ -408,8 +386,7 @@ pub async fn set_igdb_credentials(
     Ok(())
 }
 
-#[tauri::command]
-pub async fn has_igdb_credentials(state: State<'_, AppState>) -> Result<bool, AppError> {
+pub async fn has_igdb_credentials(state: &AppState) -> Result<bool, AppError> {
     Ok(state.secrets().await?.get(IGDB_CREDENTIALS)?.is_some())
 }
 
@@ -423,9 +400,8 @@ const ITAD_PROBE: &str = "620";
 /// The country is not decoration: ITAD gives back the stores and the currency of
 /// that market, thus a price request that does not say where you live gives the
 /// price of a different place.
-#[tauri::command]
 pub async fn set_itad_credentials(
-    state: State<'_, AppState>,
+    state: &AppState,
     key: String,
     country: String,
 ) -> Result<(), AppError> {
@@ -452,8 +428,7 @@ pub async fn set_itad_credentials(
     Ok(())
 }
 
-#[tauri::command]
-pub async fn has_itad_credentials(state: State<'_, AppState>) -> Result<bool, AppError> {
+pub async fn has_itad_credentials(state: &AppState) -> Result<bool, AppError> {
     Ok(state.secrets().await?.get(ITAD_CREDENTIALS)?.is_some())
 }
 
@@ -462,24 +437,19 @@ pub async fn has_itad_credentials(state: State<'_, AppState>) -> Result<bool, Ap
 /// It has a button of its own and it is not a step of the synchronisation: a
 /// question to a third party about what something costs cannot prevent the
 /// synchronisation of the stores of the user.
-#[tauri::command]
 pub async fn refresh_prices(
-    app: AppHandle,
-    state: State<'_, AppState>,
+    state: &AppState,
+    report: &ProgressFn,
 ) -> Result<PriceReport, AppError> {
     let _guard = state.try_begin().ok_or(AppError::Busy)?;
-    let credentials = itad_credentials(&state).await?;
-    let progress = WindowProgress {
-        app: app.clone(),
-        state: &state,
-    };
+    let credentials = itad_credentials(state).await?;
+    let progress = WindowProgress { report, state };
 
     prices::refresh(&state.db, &state.itad, &credentials, &progress).await
 }
 
 /// The best price of each wished-for game, in one query.
-#[tauri::command]
-pub async fn prices(state: State<'_, AppState>) -> Result<Vec<PriceRow>, AppError> {
+pub async fn prices(state: &AppState) -> Result<Vec<PriceRow>, AppError> {
     Ok(PriceRepository(&state.db).all().await?)
 }
 
@@ -498,21 +468,17 @@ async fn itad_credentials(state: &AppState) -> Result<ItadCredentials, AppError>
 /// makes a record for them with what the store says. The library is usable from
 /// the first start, and on the day that the user configures IGDB these records
 /// get their metadata in place and lose nothing that the user wrote on them.
-#[tauri::command]
 pub async fn resolve_identities(
-    app: AppHandle,
-    state: State<'_, AppState>,
+    state: &AppState,
+    report: &ProgressFn,
 ) -> Result<IdentityReport, AppError> {
     let _guard = state.try_begin().ok_or(AppError::Busy)?;
-    let progress = WindowProgress {
-        app: app.clone(),
-        state: &state,
-    };
+    let progress = WindowProgress { report, state };
 
     // The matching is slow because of the limit of 4 requests each second of
     // IGDB, thus it reports each game and does not leave the window quiet for
     // several minutes.
-    match igdb_session(&state).await {
+    match igdb_session(state).await {
         Ok((credentials, token)) => {
             identity::resolve(&state.db, &state.igdb, &credentials, &token, &progress).await
         }
@@ -530,9 +496,8 @@ pub async fn resolve_identities(
 /// identity, or no IGDB credentials — and the interface keeps what it shows.
 /// It does not take the guard of the long operations: it is one short request,
 /// and a record opened during a synchronisation must still get its figure.
-#[tauri::command]
 pub async fn refresh_time_to_beat(
-    state: State<'_, AppState>,
+    state: &AppState,
     game_id: String,
 ) -> Result<Option<LibraryRow>, AppError> {
     let game_id = Uuid::parse_str(&game_id)
@@ -545,7 +510,7 @@ pub async fn refresh_time_to_beat(
     else {
         return Ok(None);
     };
-    let (credentials, token) = match igdb_session(&state).await {
+    let (credentials, token) = match igdb_session(state).await {
         Ok(session) => session,
         Err(AppError::MissingIgdbCredentials) => return Ok(None),
         Err(other) => return Err(other),
@@ -614,8 +579,7 @@ fn is_tie(candidates: &[ScoredCandidate]) -> bool {
 
 /// The review queue: what the automatic matching did not decide, with the
 /// candidates that it found, so that the user can select without they search.
-#[tauri::command]
-pub async fn review_queue(state: State<'_, AppState>) -> Result<Vec<ReviewItem>, AppError> {
+pub async fn review_queue(state: &AppState) -> Result<Vec<ReviewItem>, AppError> {
     let entries = StoreEntryRepository(&state.db).unlinked().await?;
     let candidates = MatchCandidateRepository(&state.db);
 
@@ -645,14 +609,13 @@ pub async fn review_queue(state: State<'_, AppState>) -> Result<Vec<ReviewItem>,
 /// no selection, which is exactly what the threshold refused to decide. Each
 /// pair becomes a `manual` link, which no algorithm will touch again. The only
 /// work that this removes is the same action one hundred and fifty times.
-#[tauri::command]
 pub async fn review_confirm_many(
-    state: State<'_, AppState>,
+    state: &AppState,
     decisions: Vec<(String, i64)>,
 ) -> Result<usize, AppError> {
     let mut done = 0;
     for (store_entry_id, igdb_id) in decisions {
-        confirm_one(&state, &store_entry_id, igdb_id).await?;
+        confirm_one(state, &store_entry_id, igdb_id).await?;
         done += 1;
     }
     Ok(done)
@@ -660,13 +623,12 @@ pub async fn review_confirm_many(
 
 /// The user selects a record. It becomes a manual link, and no later automatic
 /// matching will touch it.
-#[tauri::command]
 pub async fn review_confirm(
-    state: State<'_, AppState>,
+    state: &AppState,
     store_entry_id: String,
     igdb_id: i64,
 ) -> Result<(), AppError> {
-    confirm_one(&state, &store_entry_id, igdb_id).await
+    confirm_one(state, &store_entry_id, igdb_id).await
 }
 
 /// The body that "confirm one" and "confirm many" share. Because it is the same
@@ -709,9 +671,8 @@ async fn confirm_one(state: &AppState, store_entry_id: &str, igdb_id: i64) -> Re
 /// "This game is not in IGDB": the code makes a record for it with the title of
 /// the store, so that it goes out of the queue and can have a status as any
 /// other game.
-#[tauri::command]
 pub async fn review_without_metadata(
-    state: State<'_, AppState>,
+    state: &AppState,
     store_entry_id: String,
 ) -> Result<(), AppError> {
     let entry_id = parse_entry_id(&store_entry_id)?;
@@ -722,7 +683,7 @@ pub async fn review_without_metadata(
 
     let game = identity::local_game(&entry);
     GameRepository(&state.db).upsert(&game).await?;
-    link_manually(&state, entry_id, game.id).await
+    link_manually(state, entry_id, game.id).await
 }
 
 async fn link_manually(

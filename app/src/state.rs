@@ -200,6 +200,14 @@ impl AppState {
         self.cancel_flag.load(Ordering::Relaxed)
     }
 
+    /// The directory that holds `library.db`, the encrypted store, the skins
+    /// and the folder of the web view.
+    pub fn data_dir(&self) -> &std::path::Path {
+        self.secrets_path
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new("."))
+    }
+
     pub async fn is_unlocked(&self) -> bool {
         self.secrets.read().await.is_some()
     }

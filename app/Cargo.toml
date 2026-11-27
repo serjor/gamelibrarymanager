@@ -8,10 +8,6 @@ repository.workspace = true
 
 [lib]
 name = "gamelibrarymanager_lib"
-crate-type = ["lib", "cdylib", "staticlib"]
-
-[build-dependencies]
-tauri-build = { version = "2", features = [] }
 
 [dependencies]
 domain.workspace = true
@@ -21,10 +17,13 @@ metadata.workspace = true
 secrets.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tauri = { version = "2", features = [] }
-tauri-plugin-dialog = "2"
-tauri-plugin-opener = "2"
-tokio = { version = "1", features = ["sync", "time"] }
+gpui = "0.2.2"
+# The login windows of the stores. They run in a process of their own: see
+# `src/login/`.
+wry = "0.55"
+tao = "0.35"
+dirs = "6"
+tokio = { version = "1", features = ["sync", "time", "rt-multi-thread", "process", "io-util", "macros"] }
 async-trait = "0.1"
 time.workspace = true
 uuid.workspace = true
@@ -33,9 +32,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt", "time"] }
-# To examine the capability scope patterns with the same implementation that
-# tauri-plugin-opener uses at runtime.
-glob = "0.3"
+gpui = { version = "0.2.2", features = ["test-support"] }
 wiremock = "0.6"
 tempfile = "3"
 async-trait = "0.1"

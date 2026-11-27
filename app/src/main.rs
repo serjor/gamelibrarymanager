@@ -1,21 +1,23 @@
 // Windows: no console in the release build.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use gamelibrarymanager_lib::login;
+
 /// Turns off the DMA-BUF renderer of WebKitGTK before anything starts.
 ///
 /// With the proprietary NVIDIA driver on Wayland, WebKitGTK 2.4x and 2.5x
 /// negotiates buffers that the driver does not give, the compositor closes the
-/// connection, and the application stops during the initialisation of GDK before
+/// connection, and the window stops during the initialisation of GDK before
 /// it shows anything:
 ///
 /// ```text
 /// Gdk-Message: Error 71 (Protocol error) dispatching to Wayland display.
 /// ```
 ///
-/// The variable must be set **before** GTK initialises, and thus it lives here
-/// and not in the development script: this way it applies both to `tauri dev`
-/// and to the binary that you distribute, which is where it is really important.
-/// A user does not debug a window that does not open, they remove the
+/// Only the login windows of the stores have a web view now, and each of them
+/// is this program started again: thus the variable is set here, **before**
+/// GTK initialises, and it applies to the binary that you distribute. A user
+/// does not debug a login window that does not open, they remove the
 /// application.
 ///
 /// The value that comes from the environment stays: a user who wants the
@@ -37,6 +39,13 @@ fn avoid_webkit_dmabuf() {
 fn main() {
     #[cfg(target_os = "linux")]
     avoid_webkit_dmabuf();
+
+    // A login window of a store is this same program with a flag. It has no
+    // library and no interface: see `login/mod.rs`.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some(login::WINDOW_FLAG) {
+        login::window::run(&args[1..]);
+    }
 
     gamelibrarymanager_lib::run()
 }

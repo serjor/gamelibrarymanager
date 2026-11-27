@@ -5,7 +5,6 @@ use metadata::igdb::GameMetadata;
 use serde::Deserialize;
 use storage::Database;
 use storage::repositories::{GameRepository, LibraryRepository, LibraryRow, ManualWishRepository};
-use tauri::State;
 use uuid::Uuid;
 
 use super::igdb_session;
@@ -33,19 +32,17 @@ pub struct AddWishInput {
     model: String,
 }
 
-#[tauri::command]
 pub async fn search_manual_wish_games(
-    state: State<'_, AppState>,
+    state: &AppState,
     title: String,
 ) -> Result<Vec<domain::Candidate>, AppError> {
     let title = valid_title(&title)?;
-    let (credentials, token) = igdb_session(&state).await?;
+    let (credentials, token) = igdb_session(state).await?;
     Ok(state.igdb.search(&credentials, &token, &title).await?)
 }
 
-#[tauri::command]
 pub async fn add_manual_wish(
-    state: State<'_, AppState>,
+    state: &AppState,
     input: AddWishInput,
 ) -> Result<LibraryRow, AppError> {
     let target = match input.target {
@@ -58,7 +55,7 @@ pub async fn add_manual_wish(
             if let Some(existing) = GameRepository(&state.db).find_by_igdb(igdb_id).await? {
                 WishTarget::Existing(existing.id)
             } else {
-                let (credentials, token) = igdb_session(&state).await?;
+                let (credentials, token) = igdb_session(state).await?;
                 let metadata = state
                     .igdb
                     .game(&credentials, &token, igdb_id)
@@ -73,9 +70,8 @@ pub async fn add_manual_wish(
     add_manual_wish_for(&state.db, target, input.family, &input.model).await
 }
 
-#[tauri::command]
 pub async fn update_manual_wish(
-    state: State<'_, AppState>,
+    state: &AppState,
     wish_id: String,
     family: PlatformFamily,
     model: String,
@@ -83,9 +79,8 @@ pub async fn update_manual_wish(
     update_manual_wish_for(&state.db, parse_wish_id(&wish_id)?, family, &model).await
 }
 
-#[tauri::command]
 pub async fn remove_manual_wish(
-    state: State<'_, AppState>,
+    state: &AppState,
     wish_id: String,
 ) -> Result<LibraryRow, AppError> {
     remove_manual_wish_for(&state.db, parse_wish_id(&wish_id)?).await

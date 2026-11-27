@@ -12,7 +12,6 @@ use std::fs;
 use std::path::Path;
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager};
 
 use crate::error::AppError;
 
@@ -125,11 +124,7 @@ fn read_one(path: &Path, name: String) -> UserSkinFile {
     }
 }
 
-#[tauri::command]
-pub fn list_user_skins(app: AppHandle) -> Result<UserSkins, AppError> {
-    let data = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| AppError::Message(format!("there is no data directory: {e}")))?;
-    read_skins_dir(&data.join(SKINS_DIR))
+/// The skins folder of this installation, read.
+pub fn list_user_skins(data_dir: &Path) -> Result<UserSkins, AppError> {
+    read_skins_dir(&data_dir.join(SKINS_DIR))
 }

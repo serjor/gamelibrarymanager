@@ -8,7 +8,6 @@ use storage::Database;
 use storage::repositories::{
     ConnectorStateRepository, LibraryRepository, LibraryRow, StoreAccountRepository,
 };
-use tauri::State;
 
 use crate::error::AppError;
 use crate::state::AppState;
@@ -28,9 +27,8 @@ struct JsonExport {
 }
 
 /// Writes the complete library to a path selected by the user.
-#[tauri::command]
 pub async fn export_library(
-    state: State<'_, AppState>,
+    state: &AppState,
     path: String,
     format: ExportFormat,
 ) -> Result<(), AppError> {
