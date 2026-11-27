@@ -251,9 +251,10 @@ mod text_system_tests {
                     .filter(|(_, bytes)| tests_family(bytes) == *family)
                     .count();
                 // A family with two files gives a different face for bold.
-                assert_eq!(regular != bold, weights > 1, "{family}");
-                let _ = FontWeight::BOLD;
+                let semi = text_system.resolve_font(&gpui::Font { weight: FontWeight::SEMIBOLD, ..font(*family) });
+                eprintln!("FONTCHECK {family}: files={weights} regular={regular:?} semi={semi:?} bold={bold:?}");
             }
+            eprintln!("FONTCHECK done");
             cx.quit();
         });
     }

@@ -13,7 +13,7 @@ use gpui::{
 use serde_json::json;
 use storage::repositories::LibraryRow;
 
-use super::{FAMILIES, family_from, family_options};
+use super::{family_from, family_options};
 use crate::commands::manual_wish::{AddWishInput, add_manual_wish, search_manual_wish_games};
 use crate::ui::app::Escape;
 use crate::ui::backend;
@@ -697,10 +697,4 @@ impl Render for ManualWishForm {
                     ),
             )
     }
-}
-
-/// The families, for the tests of the form.
-#[cfg(test)]
-pub(super) fn family_values() -> Vec<&'static str> {
-    FAMILIES.iter().map(|(family, _)| family.as_str()).collect()
 }

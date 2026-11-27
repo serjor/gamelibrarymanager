@@ -18,23 +18,31 @@ Two rules, and they are one rule seen from two sides:
    away.
 
 The second rule is the one that is easy to get wrong. A command is a future, and
-Tauri drops the future of a command whose window went away. A command that
-clears the flag itself never reaches that line, thus:
+a future can be dropped where it waits: the runtime stops, a caller applies a
+time limit, or a task is aborted. A command that clears the flag itself never
+reaches that line, thus:
 
 - the flag stays set, and the next operation stops at its first safe point with
   nobody who asked for it;
 - the right stays taken, and no long operation runs again until the application
   restarts.
 
-Do not put the rule in the interface. Buttons that disable each other are what
-the user sees, not what protects the state: a second window, a keyboard, or a
-command sent by hand does not obey them.
+The interface does not drop the command. `backend::run` starts the use case on
+the Tokio runtime, and a screen that closes — a dropped entity — only loses the
+result: the use case runs to its end and the guard goes away there. Thus the
+right stays taken while the work continues, which is correct, and the guard
+still clears the flag in each of the two ends.
+
+Do not put the rule in the interface. `ui::data::Data` keeps `busy` and the
+buttons read it, but that is what the user sees, not what protects the state:
+a use case that still runs after its screen closed, a keyboard, or a second
+caller does not obey a button.
 
 ## 🏆 Benefits
 
 - A cancel reaches the operation that the user sees, because only one runs.
-- A window that closes in the middle of a synchronisation leaves the same state
-  as a synchronisation that ended: no cancel, and the right free.
+- A command that goes away in the middle of a synchronisation leaves the same
+  state as a synchronisation that ended: no cancel, and the right free.
 - The user reads "another long operation is in progress" instead of watching two
   operations cancel each other with no message.
 - Two commands cannot write the same rows at the same time, which is what a
@@ -47,12 +55,13 @@ command sent by hand does not obey them.
 The command takes the guard, and gives it no further thought:
 
 ```rust
-pub async fn sync_now(app: AppHandle, state: State<'_, AppState>) -> Result<SyncReport, AppError> {
+pub async fn sync_now(state: &AppState, report: &ProgressFn) -> Result<SyncReport, AppError> {
     // The guard lives to the end of the command, and it is what clears the
     // cancel flag when the command goes away.
     let _guard = state.try_begin().ok_or(AppError::Busy)?;
-    let progress = WindowProgress { app: app.clone(), state: &state };
-    sync::sync_all(&state, &progress).await
+    let progress = WindowProgress { report, state };
+    let tokens = crate::login::WindowTokens { state };
+    sync::sync_all(state, &progress, &tokens).await
 }
 ```
 
@@ -76,8 +85,8 @@ impl Drop for OperationGuard<'_> {
 ### ❌ Bad
 
 ```rust
-// The command clears the flag. A window that closes never gets here: the flag
-// stays set, and the next operation stops at its first safe point.
+// The command clears the flag. A command that is dropped never gets here: the
+// flag stays set, and the next operation stops at its first safe point.
 state.begin_operation();
 let report = sync::sync_all(&state, &progress).await;
 state.end_operation();
@@ -93,14 +102,14 @@ state.begin_operation();
 
 ```rust
 // To wait for the right. The button of the user answers when the operation
-// before it ends, which can be five minutes, and the window says nothing.
+// before it ends, which can be five minutes, and the strip says nothing.
 let guard = state.operation.lock().await;
 ```
 
 ```rust
 // To leave the rule in the interface alone. It is what the user sees, and it
 // is not what keeps the state correct.
-<button disabled={busy !== null}>Synchronise</button>
+Button::new("synchronise", "Synchronise").disabled(data.busy.is_some())
 ```
 
 ## 🧐 Real world examples
@@ -109,6 +118,11 @@ let guard = state.operation.lock().await;
   `OperationGuard` and its `Drop`.
 - [`app/src/commands/mod.rs`](../../app/src/commands/mod.rs) — the
   same one line in `sync_now`, `refresh_prices` and `resolve_identities`.
+- [`app/src/login/mod.rs`](../../app/src/login/mod.rs) — the same line in
+  `enable_steam_family` and `disable_steam_family`, and `WindowTokens` reads
+  the cancel flag while the login window of Steam is open.
+- [`app/src/ui/backend.rs`](../../app/src/ui/backend.rs) — `run` drops the
+  result when the entity is gone, and not the use case.
 - [`app/src/error.rs`](../../app/src/error.rs) — `AppError::Busy`,
   with the message that the user reads.
 - [`app/tests/one_operation.rs`](../../app/tests/one_operation.rs) —
@@ -119,5 +133,7 @@ let guard = state.operation.lock().await;
 
 - [A long pass saves as it goes, and a provider that cuts it off is a result](long-passes-save-in-batches.md)
   — what the operation does while it holds the guard, and why a cancel is cheap.
+- [A use case runs on Tokio, and its result comes back to the window thread](use-cases-run-on-tokio.md)
+  — why a screen that closes does not stop the use case.
 - [Every store connector has a switch of its own](../connectors/switch-per-connector.md)
   — the same idea for a store: one part that stops does not stop the others.

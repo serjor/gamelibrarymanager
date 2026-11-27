@@ -67,12 +67,14 @@ if since_last_save == BATCH {
 
 And the interface says it out loud:
 
-```tsx
-if (stopped !== null) {
-  setError(
-    `The matching stopped: ${stopped}. The work made to that point is ` +
-      'kept; click "Match" again to continue from there.',
-  );
+```rust
+// A pass that stopped in the middle does not give an error: it gives a
+// report with the reason, and the strip of activity shows it.
+if let Some(stopped) = &report.stopped {
+    this.stopped_pass = Some(format!(
+        "The matching stopped: {stopped}. Work made to that point is kept; click \
+         \"Match\" again to continue from there."
+    ));
 }
 ```
 
@@ -122,8 +124,12 @@ for entry in pending {
   operation is to identify each wished-for game, and that is written game by
   game; the next pass makes the prices of a batch that failed again and does not
   search for anybody again.
-- [`src/App.tsx`](../../src/App.tsx) — the message that turns the reason into
-  something that the user reads.
+- [`app/src/ui/data.rs`](../../app/src/ui/data.rs) — `run_matching`,
+  `synchronise` and `refresh_prices` turn the reason into `stopped_pass`, the
+  message that the user reads.
+- [`app/src/view/activity.rs`](../../app/src/view/activity.rs) — `activity`
+  decides what the strip says about a pass that stopped, with no window, and
+  its tests examine the text.
 
 ## 🔗 Related agreements
 
