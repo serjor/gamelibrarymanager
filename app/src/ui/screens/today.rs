@@ -43,6 +43,12 @@ const FEATURED_HEIGHT: f32 = 224.;
 /// its cover.
 const FEATURED_MAX_WIDTH: f32 = 1024.;
 
+/// The featured game, copied out of the rows for one draw, with its reason.
+type Proposal = (LibraryRow, &'static str);
+/// A shelf, copied out of the rows for one draw: its positions point into the
+/// games beside it.
+type ShelfRows = (Shelf, Vec<LibraryRow>);
+
 /// What the screen shows: one proposal and the shelves below it. All of the
 /// games are positions in the rows that [`plan`] received.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -395,10 +401,7 @@ impl Render for TodayScreen {
         // The rows are read for the time of one draw. The art of a game wants
         // the application, thus the rows that the screen shows are copied
         // out: one proposal and twelve games for each shelf at most.
-        let (proposal, shelf_rows): (
-            Option<(LibraryRow, &'static str)>,
-            Vec<(Shelf, Vec<LibraryRow>)>,
-        ) = {
+        let (proposal, shelf_rows): (Option<Proposal>, Vec<ShelfRows>) = {
             let rows = &data.read(cx).rows;
             match &self.plan {
                 None => (None, Vec::new()),
@@ -571,10 +574,11 @@ mod tests {
         rows: Vec<LibraryRow>,
         cx: &mut TestAppContext,
     ) -> (gpui::WindowHandle<TodayScreen>, Entity<Data>) {
-        let data = cx.new(|_| Data {
-            rows,
-            revision: 1,
-            ..Data::default()
+        let data = cx.new(|_| {
+            let mut data = Data::default();
+            data.rows = rows;
+            data.revision = 1;
+            data
         });
         let for_screen = data.clone();
         let window = cx.add_window(|window, cx| TodayScreen::new(for_screen, window, cx));

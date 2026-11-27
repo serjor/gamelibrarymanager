@@ -64,7 +64,7 @@ pub(super) fn bulk_updates(
 }
 
 impl LibraryScreen {
-    fn apply_bulk(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn apply_bulk(&mut self, cx: &mut Context<Self>) {
         if self.bulk.busy {
             return;
         }
@@ -92,8 +92,7 @@ impl LibraryScreen {
                     // the selection, so that nobody asks for the library.
                     Ok(saved) => {
                         this.selection.clear();
-                        this.data
-                            .update(cx, |data, cx| data.patch_rows(saved, cx));
+                        this.data.update(cx, |data, cx| data.patch_rows(saved, cx));
                     }
                     Err(error) => this.bulk.error = Some(error.to_string()),
                 }

@@ -208,8 +208,13 @@ fn the_list_of_the_library_narrows_with_the_search_and_stops_at_thirty() {
 
     let some = game_options(&rows, " game 3");
     let labels: Vec<&str> = some.iter().skip(1).map(|o| o.label.as_ref()).collect();
-    assert_eq!(labels, ["Game 3", "Game 30", "Game 31", "Game 32", "Game 33", "Game 34",
-        "Game 35", "Game 36", "Game 37", "Game 38", "Game 39"]);
+    assert_eq!(
+        labels,
+        [
+            "Game 3", "Game 30", "Game 31", "Game 32", "Game 33", "Game 34", "Game 35", "Game 36",
+            "Game 37", "Game 38", "Game 39"
+        ]
+    );
 }
 
 #[test]
@@ -261,7 +266,17 @@ fn titles(cx: &mut TestAppContext, window: WindowHandle<WishlistScreen>) -> Vec<
         .expect("the window is open")
 }
 
-fn shows(cx: &mut TestAppContext, window: WindowHandle<WishlistScreen>, selector: &'static str) -> bool {
+/// Whether a frame of the window drew the element with this selector.
+///
+/// GPUI 0.2.2 does not clear these bounds between two frames: an element that
+/// a frame drew stays in the map after it goes. Thus an absence is a fact only
+/// before the element was ever drawn, and after that the tests look at the
+/// state of the screen.
+fn shows(
+    cx: &mut TestAppContext,
+    window: WindowHandle<WishlistScreen>,
+    selector: &'static str,
+) -> bool {
     VisualTestContext::from_window(window.into(), cx)
         .debug_bounds(selector)
         .is_some()
@@ -283,7 +298,10 @@ fn the_wishes_come_by_discount_and_the_columns_and_filters_change_them(cx: &mut 
     assert!(shows(cx, window, "wish-row-0"));
     assert!(shows(cx, window, "wish-row-2"));
     assert!(!shows(cx, window, "wish-row-3"), "the list has three rows");
-    assert!(!shows(cx, window, "wishlist-setup-itad"), "with a key, no setup link");
+    assert!(
+        !shows(cx, window, "wishlist-setup-itad"),
+        "with a key, no setup link"
+    );
     assert!(!shows(cx, window, "wishlist-empty"));
 
     // A price is read from the lowest; a second click inverts it, and the
@@ -321,7 +339,6 @@ fn the_wishes_come_by_discount_and_the_columns_and_filters_change_them(cx: &mut 
     draw(cx, window.into());
     assert!(titles(cx, window).is_empty());
     assert!(shows(cx, window, "wishlist-no-match"));
-    assert!(!shows(cx, window, "wish-row-0"));
 
     window
         .update(cx, |view, _, cx| view.clear_filters(cx))
@@ -366,7 +383,10 @@ fn with_no_wish_the_bar_stays_and_the_empty_card_says_why(cx: &mut TestAppContex
     // The only door to the ITAD key is in the bar, also with no list.
     assert!(shows(cx, window, "wishlist-summary"));
     assert!(shows(cx, window, "wishlist-setup-itad"));
-    assert!(!shows(cx, window, "wishlist-filter-count"), "no filters with no list");
+    assert!(
+        !shows(cx, window, "wishlist-filter-count"),
+        "no filters with no list"
+    );
 }
 
 #[gpui::test]
@@ -400,12 +420,13 @@ fn the_form_says_what_is_missing_before_it_asks_for_anything(cx: &mut TestAppCon
         assert_eq!(form.error(), Some("Enter a model for Other."));
     });
 
-    // Escape closes the form, as "Cancel" does.
+    // Escape closes the form, as "Cancel" does: the cursor is in the form.
+    cx.dispatch_action(window.into(), Escape);
+    cx.run_until_parked();
     window
-        .update(cx, |view, _, cx| view.close_form(cx))
+        .read_with(cx, |view, _| assert!(view.form.is_none()))
         .expect("the window is open");
     draw(cx, window.into());
-    assert!(!shows(cx, window, "manual-wish-form"));
 }
 
 #[gpui::test]
@@ -420,7 +441,9 @@ fn a_wish_by_hand_is_added_changed_and_removed(cx: &mut TestAppContext) {
         .expect("the window is open");
     let (query, _, model) = form.read_with(cx, |form, _| form.fields());
     query.update(cx, |query, cx| query.set_text("Celeste", cx));
-    form.update(cx, |form, cx| form.choose_family(PlatformFamily::Nintendo, cx));
+    form.update(cx, |form, cx| {
+        form.choose_family(PlatformFamily::Nintendo, cx)
+    });
     // The field of the model was made again with the placeholder of the
     // family, thus it is read again.
     let (_, _, new_model) = form.read_with(cx, |form, _| form.fields());
@@ -457,11 +480,16 @@ fn a_wish_by_hand_is_added_changed_and_removed(cx: &mut TestAppContext) {
         })
         .expect("the window is open");
     wait_until(cx, |cx| {
-        data.read_with(cx, |data, _| data.rows[0].manual_wishes[0].model == "Switch 2")
+        data.read_with(cx, |data, _| {
+            data.rows[0].manual_wishes[0].model == "Switch 2"
+        })
     });
     window
         .read_with(cx, |view, _| {
-            assert!(view.editing.is_none(), "a save that ends well closes the fields");
+            assert!(
+                view.editing.is_none(),
+                "a save that ends well closes the fields"
+            );
             assert!(!view.saving);
             assert!(view.error.is_none());
         })
@@ -476,5 +504,10 @@ fn a_wish_by_hand_is_added_changed_and_removed(cx: &mut TestAppContext) {
     });
     draw(cx, window.into());
     assert!(titles(cx, window).is_empty());
-    assert!(shows(cx, window, "wishlist-empty"));
+    window
+        .read_with(cx, |view, cx| {
+            assert!(view.list.is_empty(), "the screen shows its empty card");
+            assert_eq!(view.data.read(cx).rows.len(), 1, "the record stays");
+        })
+        .expect("the window is open");
 }

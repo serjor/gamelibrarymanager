@@ -23,9 +23,9 @@ use std::rc::Rc;
 
 use domain::{GameId, PlayStatus};
 use gpui::{
-    AlignItems, App, Context, Div, Entity, FocusHandle, Focusable, FontWeight, KeyBinding, Pixels, Rgba,
-    ScrollStrategy, SharedString, Subscription, UniformListScrollHandle, Window, actions, div,
-    prelude::*, px,
+    AlignItems, App, Context, Div, Entity, FocusHandle, Focusable, FontWeight, KeyBinding, Pixels,
+    Rgba, ScrollStrategy, SharedString, Subscription, UniformListScrollHandle, Window, actions,
+    div, prelude::*, px,
 };
 use storage::repositories::LibraryRow;
 
@@ -178,7 +178,10 @@ fn empty_state(total: usize, cx: &App) -> Div {
             "Synchronise a store to bring your owned and wished-for games into this archive.",
         )
     } else {
-        ("No games match this filter", "No game agrees with your filter.")
+        (
+            "No games match this filter",
+            "No game agrees with your filter.",
+        )
     };
     div()
         .debug_selector(|| "library-empty".to_owned())
@@ -465,11 +468,10 @@ impl LibraryScreen {
         let presentation = self.presentation(window);
         let data = self.data.clone();
         let detail = cx.new(|cx| GameDetail::new(game_id, presentation, data, window, cx));
-        let subscription = cx.subscribe_in(&detail, window, |this, _, event, window, cx| {
-            match event {
+        let subscription =
+            cx.subscribe_in(&detail, window, |this, _, event, window, cx| match event {
                 DetailEvent::Closed => this.close(window, cx),
-            }
-        });
+            });
         self.opened = Some(Opened {
             game_id,
             detail,
@@ -736,24 +738,22 @@ impl Render for LibraryScreen {
         // stretch says so alone, which is what the inspector does.
         let mut body = div().flex().flex_1().min_h_0().gap(E_5);
         body.style().align_items = Some(AlignItems::Stretch);
-        let body = body
-            .child(main)
-            .when_some(
-                detail
-                    .clone()
-                    .filter(|_| presentation == Presentation::Inspector),
-                |body, detail| {
-                    body.child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_none()
-                            .min_h_0()
-                            .items_start()
-                            .child(detail),
-                    )
-                },
-            );
+        let body = body.child(main).when_some(
+            detail
+                .clone()
+                .filter(|_| presentation == Presentation::Inspector),
+            |body, detail| {
+                body.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_none()
+                        .min_h_0()
+                        .items_start()
+                        .child(detail),
+                )
+            },
+        );
 
         div()
             .id("library")
@@ -766,9 +766,7 @@ impl Render for LibraryScreen {
                     cx.propagate();
                 }
             }))
-            .on_action(
-                cx.listener(|this, _: &NextRecord, window, cx| this.step(true, window, cx)),
-            )
+            .on_action(cx.listener(|this, _: &NextRecord, window, cx| this.step(true, window, cx)))
             .on_action(
                 cx.listener(|this, _: &PreviousRecord, window, cx| this.step(false, window, cx)),
             )

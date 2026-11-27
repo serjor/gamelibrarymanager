@@ -28,9 +28,8 @@ mod form;
 use domain::{ManualWish, ManualWishId, PlatformFamily};
 use gpui::{
     AnyElement, App, Context, Div, Entity, EventEmitter, Focusable, FontWeight, Pixels,
-    ScrollStrategy,
-    SharedString, Subscription, UniformListScrollHandle, Window, div, prelude::*, px,
-    uniform_list,
+    ScrollStrategy, SharedString, Subscription, UniformListScrollHandle, Window, div, prelude::*,
+    px, uniform_list,
 };
 use storage::repositories::{LibraryRow, PriceRow};
 
@@ -559,8 +558,9 @@ impl WishlistScreen {
             // "Save" depends on the two fields, thus the row draws again when
             // one of them changes.
             cx.subscribe(&family, |_, _, _: &SelectEvent, cx| cx.notify()),
-            cx.subscribe(&model, move |this, model, event: &InputEvent, cx| {
-                match event {
+            cx.subscribe(
+                &model,
+                move |this, model, event: &InputEvent, cx| match event {
                     InputEvent::Changed => {
                         let cut = form::cut_to(model.read(cx).text(), form::MODEL_MAX);
                         if let Some(cut) = cut {
@@ -569,8 +569,8 @@ impl WishlistScreen {
                         cx.notify();
                     }
                     InputEvent::Submitted => this.save_edit(wish_id, cx),
-                }
-            }),
+                },
+            ),
         ];
         window.focus(&model.focus_handle(cx));
         self.editing = Some(Editing {
@@ -941,13 +941,12 @@ impl WishlistScreen {
                     None => number_cell(COLUMNS[4].2).child(detail("—", cx)),
                     Some(low) => number_cell(COLUMNS[4].2).child(money(low, &price.currency)),
                 };
-                let link = number_cell(Some(LINK_COLUMN)).children(price.itad_slug.clone().map(
-                    |slug| {
+                let link =
+                    number_cell(Some(LINK_COLUMN)).children(price.itad_slug.clone().map(|slug| {
                         Button::new(("wish-itad", index), "See the prices ↗")
                             .link()
                             .on_click(cx.listener(move |this, _, _, cx| this.open_itad(&slug, cx)))
-                    },
-                ));
+                    }));
                 [best, discount, low, year, link]
             }
         };
@@ -989,11 +988,9 @@ impl WishlistScreen {
             let id = |part: &str| SharedString::from(format!("wish-{part}-{key}"));
             let mut device = div().flex().flex_none().items_center().gap(E_2);
             if let Some(editing) = self.editing.as_ref().filter(|e| e.wish_id == wish_id) {
-                let incomplete = self
-                    .edited(wish_id, cx)
-                    .is_none_or(|(family, model)| {
-                        family == PlatformFamily::Other && model.trim().is_empty()
-                    });
+                let incomplete = self.edited(wish_id, cx).is_none_or(|(family, model)| {
+                    family == PlatformFamily::Other && model.trim().is_empty()
+                });
                 device = device
                     .child(editing.family.clone())
                     .child(div().w(px(112.)).child(editing.model.clone()))
@@ -1004,12 +1001,14 @@ impl WishlistScreen {
                                 this.save_edit(wish_id, cx);
                             })),
                     )
-                    .child(Button::new(id("cancel"), "Cancel").link().on_click(
-                        cx.listener(|this, _, _, cx| {
-                            this.editing = None;
-                            cx.notify();
-                        }),
-                    ));
+                    .child(
+                        Button::new(id("cancel"), "Cancel")
+                            .link()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.editing = None;
+                                cx.notify();
+                            })),
+                    );
             } else {
                 let wish = wish.clone();
                 device = device

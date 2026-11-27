@@ -813,6 +813,7 @@ impl Render for ReviewScreen {
                     .when(sticky, |table| {
                         table.child(
                             div()
+                                .debug_selector(|| "review-sticky-header".into())
                                 .absolute()
                                 .top_0()
                                 .left_0()
@@ -989,7 +990,7 @@ mod tests {
         );
         assert_eq!(chosen(&item, &touched), Some(4));
         assert_eq!(
-            decisions(&[item.clone()], &touched),
+            decisions(std::slice::from_ref(&item), &touched),
             [(item.store_entry_id, 4)]
         );
     }
@@ -1064,10 +1065,11 @@ mod tests {
         Entity<ReviewScreen>,
         Entity<Data>,
     ) {
-        let data = cx.new(|_| Data {
-            queue,
-            revision: 1,
-            ..Data::default()
+        let data = cx.new(|_| {
+            let mut data = Data::default();
+            data.queue = queue;
+            data.revision = 1;
+            data
         });
         let for_screen = data.clone();
         let window = cx.add_window(|window, cx| ReviewScreen::new(for_screen, window, cx));
@@ -1108,37 +1110,69 @@ mod tests {
         assert!(row.size.width >= px(TABLE_MIN), "{:?}", row.size);
 
         // A click on the chosen record removes it, and nothing stays to
-        // confirm.
+        // confirm. The bounds of a frame stay in the test context after the
+        // frame, thus what goes away is asserted on the state and not on the
+        // bounds.
+        let decided = |cx: &mut TestAppContext| {
+            screen.read_with(cx, |screen, cx| {
+                decisions(&screen.data.read(cx).queue, &screen.touched)
+            })
+        };
         window
             .update(cx, |screen, _, cx| screen.choose(1, 3, cx))
             .expect("the window");
         draw(cx, window.into());
         let mut vcx = VisualTestContext::from_window(window.into(), cx);
         assert!(vcx.debug_bounds("review-not-chosen-1").is_some());
-        assert!(vcx.debug_bounds("review-command-bar").is_none());
+        assert_eq!(decided(cx), []);
 
         // A choice in the tie offers the batch again.
         window
             .update(cx, |screen, _, cx| screen.choose(0, 1, cx))
             .expect("the window");
         draw(cx, window.into());
-        let mut vcx = VisualTestContext::from_window(window.into(), cx);
-        assert!(vcx.debug_bounds("review-command-bar").is_some());
-        screen.read_with(cx, |screen, cx| {
-            assert_eq!(
-                decisions(&screen.data.read(cx).queue, &screen.touched),
-                [(tie().store_entry_id, 1)]
-            );
-        });
+        assert_eq!(decided(cx), [(tie().store_entry_id, 1)]);
 
-        // "clear selection" leaves every entry not chosen.
+        // "clear selection" leaves every entry not chosen, also the entries
+        // that came selected.
         window
             .update(cx, |screen, _, cx| screen.clear_selection(cx))
             .expect("the window");
         draw(cx, window.into());
+        assert_eq!(decided(cx), []);
+        screen.read_with(cx, |screen, cx| {
+            for item in &screen.data.read(cx).queue {
+                assert_eq!(chosen(item, &screen.touched), None);
+            }
+        });
+    }
+
+    /// A narrow window does not compress the columns: the table keeps its
+    /// minimum and scrolls to the side in its box. And when a row is at the
+    /// top, the names of the columns stay above it.
+    #[gpui::test]
+    fn a_narrow_window_keeps_the_table_and_the_names_of_the_columns(cx: &mut TestAppContext) {
+        let _dir = init(cx);
+        let (window, screen, _) = screen_with(vec![tie(), clear()], cx);
         let mut vcx = VisualTestContext::from_window(window.into(), cx);
-        assert!(vcx.debug_bounds("review-not-chosen-0").is_some());
-        assert!(vcx.debug_bounds("review-not-chosen-1").is_some());
+        vcx.simulate_resize(gpui::size(px(720.), px(480.)));
+        draw(cx, window.into());
+        let mut vcx = VisualTestContext::from_window(window.into(), cx);
+        let row = vcx.debug_bounds("review-row-0").expect("a row");
+        assert!(row.size.width >= px(TABLE_MIN), "{:?}", row.size);
+        assert!(vcx.debug_bounds("review-sticky-header").is_none());
+
+        screen.read_with(cx, |screen, _| {
+            screen.list.scroll_to(gpui::ListOffset {
+                item_ix: 1,
+                offset_in_item: px(0.),
+            });
+        });
+        draw(cx, window.into());
+        let mut vcx = VisualTestContext::from_window(window.into(), cx);
+        let header = vcx.debug_bounds("review-sticky-header").expect("the names");
+        let row = vcx.debug_bounds("review-row-0").expect("a row");
+        assert_eq!(header.origin.y, row.origin.y, "{header:?} {row:?}");
     }
 
     #[gpui::test]

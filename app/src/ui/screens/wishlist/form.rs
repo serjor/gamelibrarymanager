@@ -142,9 +142,7 @@ pub(super) fn game_options(rows: &[LibraryRow], query: &str) -> Vec<SelectOption
             rows.iter()
                 .filter(|row| contains_folded(&row.title, &needle))
                 .take(MATCHES)
-                .map(|row| {
-                    SelectOption::new(row.game_id.as_uuid().to_string(), row.title.clone())
-                }),
+                .map(|row| SelectOption::new(row.game_id.as_uuid().to_string(), row.title.clone())),
         )
         .collect()
 }
@@ -267,16 +265,17 @@ impl ManualWishForm {
                 .placeholder(model_placeholder(family))
                 .with_text(text)
         });
-        let subscription = cx.subscribe(&field, |this, field, event: &InputEvent, cx| match event {
-            InputEvent::Changed => {
-                let cut = cut_to(field.read(cx).text(), MODEL_MAX);
-                if let Some(cut) = cut {
-                    field.update(cx, |field, cx| field.set_text(cut, cx));
+        let subscription =
+            cx.subscribe(&field, |this, field, event: &InputEvent, cx| match event {
+                InputEvent::Changed => {
+                    let cut = cut_to(field.read(cx).text(), MODEL_MAX);
+                    if let Some(cut) = cut {
+                        field.update(cx, |field, cx| field.set_text(cut, cx));
+                    }
+                    cx.notify();
                 }
-                cx.notify();
-            }
-            InputEvent::Submitted => this.submit(cx),
-        });
+                InputEvent::Submitted => this.submit(cx),
+            });
         (field, subscription)
     }
 
@@ -353,9 +352,7 @@ impl ManualWishForm {
         };
         self.seen_revision = revision;
         self.game.update(cx, |select, cx| {
-            let kept = options
-                .iter()
-                .any(|option| &option.value == select.value());
+            let kept = options.iter().any(|option| &option.value == select.value());
             select.set_options(options, cx);
             if !kept {
                 select.set_value("", cx);
@@ -495,7 +492,11 @@ impl ManualWishForm {
                     .flex_wrap()
                     .gap(E_4)
                     .when(has_rows, |row| {
-                        row.child(choice("wish-source-existing", "In my library", Source::Existing))
+                        row.child(choice(
+                            "wish-source-existing",
+                            "In my library",
+                            Source::Existing,
+                        ))
                     })
                     .when(has_igdb, |row| {
                         row.child(choice("wish-source-igdb", "Search IGDB", Source::Igdb))
@@ -509,11 +510,7 @@ impl ManualWishForm {
         match self.source {
             Source::Existing => fields
                 .child(labelled("Find a library game", self.query.clone(), cx))
-                .child(labelled(
-                    "Game",
-                    div().flex().child(self.game.clone()),
-                    cx,
-                )),
+                .child(labelled("Game", div().flex().child(self.game.clone()), cx)),
             Source::Igdb => {
                 let query_empty = self.query_text(cx).trim().is_empty();
                 let fields = fields.child(labelled(
@@ -607,12 +604,7 @@ fn radio(
                 })
                 .bg(colours.surface_raised)
                 .when(checked, |outer| {
-                    outer.child(
-                        div()
-                            .size(px(8.))
-                            .rounded_full()
-                            .bg(colours.command_accent),
-                    )
+                    outer.child(div().size(px(8.)).rounded_full().bg(colours.command_accent))
                 }),
         )
         .child(

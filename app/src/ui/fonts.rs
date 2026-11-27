@@ -2,9 +2,16 @@
 //!
 //! The interface asks for a font by the name of its family. GPUI finds the
 //! family only if the text system has the font file, thus `register` gives it
-//! each file at the start. No font comes from the system and no font comes
-//! from the network: the three systems show the same text, and a skin names a
-//! family of `FAMILIES` or no family at all.
+//! each file at the start. No font comes from the network, and a skin names a
+//! family of `FAMILIES` or no family at all: the three systems show the same
+//! text.
+//!
+//! The text system also loads the fonts of the system, and `register` cannot
+//! remove them. When the system has a family with the same name as a bundled
+//! family, the two are one family for the text system. On Linux a face of the
+//! system then comes first for a weight that both have, and it gives the
+//! weights that the bundle does not have. The family is the same design, thus
+//! the change is small; a test of this file does not examine those families.
 //!
 //! Each family lives in `app/assets/fonts/<family>/` with its `OFL.txt`, and
 //! `NOTICE` records where it comes from. The files are static TrueType: a
@@ -330,8 +337,12 @@ mod text_system_tests {
     #[test]
     fn the_text_system_finds_each_family_and_its_weights() {
         gpui::Application::headless().run(|cx| {
-            register(cx).unwrap();
             let text_system = cx.text_system().clone();
+            // The families that the system has before `register`. Their
+            // faces mix with the bundled faces, thus the rule of CSS on the
+            // bundled files alone does not tell which face comes.
+            let on_the_system = text_system.all_font_names();
+            register(cx).unwrap();
             let names = text_system.all_font_names();
             // A family that is not found resolves to a font of the fallback
             // stack. Each face must thus belong to one family only.
@@ -352,6 +363,9 @@ mod text_system_tests {
                     assert_eq!(first, *family, "{family} gives a face of {first}");
                     (face, css_match(weight.0 as usize, &files))
                 });
+                if on_the_system.iter().any(|name| name == family) {
+                    continue;
+                }
                 // Two weights give the same face exactly when the rule of CSS
                 // selects the same file for them.
                 for (face, file) in faces {

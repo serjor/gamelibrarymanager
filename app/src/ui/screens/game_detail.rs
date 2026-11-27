@@ -26,10 +26,10 @@ use crate::ui::app::Escape;
 use crate::ui::backend;
 use crate::ui::data::Data;
 use crate::ui::game::{family_mark, game_art, luna_mark};
-use crate::ui::screens::library::gone_badge;
 use crate::ui::kit::{
     Button, InputEvent, Select, SelectOption, TextInput, error_text, field_label, heading, hint,
 };
+use crate::ui::screens::library::gone_badge;
 use crate::ui::theme::{E_1, E_2, E_3, E_5, T_L, T_M, T_XS, theme};
 use crate::view::artwork::ArtworkSurface;
 use crate::view::filters::is_no_longer_in_store;
@@ -155,10 +155,7 @@ fn stores_line(row: &LibraryRow) -> String {
 /// What a field of a rating can hold: digits, and no more than the two that
 /// "10" needs. It does what `type="number"` did in the browser.
 fn rating_digits(text: &str) -> String {
-    text.chars()
-        .filter(char::is_ascii_digit)
-        .take(2)
-        .collect()
+    text.chars().filter(char::is_ascii_digit).take(2).collect()
 }
 
 /// The rating that the field holds. An empty field is "no rating"; a number
@@ -215,7 +212,9 @@ impl GameDetail {
         let (status, rating, notes) = match data.read(cx).row(game_id) {
             Some(row) => (
                 row.status.map_or(NOT_MARKED, status_key),
-                row.rating.map(|rating| rating.to_string()).unwrap_or_default(),
+                row.rating
+                    .map(|rating| rating.to_string())
+                    .unwrap_or_default(),
                 row.notes.clone().unwrap_or_default(),
             ),
             None => (NOT_MARKED, String::new(), String::new()),
@@ -421,33 +420,35 @@ impl GameDetail {
         // records that came from the title of the store. To say that is
         // better than an empty space with no words: it is the same promise as
         // the message in the header.
-        card.push(match row.summary.as_deref().filter(|text| !text.is_empty()) {
-            Some(summary) => {
-                let text = div()
-                    .text_size(T_M)
-                    .line_height(relative(1.5))
-                    .text_color(colours.text)
-                    .child(SharedString::from(summary.to_owned()));
-                match self.presentation {
-                    // In the inspector the summary must not take the space of
-                    // the form when it is long: the text keeps its height and
-                    // scrolls inside.
-                    Presentation::Inspector => div()
-                        .id("synopsis")
-                        .flex_none()
-                        .max_h(px(SYNOPSIS_HEIGHT))
-                        .overflow_y_scroll()
-                        .child(text)
-                        .into_any_element(),
-                    Presentation::Sheet => text.into_any_element(),
+        card.push(
+            match row.summary.as_deref().filter(|text| !text.is_empty()) {
+                Some(summary) => {
+                    let text = div()
+                        .text_size(T_M)
+                        .line_height(relative(1.5))
+                        .text_color(colours.text)
+                        .child(SharedString::from(summary.to_owned()));
+                    match self.presentation {
+                        // In the inspector the summary must not take the space of
+                        // the form when it is long: the text keeps its height and
+                        // scrolls inside.
+                        Presentation::Inspector => div()
+                            .id("synopsis")
+                            .flex_none()
+                            .max_h(px(SYNOPSIS_HEIGHT))
+                            .overflow_y_scroll()
+                            .child(text)
+                            .into_any_element(),
+                        Presentation::Sheet => text.into_any_element(),
+                    }
                 }
-            }
-            None => hint(
-                "No summary: the record was made with the title of the store.",
-                cx,
-            )
-            .into_any_element(),
-        });
+                None => hint(
+                    "No summary: the record was made with the title of the store.",
+                    cx,
+                )
+                .into_any_element(),
+            },
+        );
 
         // The answer to "does it fit in my week", before the status that the
         // user is about to change. Absent when IGDB has no durations: an
@@ -499,9 +500,7 @@ impl GameDetail {
                     .child(hint(submissions_label(time), cx));
                 if let Some(reason) = &self.time_error {
                     section = section.child(hint(
-                        format!(
-                            "IGDB did not answer ({reason}): these are the last figures kept."
-                        ),
+                        format!("IGDB did not answer ({reason}): these are the last figures kept."),
                         cx,
                     ));
                 }
@@ -579,13 +578,11 @@ impl Render for GameDetail {
                 .border_1()
                 .border_color(colours.border)
                 .bg(colours.surface_raised)
-                .child(
-                    div()
-                        .flex_none()
-                        .w_full()
-                        .h(px(ART_HEIGHT))
-                        .child(game_art(&row, ArtworkSurface::Portrait, cx)),
-                )
+                .child(div().flex_none().w_full().h(px(ART_HEIGHT)).child(game_art(
+                    &row,
+                    ArtworkSurface::Portrait,
+                    cx,
+                )))
                 .children(card)
                 .into_any_element(),
             // The sheet covers all of the window and not only the screen that
@@ -633,13 +630,11 @@ impl Render for GameDetail {
                             // that the record always starts at the same
                             // height. Decoration: the title is immediately
                             // below.
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .w_full()
-                                    .h(px(ART_HEIGHT))
-                                    .child(game_art(&row, ArtworkSurface::Wide, cx)),
-                            )
+                            .child(div().flex_none().w_full().h(px(ART_HEIGHT)).child(game_art(
+                                &row,
+                                ArtworkSurface::Wide,
+                                cx,
+                            )))
                             .child(div().flex().flex_col().gap(E_2).p(E_5).children(card)),
                     );
                 deferred(anchored().position(point(px(0.), px(0.))).child(scrim))
@@ -723,10 +718,11 @@ mod tests {
     }
 
     fn data_with(cx: &mut TestAppContext, rows: Vec<LibraryRow>) -> Entity<Data> {
-        cx.new(|_| Data {
-            rows,
-            revision: 1,
-            ..Data::default()
+        cx.new(|_| {
+            let mut data = Data::default();
+            data.rows = rows;
+            data.revision = 1;
+            data
         })
     }
 

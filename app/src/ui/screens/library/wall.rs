@@ -10,8 +10,8 @@
 //! load, and that is where the wall starts to jump.
 
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, Pixels, canvas, div,
-    prelude::*, px, relative, uniform_list,
+    AnyElement, ClickEvent, Context, Div, FontWeight, Pixels, canvas, div, prelude::*, px,
+    relative, uniform_list,
 };
 use storage::repositories::LibraryRow;
 

@@ -343,27 +343,34 @@ impl LibraryScreen {
                         })),
                 ),
             )
-            .child(cell(Some(&COLUMNS[1])).child(number(
-                row.release_year
-                    .map_or_else(|| "—".to_owned(), |year| year.to_string()),
-                cx,
-            )))
+            .child(
+                cell(Some(&COLUMNS[1])).child(number(
+                    row.release_year
+                        .map_or_else(|| "—".to_owned(), |year| year.to_string()),
+                    cx,
+                )),
+            )
             .child(
                 cell(Some(&COLUMNS[2])).child(
-                    div()
-                        .truncate()
-                        .child(row.genres.first().cloned().unwrap_or_else(|| "—".to_owned())),
+                    div().truncate().child(
+                        row.genres
+                            .first()
+                            .cloned()
+                            .unwrap_or_else(|| "—".to_owned()),
+                    ),
                 ),
             )
             .child(cell(Some(&COLUMNS[3])).child(stores))
             .child(cell(Some(&COLUMNS[4])).child(number(table_hours(row.playtime_minutes), cx)))
             .child(cell(Some(&COLUMNS[5])).child(number(last_year(row.last_played_at), cx)))
             .child(cell(Some(&COLUMNS[6])).child(status))
-            .child(cell(Some(&COLUMNS[7])).child(number(
-                row.rating
-                    .map_or_else(|| "—".to_owned(), |rating| rating.to_string()),
-                cx,
-            )))
+            .child(
+                cell(Some(&COLUMNS[7])).child(number(
+                    row.rating
+                        .map_or_else(|| "—".to_owned(), |rating| rating.to_string()),
+                    cx,
+                )),
+            )
             // The row that the record shows, with a border as one row and not
             // as nine cells.
             .when(open, |line| {
