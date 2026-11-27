@@ -76,6 +76,7 @@ pub fn run() {
             eprintln!("the fonts of the application did not load: {error}");
         }
         kit::text_input::bind_keys(cx);
+        screens::library::bind_keys(cx);
         cx.bind_keys([
             KeyBinding::new("escape", Escape, None),
             KeyBinding::new("tab", FocusNext, None),

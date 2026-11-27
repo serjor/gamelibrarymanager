@@ -1154,8 +1154,8 @@ mod tests {
     fn a_narrow_window_keeps_the_table_and_the_names_of_the_columns(cx: &mut TestAppContext) {
         let _dir = init(cx);
         let (window, screen, _) = screen_with(vec![tie(), clear()], cx);
-        let mut vcx = VisualTestContext::from_window(window.into(), cx);
-        vcx.simulate_resize(gpui::size(px(720.), px(480.)));
+        VisualTestContext::from_window(window.into(), cx)
+            .simulate_resize(gpui::size(px(720.), px(480.)));
         draw(cx, window.into());
         let mut vcx = VisualTestContext::from_window(window.into(), cx);
         let row = vcx.debug_bounds("review-row-0").expect("a row");

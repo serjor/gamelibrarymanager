@@ -1516,7 +1516,7 @@ mod tests {
     #[gpui::test]
     fn an_empty_library_starts_at_the_steam_setup_and_has_a_way_out(cx: &mut TestAppContext) {
         let _dir = init(cx);
-        let window = cx.add_window(|window, cx| AppView::new(window, cx));
+        let window = cx.add_window(AppView::new);
         let view = window.root(cx).expect("the root view");
 
         wait_until(cx, |cx| {
@@ -1544,7 +1544,7 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         let _dir = init(cx);
-        let window = cx.add_window(|window, cx| AppView::new(window, cx));
+        let window = cx.add_window(AppView::new);
         let view = window.root(cx).expect("the root view");
         wait_until(cx, |cx| {
             view.read_with(cx, |view, cx| view.data.read(cx).luna.is_some())
@@ -1565,7 +1565,7 @@ mod tests {
     #[gpui::test]
     fn an_error_of_an_operation_shows_in_the_strip_and_can_go(cx: &mut TestAppContext) {
         let _dir = init(cx);
-        let window = cx.add_window(|window, cx| AppView::new(window, cx));
+        let window = cx.add_window(AppView::new);
         let view = window.root(cx).expect("the root view");
         wait_until(cx, |cx| {
             view.read_with(cx, |view, cx| view.data.read(cx).info.is_some())
