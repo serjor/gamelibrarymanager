@@ -1,12 +1,15 @@
 pub mod commands;
 pub mod error;
-pub mod login;
 mod family;
 mod identity;
+pub mod login;
 mod luna;
 mod prices;
+pub mod skin;
 pub mod state;
 mod sync;
+pub mod ui;
+pub mod view;
 
 /// The surface that the integration tests use. The application does not use it:
 /// it exists so that you can test the complete use case with no window.
@@ -37,8 +40,4 @@ pub mod testing {
     pub use crate::sync::{Silent, SyncReport, sync_account, sync_all, sync_stores};
 }
 
-/// Starts the application. The interface only controls the use cases: the
-/// logic lives in the domain and adapter crates, never here.
-pub fn run() {
-    todo!("ui")
-}
+pub use ui::run;

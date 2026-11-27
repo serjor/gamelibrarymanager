@@ -27,7 +27,7 @@ use crate::prices::{self, PriceReport};
 use crate::state::{AppState, IGDB_CREDENTIALS, IGDB_TOKEN, ITAD_CREDENTIALS, credential_key};
 use crate::sync::{self, ProgressSink, SyncProgress, SyncReport};
 
-#[derive(Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct AppInfo {
     pub version: &'static str,
     /// `keyring` or `passphrase`: it decides whether the interface must ask for
@@ -45,10 +45,7 @@ pub async fn app_info(state: &AppState) -> Result<AppInfo, AppError> {
 }
 
 /// Opens the encrypted store on the machines with no keyring.
-pub async fn unlock_secrets(
-    state: &AppState,
-    passphrase: String,
-) -> Result<(), AppError> {
+pub async fn unlock_secrets(state: &AppState, passphrase: String) -> Result<(), AppError> {
     state.unlock(&passphrase).await?;
     Ok(())
 }
@@ -159,7 +156,7 @@ pub async fn disconnect_account_for(
     Ok(())
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct AccountView {
     pub store: &'static str,
     pub account_ref: String,
@@ -335,7 +332,7 @@ pub async fn save_states(
     Ok(rows)
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct LibrarySummary {
     pub owned: i64,
     pub wishlist: i64,
@@ -544,7 +541,7 @@ async fn igdb_session(state: &AppState) -> Result<(IgdbCredentials, IgdbToken), 
     Ok((credentials, token))
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct ReviewItem {
     pub store_entry_id: String,
     pub store: &'static str,

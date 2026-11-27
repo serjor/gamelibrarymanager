@@ -79,10 +79,7 @@ pub async fn update_manual_wish(
     update_manual_wish_for(&state.db, parse_wish_id(&wish_id)?, family, &model).await
 }
 
-pub async fn remove_manual_wish(
-    state: &AppState,
-    wish_id: String,
-) -> Result<LibraryRow, AppError> {
+pub async fn remove_manual_wish(state: &AppState, wish_id: String) -> Result<LibraryRow, AppError> {
     remove_manual_wish_for(&state.db, parse_wish_id(&wish_id)?).await
 }
 

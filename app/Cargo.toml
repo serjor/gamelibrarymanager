@@ -23,7 +23,11 @@ gpui = "0.2.2"
 wry = "0.55"
 tao = "0.35"
 dirs = "6"
-tokio = { version = "1", features = ["sync", "time", "rt-multi-thread", "process", "io-util", "macros"] }
+unicode-segmentation = "1"
+# The same crate that GPUI draws with: a cover is decoded here, off the thread
+# of the window, and GPUI gets the pixels.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+tokio = { version = "1", features = ["sync", "time", "rt-multi-thread", "process", "io-util", "macros", "fs"] }
 async-trait = "0.1"
 time.workspace = true
 uuid.workspace = true

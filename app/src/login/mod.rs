@@ -171,8 +171,9 @@ pub async fn open_window(
     request: &WindowRequest,
     cancelled: impl Fn() -> bool,
 ) -> Result<WindowOutcome, AppError> {
-    let program = std::env::current_exe()
-        .map_err(|e| AppError::Message(format!("cannot find this program to open the window: {e}")))?;
+    let program = std::env::current_exe().map_err(|e| {
+        AppError::Message(format!("cannot find this program to open the window: {e}"))
+    })?;
     let webview_dir = data_dir.join(WEBVIEW_DIR);
     std::fs::create_dir_all(&webview_dir)
         .map_err(|e| AppError::Message(format!("cannot make the folder of the web view: {e}")))?;
@@ -229,7 +230,9 @@ async fn request_code(
         WindowOutcome::Failed { reason } => Err(AppError::Message(format!(
             "could not open the {store} login: {reason}"
         ))),
-        _ => Err(AppError::Message(format!("the {store} login was cancelled"))),
+        _ => Err(AppError::Message(format!(
+            "the {store} login was cancelled"
+        ))),
     }
 }
 

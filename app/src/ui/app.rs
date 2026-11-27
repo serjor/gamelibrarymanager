@@ -1,0 +1,1507 @@
+//! The root of the interface: the shell, the strip of activity, Utilities, and
+//! which screen the workspace shows.
+//!
+//! At the left, the rail with the four places of the product. At the right,
+//! the workspace: its header and one screen, and the screen owns the region
+//! that scrolls (`docs/ui/one-region-that-scrolls.md`).
+
+use std::path::PathBuf;
+
+use domain::StoreId;
+use gpui::{
+    AnyElement, App, Context, Entity, FocusHandle, FontWeight, PromptLevel, SharedString,
+    Subscription, Window, WindowAppearance, actions, div, prelude::*, px, relative,
+};
+
+use crate::commands::export::ExportFormat;
+use crate::commands::luna::LunaView;
+use crate::commands::{AccountView, skins};
+use crate::login::SteamFamilyView;
+use crate::skin::{
+    Preferences, SkinKey, SkinNotice, ThemePreference, UserSkinSet, load_user_skins,
+    missing_skin_notice, skin_choices,
+};
+use crate::ui::backend::Backend;
+use crate::ui::data::{Data, Operation, store_name};
+use crate::ui::kit::{
+    self, Button, Select, SelectEvent, SelectOption, card, heading, hint, kicker, modal,
+};
+use crate::ui::screens::library::LibraryScreen;
+use crate::ui::screens::review::ReviewScreen;
+use crate::ui::screens::setup::{SetupEvent, SetupScreen, SetupTarget, UnlockEvent, UnlockScreen};
+use crate::ui::screens::today::TodayScreen;
+use crate::ui::screens::wishlist::{WishlistEvent, WishlistScreen};
+use crate::ui::theme::{
+    E_1, E_2, E_3, E_4, E_5, E_6, E_7, T_BASE, T_M, T_S, T_XS, Theme, theme,
+};
+use crate::view::activity::{Activity, ActivityInput, ActivityState, WORKING, activity};
+use crate::view::family::family_label;
+use crate::view::format::date_time;
+use crate::view::luna::luna_catalogue_label;
+
+actions!(shell, [Escape, FocusNext, FocusPrevious]);
+
+/// The stores that the application can read, with what connects each.
+const STORES: [(StoreId, SetupTarget); 3] = [
+    (StoreId::Steam, SetupTarget::Steam),
+    (StoreId::Gog, SetupTarget::Gog),
+    (StoreId::Epic, SetupTarget::Epic),
+];
+
+/// The four places of the product.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab {
+    Library,
+    Today,
+    Wishlist,
+    Review,
+}
+
+impl Tab {
+    const ALL: [Tab; 4] = [Tab::Library, Tab::Today, Tab::Wishlist, Tab::Review];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Tab::Library => "Library",
+            Tab::Today => "Today",
+            Tab::Wishlist => "Wishlist",
+            Tab::Review => "Review",
+        }
+    }
+}
+
+pub struct AppView {
+    data: Entity<Data>,
+    /// It starts at the library and not at "Today": if the recommendation is
+    /// incorrect, it must not be the first thing that you see each day.
+    tab: Tab,
+    /// A setup screen opened on top of the library. None of them blocks the
+    /// application: you go to them when you want.
+    setup: Option<Entity<SetupScreen>>,
+    /// The first screen of an empty application: Steam, the one store with an
+    /// official method.
+    first_setup: Entity<SetupScreen>,
+    unlock: Entity<UnlockScreen>,
+    /// The user chose to start with a wishlist written by hand, and no store.
+    local_start: bool,
+    utilities_open: bool,
+    library: Entity<LibraryScreen>,
+    today: Entity<TodayScreen>,
+    wishlist: Entity<WishlistScreen>,
+    review: Entity<ReviewScreen>,
+    preferences: Preferences,
+    user_skins: UserSkinSet,
+    skins_folder: Option<PathBuf>,
+    skin_notice: Option<String>,
+    theme_select: Entity<Select>,
+    skin_select: Entity<Select>,
+    luna_country: Entity<Select>,
+    focus: FocusHandle,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl AppView {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let data = cx.new(|_| Data::default());
+        data.update(cx, |data, cx| data.load(cx));
+
+        let data_dir = Backend::state(cx).data_dir().to_path_buf();
+        let preferences = Preferences::load(&data_dir);
+
+        let library = cx.new(|cx| LibraryScreen::new(data.clone(), window, cx));
+        let today = cx.new(|cx| TodayScreen::new(data.clone(), window, cx));
+        let wishlist = cx.new(|cx| WishlistScreen::new(data.clone(), window, cx));
+        let review = cx.new(|cx| ReviewScreen::new(data.clone(), window, cx));
+        let first_setup = cx.new(|cx| SetupScreen::new(SetupTarget::Steam, false, window, cx));
+        let unlock = cx.new(|cx| UnlockScreen::new(window, cx));
+
+        let theme_select = cx.new(|_| {
+            Select::new(
+                [
+                    ThemePreference::Light,
+                    ThemePreference::Dark,
+                    ThemePreference::System,
+                ]
+                .into_iter()
+                .map(|preference| SelectOption::new(theme_key(preference), preference.label()))
+                .collect(),
+                theme_key(preferences.theme),
+            )
+        });
+        let skin_select = cx.new(|_| Select::new(Vec::new(), preferences.skin.clone()));
+        let luna_country = cx.new(|_| Select::new(Vec::new(), ""));
+
+        let subscriptions = vec![
+            cx.observe(&data, |this, _, cx| {
+                this.data_changed(cx);
+                cx.notify();
+            }),
+            cx.subscribe_in(&first_setup, window, |this, _, event, _, cx| {
+                if *event == SetupEvent::Connected {
+                    this.data.update(cx, |data, cx| data.load(cx));
+                }
+            }),
+            cx.subscribe(&unlock, |this, _, _: &UnlockEvent, cx| {
+                this.data.update(cx, |data, cx| data.load(cx));
+            }),
+            cx.subscribe_in(&wishlist, window, |this, _, event, window, cx| match event {
+                WishlistEvent::SetupItad => this.open_setup(SetupTarget::Itad, window, cx),
+            }),
+            cx.subscribe_in(&theme_select, window, |this, _, event, window, cx| {
+                let SelectEvent::Changed(value) = event;
+                if let Some(preference) = theme_from_key(value) {
+                    this.preferences.theme = preference;
+                    this.save_preferences(cx);
+                    this.apply_theme(window, cx);
+                }
+            }),
+            cx.subscribe_in(&skin_select, window, |this, _, event, window, cx| {
+                let SelectEvent::Changed(value) = event;
+                if let Some(key) = SkinKey::parse(value) {
+                    this.preferences.set_skin(&key);
+                    this.save_preferences(cx);
+                    this.skin_notice = missing_skin_notice(&key, &this.user_skins);
+                    this.apply_theme(window, cx);
+                }
+            }),
+            cx.subscribe(&luna_country, |_, _, _: &SelectEvent, cx| cx.notify()),
+            cx.observe_window_appearance(window, |this, window, cx| {
+                this.apply_theme(window, cx);
+            }),
+        ];
+
+        let mut this = Self {
+            data,
+            tab: Tab::Library,
+            setup: None,
+            first_setup,
+            unlock,
+            local_start: false,
+            utilities_open: false,
+            library,
+            today,
+            wishlist,
+            review,
+            preferences,
+            user_skins: UserSkinSet::default(),
+            skins_folder: None,
+            skin_notice: None,
+            theme_select,
+            skin_select,
+            luna_country,
+            focus: cx.focus_handle(),
+            _subscriptions: subscriptions,
+        };
+        this.reload_skins(window, cx);
+        this
+    }
+
+    /// What the root keeps in step with the data: the countries of Luna, and
+    /// the read of a Luna catalogue that got old.
+    fn data_changed(&mut self, cx: &mut Context<Self>) {
+        let luna = self.data.read(cx).luna.clone();
+        if let Some(luna) = luna {
+            self.luna_country.update(cx, |select, cx| {
+                select.set_options(
+                    luna.countries
+                        .iter()
+                        .map(|code| SelectOption::new(*code, *code))
+                        .collect(),
+                    cx,
+                );
+                if select.value().is_empty() {
+                    let first = luna
+                        .settings
+                        .as_ref()
+                        .map(|settings| settings.country.clone())
+                        .or_else(|| luna.countries.first().map(|code| (*code).to_owned()))
+                        .unwrap_or_default();
+                    select.set_value(first, cx);
+                }
+            });
+        }
+        let busy = self.data.read(cx).busy.is_some();
+        for select in [&self.theme_select, &self.skin_select] {
+            select.update(cx, |select, cx| select.set_disabled(false, cx));
+        }
+        self.luna_country
+            .update(cx, |select, cx| select.set_disabled(busy, cx));
+        if self.tab == Tab::Wishlist {
+            self.refresh_stale_luna(cx);
+        }
+    }
+
+    fn refresh_stale_luna(&mut self, cx: &mut Context<Self>) {
+        let now = time::OffsetDateTime::now_utc().unix_timestamp();
+        self.data
+            .update(cx, |data, cx| data.refresh_stale_luna(now, cx));
+    }
+
+    fn set_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        self.tab = tab;
+        if tab == Tab::Wishlist {
+            self.refresh_stale_luna(cx);
+        }
+        cx.notify();
+    }
+
+    fn open_setup(&mut self, target: SetupTarget, window: &mut Window, cx: &mut Context<Self>) {
+        let screen = cx.new(|cx| SetupScreen::new(target, true, window, cx));
+        cx.subscribe_in(&screen, window, |this, _, event, _, cx| {
+            this.setup = None;
+            if *event == SetupEvent::Connected {
+                this.data.update(cx, |data, cx| data.load(cx));
+            }
+            cx.notify();
+        })
+        .detach();
+        self.setup = Some(screen);
+        self.utilities_open = false;
+        cx.notify();
+    }
+
+    // ---- The theme and the skins ------------------------------------------
+
+    fn save_preferences(&mut self, cx: &mut Context<Self>) {
+        let data_dir = Backend::state(cx).data_dir().to_path_buf();
+        if let Err(error) = self.preferences.save(&data_dir) {
+            self.skin_notice = Some(format!(
+                "The choice is applied, but it could not be kept for the next start: {error}"
+            ));
+        }
+    }
+
+    /// Gives the tokens their values: the mode from the preference and from
+    /// the system, and the skin on top.
+    fn apply_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let dark = matches!(
+            window.appearance(),
+            WindowAppearance::Dark | WindowAppearance::VibrantDark
+        );
+        let next = self.preferences.theme(&self.user_skins, dark);
+        if cx.try_global::<Theme>() != Some(&next) {
+            cx.set_global(next);
+            cx.refresh_windows();
+        }
+    }
+
+    /// Reads the skins folder again. A file that is refused does not stop the
+    /// others, and the list under the selector says which file and why.
+    fn reload_skins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let data_dir = Backend::state(cx).data_dir().to_path_buf();
+        match skins::list_user_skins(&data_dir) {
+            Ok(files) => {
+                self.skins_folder = Some(PathBuf::from(&files.dir));
+                self.user_skins = load_user_skins(&files);
+                self.skin_notice = missing_skin_notice(&self.preferences.skin_key(), &self.user_skins);
+            }
+            Err(error) => {
+                self.skins_folder = None;
+                self.user_skins = UserSkinSet::default();
+                self.skin_notice = Some(error.to_string());
+            }
+        }
+
+        let choices = skin_choices(&self.user_skins);
+        let mut options: Vec<SelectOption> = Vec::new();
+        let grouped = !choices.user.is_empty();
+        for (index, choice) in choices.included.iter().enumerate() {
+            let option = SelectOption::new(choice.key.to_string(), choice.name.clone());
+            options.push(if grouped && index == 0 {
+                option.starts_group("Included")
+            } else {
+                option
+            });
+        }
+        for (index, choice) in choices.user.iter().enumerate() {
+            let option = SelectOption::new(choice.key.to_string(), choice.name.clone());
+            options.push(if index == 0 {
+                option.starts_group("From the skins folder")
+            } else {
+                option
+            });
+        }
+        let selected = self.preferences.skin.clone();
+        self.skin_select.update(cx, |select, cx| {
+            select.set_options(options, cx);
+            select.set_value(selected, cx);
+        });
+        self.apply_theme(window, cx);
+        cx.notify();
+    }
+
+    fn open_skins_folder(&mut self, cx: &mut Context<Self>) {
+        // The folder that this program made, and nothing that a file names.
+        if let Some(folder) = &self.skins_folder {
+            cx.open_with_system(folder);
+        }
+    }
+
+    // ---- The actions that ask before they act -----------------------------
+
+    /// Asks one question, and runs `confirmed` on the data if the answer is
+    /// the first button.
+    fn confirm(
+        &mut self,
+        message: &str,
+        detail: &str,
+        action: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        confirmed: impl FnOnce(&mut Data, &mut Context<Data>) + 'static,
+    ) {
+        let answer = window.prompt(
+            PromptLevel::Warning,
+            message,
+            Some(detail),
+            &[action, "Cancel"],
+            cx,
+        );
+        let data = self.data.clone();
+        cx.spawn(async move |_, cx| {
+            if answer.await == Ok(0) {
+                let _ = data.update(cx, confirmed);
+            }
+        })
+        .detach();
+    }
+
+    fn disconnect(&mut self, account: &AccountView, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(store) = STORES
+            .into_iter()
+            .map(|(store, _)| store)
+            .find(|store| store.as_str() == account.store)
+        else {
+            return;
+        };
+        let name = store_name(account.store);
+        let account_ref = account.account_ref.clone();
+        self.confirm(
+            &format!("Disconnect {name}?"),
+            "The records and your notes stay in the library.",
+            "Disconnect",
+            window,
+            cx,
+            move |data, cx| data.disconnect(store, account_ref, cx),
+        );
+    }
+
+    fn disable_luna(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.confirm(
+            "Switch Luna off?",
+            "The Luna marks go. Your library and your notes stay.",
+            "Switch off",
+            window,
+            cx,
+            |data, cx| data.disable_luna(cx),
+        );
+    }
+
+    fn disable_family(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.confirm(
+            "Switch Steam Family off?",
+            "The family marks go and the Steam session leaves the application. Your library \
+             and your notes stay.",
+            "Switch off",
+            window,
+            cx,
+            |data, cx| data.disable_steam_family(cx),
+        );
+    }
+
+    /// Asks where to write the copy, and writes it. The application receives
+    /// a path from the dialog and does not choose a directory by itself.
+    fn export(&mut self, format: ExportFormat, cx: &mut Context<Self>) {
+        let (extension, name) = match format {
+            ExportFormat::Json => ("json", "game-library.json"),
+            ExportFormat::Csv => ("csv", "game-library.csv"),
+        };
+        let directory = dirs::document_dir()
+            .or_else(dirs::home_dir)
+            .unwrap_or_else(|| PathBuf::from("."));
+        let chosen = cx.prompt_for_new_path(&directory, Some(name));
+        let data = self.data.clone();
+        cx.spawn(async move |_, cx| {
+            let path = match chosen.await {
+                Ok(Ok(Some(path))) => path,
+                Ok(Ok(None)) | Err(_) => return,
+                Ok(Err(error)) => {
+                    let _ = data.update(cx, |data, cx| {
+                        data.set_error(format!("could not open the save dialog: {error}"), cx)
+                    });
+                    return;
+                }
+            };
+            // A name with no extension gets the extension of the format.
+            let path = if path.extension().is_none() {
+                path.with_extension(extension)
+            } else {
+                path
+            };
+            let _ = data.update(cx, |data, cx| data.export(path, format, cx));
+        })
+        .detach();
+    }
+
+    // ---- What the window shows --------------------------------------------
+
+    /// A page that stands alone in the window: the unlock, a setup, the first
+    /// screen.
+    fn setup_page(&self, content: impl IntoElement, cx: &App) -> AnyElement {
+        div()
+            .id("setup-page")
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .overflow_y_scroll()
+            .p(E_7)
+            .gap(E_5)
+            .bg(theme(cx).colours.background)
+            .child(content)
+            .into_any_element()
+    }
+
+    fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let theme = theme(cx).clone();
+        let colours = &theme.colours;
+        let data = self.data.read(cx);
+        let wished = data.wished_records();
+        let to_review = data.queue.len();
+
+        let mut navigation = div().flex().flex_col().gap(E_1);
+        for tab in Tab::ALL {
+            let count = match tab {
+                Tab::Wishlist => wished,
+                Tab::Review => to_review,
+                _ => 0,
+            };
+            let active = self.tab == tab;
+            let hover = colours.surface_accent;
+            navigation = navigation.child(
+                div()
+                    .id(SharedString::from(format!("nav-{}", tab.label())))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(E_3)
+                    .px(E_4)
+                    .py(E_3)
+                    .rounded(theme.radius_m)
+                    .text_size(T_BASE)
+                    .text_color(colours.text)
+                    .when(active, |item| {
+                        item.bg(colours.surface_selected)
+                            .font_weight(FontWeight::SEMIBOLD)
+                    })
+                    .when(!active, |item| item.hover(move |style| style.bg(hover)))
+                    .cursor_pointer()
+                    .child(tab.label())
+                    .when(count > 0, |item| {
+                        item.child(
+                            div()
+                                .px(E_2)
+                                .rounded(theme.radius_s)
+                                .bg(colours.archive_surface)
+                                .text_size(T_XS)
+                                .text_color(colours.archive_accent_strong)
+                                .child(count.to_string()),
+                        )
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_tab(tab, cx))),
+            );
+        }
+
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .w(px(220.))
+            .h_full()
+            .p(E_4)
+            .gap(E_6)
+            .border_r_1()
+            .border_color(colours.border)
+            .bg(colours.surface)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(E_3)
+                    .child(brand_mark(cx))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .font_family(theme.font_display.clone())
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_size(T_BASE)
+                                    .child("Game library"),
+                            )
+                            .child(hint("Personal archive", cx)),
+                    ),
+            )
+            .child(navigation)
+            .child(div().flex_1())
+            .child(
+                Button::new("open-utilities", "Utilities").on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.utilities_open = true;
+                        cx.notify();
+                    },
+                )),
+            )
+    }
+
+    fn render_header(&self, cx: &App) -> impl IntoElement + use<> {
+        let data = self.data.read(cx);
+        let summary = data.summary.map(|summary| {
+            let mut text = format!(
+                "{} records · {} owned copies · {} wished for",
+                summary.games, summary.owned, summary.wishlist
+            );
+            if summary.pending_review > 0 {
+                text.push_str(&format!(" · {} to review", summary.pending_review));
+            }
+            text
+        });
+        div()
+            .flex()
+            .flex_none()
+            .items_end()
+            .justify_between()
+            .gap(E_5)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(kicker("Collection workspace", cx))
+                    .child(kit::title(self.tab.label(), cx)),
+            )
+            .when_some(summary, |header, text| header.child(hint(text, cx)))
+    }
+
+    fn render_activity(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let shown = self.activity(cx)?;
+        let theme = theme(cx).clone();
+        let colours = &theme.colours;
+        let (surface, edge) = match shown.state {
+            ActivityState::Progress => (colours.surface_accent, colours.command_accent),
+            ActivityState::Error => (colours.surface_error, colours.error),
+            ActivityState::Stopped | ActivityState::Warning => {
+                (colours.surface_backlog, colours.status_backlog)
+            }
+            ActivityState::Success => (colours.surface, colours.price_low),
+        };
+        let strong = |text: SharedString| div().font_weight(FontWeight::SEMIBOLD).child(text);
+        let line = || div().flex().flex_wrap().items_center().gap(E_3);
+
+        let mut strip = div()
+            .id(SharedString::from(format!(
+                "activity-{}",
+                shown.state.as_str()
+            )))
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap(E_2)
+            .px(E_6)
+            .py(E_3)
+            .border_b_1()
+            .border_l_4()
+            .border_color(edge)
+            .bg(surface)
+            .text_size(T_M)
+            .text_color(colours.text);
+
+        if let Some(operation) = &shown.operation {
+            let mut row = line()
+                .child(strong(operation.label.clone().into()))
+                .child(hint("In progress", cx));
+            row = match &operation.progress {
+                Some(progress) => row
+                    .child(
+                        div()
+                            .w(px(160.))
+                            .h(px(6.))
+                            .rounded(px(3.))
+                            .bg(colours.surface_sunken)
+                            .child(
+                                div()
+                                    .h_full()
+                                    .w(relative(f32::from(progress.percent) / 100.))
+                                    .rounded(px(3.))
+                                    .bg(colours.command_accent),
+                            ),
+                    )
+                    .child(div().child(progress.label.clone())),
+                None => row.child(hint(WORKING, cx)),
+            };
+            if shown.can_cancel {
+                row = row.child(Button::new("activity-cancel", "Cancel").link().on_click(
+                    cx.listener(|this, _, _, cx| this.data.update(cx, |data, cx| data.cancel(cx))),
+                ));
+            }
+            strip = strip.child(row);
+        }
+        if let Some(text) = &shown.pass_stopped {
+            strip = strip.child(
+                line()
+                    .child(strong("Pass stopped".into()))
+                    .child(div().child(text.clone())),
+            );
+        }
+        if let Some(report) = &shown.report {
+            let mut row = line()
+                .child(strong(report.heading.into()))
+                .child(div().child(report.summary.clone()));
+            if let Some(unmatched) = &report.unmatched {
+                row = row.child(div().child(unmatched.clone())).child(
+                    Button::new("activity-match", "Match")
+                        .link()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.data
+                                .update(cx, |data, cx| data.match_after_report(cx))
+                        })),
+                );
+            }
+            strip = strip.child(row);
+        }
+        if let Some(error) = &shown.error {
+            strip = strip.child(
+                line()
+                    .text_color(colours.error)
+                    .child(strong("Error".into()))
+                    .child(div().child(error.clone())),
+            );
+        }
+        for text in shown.failures.iter().chain(&shown.skipped) {
+            strip = strip.child(div().child(text.clone()));
+        }
+        if let Some(reason) = &shown.family_skipped {
+            strip = strip.child(div().child(reason.clone()));
+        }
+        for problem in &shown.provider_problems {
+            strip = strip.child(
+                line()
+                    .child(strong(problem.store.clone().into()))
+                    .child(div().child(problem.text.clone())),
+            );
+        }
+        if let Some(exported) = &shown.exported {
+            strip = strip.child(
+                line()
+                    .child(strong("Export complete".into()))
+                    .child(div().child(exported.clone())),
+            );
+        }
+        if shown.can_dismiss {
+            strip = strip.child(
+                div().flex().child(
+                    Button::new("activity-dismiss", "Dismiss")
+                        .link()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.data.update(cx, |data, cx| data.dismiss(cx))
+                        })),
+                ),
+            );
+        }
+        Some(strip)
+    }
+
+    /// What the strip shows at this moment, or `None` for no strip.
+    pub fn activity(&self, cx: &App) -> Option<Activity> {
+        let data = self.data.read(cx);
+        let problems = data.provider_problems();
+        let unmatched = match (&data.report, data.matched_after_sync) {
+            (Some(report), false) => report.unmatched,
+            _ => 0,
+        };
+        activity(
+            &ActivityInput {
+                operation: data.busy.map(Operation::key),
+                progress: data.progress.as_ref(),
+                error: data.error.as_deref(),
+                report: data.report.as_ref(),
+                stopped_pass: data.stopped_pass.as_deref(),
+                provider_problems: &problems,
+                exported_path: data.exported_path.as_deref(),
+                unmatched,
+            },
+            &|store| store_name(store),
+        )
+    }
+
+    fn render_workspace(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colours = theme(cx).colours.clone();
+        let screen: AnyElement = match self.tab {
+            Tab::Library => self.library.clone().into_any_element(),
+            Tab::Today => self.today.clone().into_any_element(),
+            Tab::Wishlist => self.wishlist.clone().into_any_element(),
+            Tab::Review => self.review.clone().into_any_element(),
+        };
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .bg(colours.background)
+            .children(self.render_activity(cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .px(E_6)
+                    .pt(E_5)
+                    .gap(E_4)
+                    .child(self.render_header(cx))
+                    // The screen takes the height that stays, and it owns the
+                    // one region that scrolls.
+                    .child(div().flex().flex_col().flex_1().min_h_0().child(screen)),
+            )
+    }
+
+    // ---- Utilities --------------------------------------------------------
+
+    fn section(&self, kicker_text: &'static str, title: &'static str, cx: &App) -> gpui::Div {
+        let colours = &theme(cx).colours;
+        div()
+            .flex()
+            .flex_col()
+            .gap(E_3)
+            .pt(E_5)
+            .border_t_1()
+            .border_color(colours.border)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(kicker(kicker_text, cx))
+                    .child(heading(title, cx)),
+            )
+    }
+
+    /// A row of Utilities: what it is at the left, what you can do at the
+    /// right.
+    fn status_row(&self, copy: impl IntoElement, actions: impl IntoElement) -> gpui::Div {
+        div()
+            .flex()
+            .items_start()
+            .justify_between()
+            .gap(E_5)
+            .child(div().flex().flex_col().flex_1().min_w_0().gap(E_1).child(copy))
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_end()
+                    .gap(E_3)
+                    .child(actions),
+            )
+    }
+
+    fn render_utilities(&self, cx: &mut Context<Self>) -> AnyElement {
+        let data = self.data.read(cx);
+        let busy = data.busy;
+        let is_busy = busy.is_some();
+        let accounts = data.accounts.clone();
+        let connectors = data.connectors.clone();
+        let has_igdb = data.has_igdb;
+        let has_itad = data.has_itad;
+        let summary = data.summary;
+        let luna = data.luna.clone();
+        let steam_family = data.steam_family.clone();
+        let name = |text: &str| div().font_weight(FontWeight::SEMIBOLD).child(text.to_owned());
+
+        // Operations.
+        let operations = self
+            .section("Collection upkeep", "Operations", cx)
+            .when_some(summary, |section, summary| {
+                section.child(hint(format!("{} records", summary.games), cx))
+            })
+            .child(
+                kit::row()
+                    .child(
+                        Button::new(
+                            "sync",
+                            if busy == Some(Operation::Sync) {
+                                "Synchronising…"
+                            } else {
+                                "Synchronise"
+                            },
+                        )
+                        .primary()
+                        .disabled(is_busy)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.data.update(cx, |data, cx| data.synchronise(cx))
+                        })),
+                    )
+                    .child(
+                        Button::new(
+                            "match",
+                            if busy == Some(Operation::Identity) {
+                                "Matching…"
+                            } else {
+                                "Match"
+                            },
+                        )
+                        .disabled(is_busy)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.data.update(cx, |data, cx| data.match_identities(cx))
+                        })),
+                    ),
+            )
+            .child(hint(
+                "Synchronise reads the stores and then matches the new copies, so that they \
+                 appear in the library. Match runs the matching again alone.",
+                cx,
+            ));
+
+        // Appearance.
+        let mut appearance = self
+            .section("Interface", "Appearance", cx)
+            .child(
+                kit::row()
+                    .child(kit::field_label("Theme", cx))
+                    .child(self.theme_select.clone())
+                    .child(kit::field_label("Skin", cx))
+                    .child(self.skin_select.clone()),
+            )
+            .child(hint(
+                "System follows the operating-system theme. A skin changes the colours, the \
+                 fonts and the corners, in the two themes.",
+                cx,
+            ));
+        if let Some(notice) = &self.skin_notice {
+            appearance = appearance.child(kit::error_text(notice.clone(), cx));
+        }
+        appearance = appearance.child(
+            kit::row()
+                .child(
+                    Button::new("reload-skins", "Reload skins").on_click(cx.listener(
+                        |this, _, window, cx| this.reload_skins(window, cx),
+                    )),
+                )
+                .child(
+                    Button::new("open-skins", "Open skins folder")
+                        .disabled(self.skins_folder.is_none())
+                        .on_click(cx.listener(|this, _, _, cx| this.open_skins_folder(cx))),
+                ),
+        );
+        if let Some(folder) = &self.skins_folder {
+            appearance = appearance.child(hint(
+                format!(
+                    "Put a skin file in {}, then reload. SKINS.md in the repository gives the \
+                     format.",
+                    folder.display()
+                ),
+                cx,
+            ));
+        }
+        let notices = |list: &[SkinNotice], refused: bool| -> Vec<gpui::Div> {
+            list.iter()
+                .map(|notice| {
+                    hint(
+                        if refused {
+                            format!("{} is not applied: {}", notice.file, notice.message)
+                        } else {
+                            format!("{}: {}", notice.file, notice.message)
+                        },
+                        cx,
+                    )
+                })
+                .collect()
+        };
+        appearance = appearance
+            .children(notices(&self.user_skins.refused, true))
+            .children(notices(&self.user_skins.warnings, false));
+
+        // Accounts.
+        let mut account_section = self
+            .section("Store access", "Accounts", cx)
+            .child(hint(format!("{} connected", accounts.len()), cx));
+        if accounts.is_empty() {
+            account_section = account_section.child(hint("No store account is connected.", cx));
+        }
+        for (index, account) in accounts.iter().enumerate() {
+            let store = store_name(account.store);
+            let synced = match account.last_sync_at {
+                None => "Not synchronised yet".to_owned(),
+                Some(at) => format!("Last synchronised {}", date_time(at)),
+            };
+            let for_click = account.clone();
+            account_section = account_section.child(
+                self.status_row(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(name(&store))
+                        .child(div().text_size(T_M).child(
+                            account
+                                .display_name
+                                .clone()
+                                .unwrap_or_else(|| account.account_ref.clone()),
+                        ))
+                        .child(hint(synced, cx)),
+                    Button::new(("disconnect", index), format!("Disconnect {store}"))
+                        .link()
+                        .disabled(is_busy)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.disconnect(&for_click, window, cx)
+                        })),
+                ),
+            );
+        }
+        let missing: Vec<_> = STORES
+            .into_iter()
+            .filter(|(store, _)| !accounts.iter().any(|account| account.store == store.as_str()))
+            .collect();
+        if !missing.is_empty() {
+            let mut add = kit::row().flex_wrap();
+            for (store, target) in missing {
+                add = add.child(
+                    Button::new(
+                        SharedString::from(format!("connect-{}", store.as_str())),
+                        format!("Connect {}", store_name(store.as_str())),
+                    )
+                    .link()
+                    .disabled(is_busy)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_setup(target, window, cx)
+                    })),
+                );
+            }
+            account_section = account_section
+                .child(kit::field_label("Add a store", cx))
+                .child(add);
+        }
+
+        // Providers.
+        let mut providers = self
+            .section("Optional data", "Providers", cx)
+            .child(self.status_row(
+                div().flex().flex_col().child(name("IGDB metadata")).child(hint(
+                    if has_igdb {
+                        "Configured"
+                    } else {
+                        "Not configured: titles have no cover art"
+                    },
+                    cx,
+                )),
+                Button::new(
+                    "setup-igdb",
+                    if has_igdb {
+                        "Reconfigure IGDB"
+                    } else {
+                        "Configure IGDB"
+                    },
+                )
+                .link()
+                .disabled(is_busy)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.open_setup(SetupTarget::Igdb, window, cx)
+                })),
+            ))
+            .child(self.status_row(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(name("IsThereAnyDeal prices"))
+                    .child(hint(
+                        if has_itad {
+                            "Configured"
+                        } else {
+                            "Not configured: wishlist prices are unavailable"
+                        },
+                        cx,
+                    )),
+                Button::new(
+                    "setup-itad",
+                    if has_itad {
+                        "Reconfigure ITAD"
+                    } else {
+                        "Configure ITAD"
+                    },
+                )
+                .link()
+                .disabled(is_busy)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.open_setup(SetupTarget::Itad, window, cx)
+                })),
+            ));
+        if let Some(luna) = &luna {
+            providers = providers.child(self.render_luna_row(luna, busy, cx));
+        }
+        if let Some(family) = &steam_family {
+            let has_steam = accounts
+                .iter()
+                .any(|account| account.store == StoreId::Steam.as_str());
+            providers = providers.child(self.render_family_row(family, has_steam, busy, cx));
+        }
+
+        // Connectors.
+        let mut connector_section = self.section("Store health", "Connectors", cx);
+        if connectors.is_empty() {
+            connector_section = connector_section.child(hint(
+                "All store connectors are operating normally.",
+                cx,
+            ));
+        }
+        for connector in &connectors {
+            let store = connector.store;
+            let enabled = connector.enabled;
+            let store_text = store_name(store.as_str());
+            let state = if enabled {
+                connector
+                    .last_error
+                    .clone()
+                    .unwrap_or_else(|| "Operating normally.".to_owned())
+            } else {
+                "Switched off. Its library data stays available.".to_owned()
+            };
+            connector_section = connector_section.child(
+                self.status_row(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(name(&store_text))
+                        .child(hint(state, cx)),
+                    Button::new(
+                        SharedString::from(format!("connector-{}", store.as_str())),
+                        if enabled {
+                            format!("Switch {store_text} off")
+                        } else {
+                            format!("Switch {store_text} on")
+                        },
+                    )
+                    .link()
+                    .disabled(is_busy)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.data.update(cx, |data, cx| {
+                            data.set_connector_enabled(store, !enabled, cx)
+                        })
+                    })),
+                ),
+            );
+        }
+
+        // Export.
+        let export = self
+            .section("Your copy", "Export library", cx)
+            .child(hint(
+                "Save a complete JSON copy or a CSV with your personal status, rating, and \
+                 notes.",
+                cx,
+            ))
+            .child(
+                kit::row()
+                    .child(
+                        Button::new(
+                            "export-json",
+                            if busy == Some(Operation::ExportJson) {
+                                "Exporting JSON…"
+                            } else {
+                                "Export JSON"
+                            },
+                        )
+                        .disabled(is_busy)
+                        .on_click(
+                            cx.listener(|this, _, _, cx| this.export(ExportFormat::Json, cx)),
+                        ),
+                    )
+                    .child(
+                        Button::new(
+                            "export-csv",
+                            if busy == Some(Operation::ExportCsv) {
+                                "Exporting CSV…"
+                            } else {
+                                "Export CSV"
+                            },
+                        )
+                        .disabled(is_busy)
+                        .on_click(cx.listener(|this, _, _, cx| this.export(ExportFormat::Csv, cx))),
+                    ),
+            );
+
+        let panel = card(cx)
+            .w(px(720.))
+            .max_w_full()
+            .max_h_full()
+            .gap(E_4)
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_start()
+                    .justify_between()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(kicker("Maintenance", cx))
+                            .child(kit::title("Utilities", cx)),
+                    )
+                    .child(Button::new("close-utilities", "close").link().on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.utilities_open = false;
+                            cx.notify();
+                        }),
+                    )),
+            )
+            .child(
+                div()
+                    .id("utility-content")
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .gap(E_5)
+                    .pr(E_3)
+                    .child(operations)
+                    .child(appearance)
+                    .child(account_section)
+                    .child(providers)
+                    .child(connector_section)
+                    .child(export),
+            );
+
+        let this = cx.entity().downgrade();
+        modal("utility-dialog", panel, cx, move |_, cx| {
+            let _ = this.update(cx, |this, cx| {
+                this.utilities_open = false;
+                cx.notify();
+            });
+        })
+    }
+
+    /// Amazon Luna: the catalogue that Prime includes, to mark the wishes that
+    /// you can already play.
+    ///
+    /// There is no key and no account: Luna gives this catalogue with no
+    /// session. The only thing to select is the country, which decides the
+    /// Luna web page that the links open. The catalogue itself is the one of
+    /// your connection.
+    fn render_luna_row(
+        &self,
+        luna: &LunaView,
+        busy: Option<Operation>,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let is_busy = busy.is_some();
+        let working = busy == Some(Operation::Luna);
+        let country = self.luna_country.read(cx).value().to_string();
+        let state = match &luna.settings {
+            None => "Off: switch it on to mark the wished games that Prime already includes on \
+                     Luna"
+                .to_owned(),
+            Some(settings) => luna_catalogue_label(settings),
+        };
+
+        let mut actions = kit::row()
+            .flex_wrap()
+            .justify_end()
+            .child(kit::field_label("Country", cx))
+            .child(self.luna_country.clone());
+        let set_country = |this: &mut Self, cx: &mut Context<Self>| {
+            let country = this.luna_country.read(cx).value().to_string();
+            this.data
+                .update(cx, |data, cx| data.set_luna_country(country, cx));
+        };
+        match &luna.settings {
+            None => {
+                actions = actions.child(
+                    Button::new(
+                        "luna-on",
+                        if working {
+                            "Reading Luna…"
+                        } else {
+                            "Switch Luna on"
+                        },
+                    )
+                    .disabled(is_busy || country.is_empty())
+                    .on_click(cx.listener(move |this, _, _, cx| set_country(this, cx))),
+                );
+            }
+            Some(settings) => {
+                if country != settings.country && !country.is_empty() {
+                    actions = actions.child(
+                        Button::new("luna-change", format!("Change to {country}"))
+                            .disabled(is_busy)
+                            .on_click(cx.listener(move |this, _, _, cx| set_country(this, cx))),
+                    );
+                }
+                actions = actions
+                    .child(
+                        Button::new(
+                            "luna-update",
+                            if working {
+                                "Reading Luna…"
+                            } else {
+                                "Update Luna"
+                            },
+                        )
+                        .disabled(is_busy)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.data.update(cx, |data, cx| data.refresh_luna(cx))
+                        })),
+                    )
+                    .child(
+                        Button::new("luna-off", "Switch Luna off")
+                            .link()
+                            .disabled(is_busy)
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.disable_luna(window, cx)),
+                            ),
+                    );
+            }
+        }
+
+        self.status_row(
+            div()
+                .flex()
+                .flex_col()
+                .gap(E_1)
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child("Amazon Luna"),
+                )
+                .child(hint(state, cx))
+                .child(hint(
+                    "Only the catalogue included with Prime. Luna needs no account here.",
+                    cx,
+                )),
+            actions,
+        )
+    }
+
+    /// Steam Family: the games that the other members of your Steam family can
+    /// lend, to mark the wishes that you can already play.
+    ///
+    /// It is the one part of Steam that does not accept the API key: it needs
+    /// a sign in to the Steam store, on the page of Steam. The row says that,
+    /// and says where the session stays, because the session is more than the
+    /// key: it is the store, and the key only reads. The family is read again
+    /// at each synchronisation, thus there is no button to update it.
+    fn render_family_row(
+        &self,
+        family: &SteamFamilyView,
+        has_steam: bool,
+        busy: Option<Operation>,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let is_busy = busy.is_some();
+        let state = match &family.settings {
+            Some(settings) => family_label(settings),
+            None if has_steam => "Switched off: switch it on to mark the wished games that your \
+                                  Steam family can lend you"
+                .to_owned(),
+            None => "Connect Steam first: the family is the family of that account".to_owned(),
+        };
+        let action = match &family.settings {
+            None => Button::new(
+                "family-on",
+                if busy == Some(Operation::SteamFamily) {
+                    "Reading the family…"
+                } else {
+                    "Switch Steam Family on"
+                },
+            )
+            .disabled(is_busy || !has_steam)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.data
+                    .update(cx, |data, cx| data.enable_steam_family(cx))
+            })),
+            Some(_) => Button::new("family-off", "Switch Steam Family off")
+                .link()
+                .disabled(is_busy)
+                .on_click(cx.listener(|this, _, window, cx| this.disable_family(window, cx))),
+        };
+        self.status_row(
+            div()
+                .flex()
+                .flex_col()
+                .gap(E_1)
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child("Steam Family"),
+                )
+                .child(hint(state, cx))
+                .child(hint(
+                    "Steam does not accept the API key here, thus it asks you to sign in to the \
+                     Steam store, on the page of Steam. The session stays in this application, \
+                     as in a browser, and only reads your family at each synchronisation. \
+                     Switching it off removes the session.",
+                    cx,
+                )),
+            action,
+        )
+    }
+}
+
+fn theme_key(preference: ThemePreference) -> &'static str {
+    match preference {
+        ThemePreference::Light => "light",
+        ThemePreference::Dark => "dark",
+        ThemePreference::System => "system",
+    }
+}
+
+fn theme_from_key(key: &str) -> Option<ThemePreference> {
+    match key {
+        "light" => Some(ThemePreference::Light),
+        "dark" => Some(ThemePreference::Dark),
+        "system" => Some(ThemePreference::System),
+        _ => None,
+    }
+}
+
+/// The mark of the product: three cards in a frame. It is made of boxes and
+/// of the tokens of the icon, thus a skin colours it and no file is needed.
+pub fn brand_mark(cx: &App) -> impl IntoElement + use<> {
+    let theme = theme(cx);
+    let colours = &theme.colours;
+    let card = |colour: gpui::Rgba| div().w(px(7.)).h(px(20.)).rounded(px(2.)).bg(colour);
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .gap(px(2.))
+        .size(px(36.))
+        .rounded(theme.radius_m)
+        .border_2()
+        .border_color(colours.icon_frame)
+        .child(card(colours.icon_card_a))
+        .child(card(colours.icon_card_b))
+        .child(card(colours.icon_card_c))
+}
+
+impl Render for AppView {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = theme(cx).clone();
+        let data = self.data.read(cx);
+        let info = data.info.clone();
+        let error = data.error.clone();
+        let empty = data.accounts.is_empty() && data.rows.is_empty();
+
+        let root = div()
+            .id("app")
+            .key_context("Shell")
+            .track_focus(&self.focus)
+            .on_action(cx.listener(|this, _: &Escape, _, cx| {
+                if this.utilities_open {
+                    this.utilities_open = false;
+                    cx.notify();
+                } else {
+                    cx.propagate();
+                }
+            }))
+            .on_action(|_: &FocusNext, window, _| window.focus_next())
+            .on_action(|_: &FocusPrevious, window, _| window.focus_prev())
+            .size_full()
+            .flex()
+            .bg(theme.colours.background)
+            .text_color(theme.colours.text)
+            .font_family(theme.font.clone())
+            .text_size(T_BASE);
+
+        // Until the first read ends there is nothing to show, and if it failed
+        // the user must see why and have a way to try again.
+        let Some(info) = info else {
+            let mut page = card(cx).w(px(480.)).child(kit::title("Game library", cx));
+            page = match error {
+                Some(error) => page.child(kit::error_text(error, cx)).child(
+                    kit::row().child(Button::new("retry", "Try again").primary().on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.data.update(cx, |data, cx| {
+                                data.dismiss(cx);
+                                data.load(cx);
+                            })
+                        }),
+                    )),
+                ),
+                None => page.child(hint("Opening the library…", cx)),
+            };
+            return root.child(self.setup_page(page, cx));
+        };
+
+        // With no open store you cannot keep a key, thus it is the first
+        // thing to resolve.
+        if !info.unlocked {
+            return root.child(self.setup_page(self.unlock.clone(), cx));
+        }
+
+        if let Some(setup) = &self.setup {
+            return root.child(self.setup_page(setup.clone(), cx));
+        }
+
+        // You must start at some store, and Steam is the only store with an
+        // official method. But a user with no Steam cannot be in a dead end,
+        // and that applies to all of the other stores: the list comes from
+        // STORES so that a new store does not forget this screen.
+        if empty && !self.local_start {
+            let mut others = kit::row().flex_wrap().child(
+                Button::new("start-local", "Continue with a manual wishlist")
+                    .link()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.local_start = true;
+                        this.set_tab(Tab::Wishlist, cx);
+                    })),
+            );
+            for (store, target) in STORES.into_iter().filter(|(s, _)| *s != StoreId::Steam) {
+                others = others.child(
+                    Button::new(
+                        SharedString::from(format!("start-{}", store.as_str())),
+                        format!("or start with {}", store_name(store.as_str())),
+                    )
+                    .link()
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_setup(target, window, cx)
+                    })),
+                );
+            }
+            let alternatives = div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(E_3)
+                .child(
+                    div()
+                        .text_size(T_S)
+                        .text_color(theme.colours.text_muted)
+                        .child("Or start with another store"),
+                )
+                .child(others);
+            return root.child(
+                self.setup_page(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap(E_5)
+                        .child(self.first_setup.clone())
+                        .child(alternatives),
+                    cx,
+                ),
+            );
+        }
+
+        let rail = self.render_rail(cx);
+        let workspace = self.render_workspace(cx);
+        root.child(rail)
+            .child(workspace)
+            .when(self.utilities_open, |root| {
+                root.child(self.render_utilities(cx))
+            })
+    }
+}

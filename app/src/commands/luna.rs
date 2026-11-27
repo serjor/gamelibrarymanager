@@ -9,7 +9,7 @@ use crate::luna::{self, LunaReport};
 use crate::state::AppState;
 
 /// What the card of Luna in Utilities shows.
-#[derive(Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct LunaView {
     /// `None` when Luna is switched off.
     pub settings: Option<LunaSettings>,
@@ -28,10 +28,7 @@ pub async fn luna_settings(state: &AppState) -> Result<LunaView, AppError> {
 }
 
 /// Switches Luna on, or changes the country, and asks for the catalogue.
-pub async fn set_luna_country(
-    state: &AppState,
-    country: String,
-) -> Result<LunaReport, AppError> {
+pub async fn set_luna_country(state: &AppState, country: String) -> Result<LunaReport, AppError> {
     let _guard = state.try_begin().ok_or(AppError::Busy)?;
     luna::enable(&state.db, &state.luna, &country).await
 }
