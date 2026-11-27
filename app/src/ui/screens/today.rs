@@ -163,8 +163,7 @@ impl TodayScreen {
     /// not go to the next game.
     fn open(&mut self, game_id: GameId, window: &mut Window, cx: &mut Context<Self>) {
         let data = self.data.clone();
-        let detail =
-            cx.new(|cx| GameDetail::new(game_id, Presentation::Sheet, data, window, cx));
+        let detail = cx.new(|cx| GameDetail::new(game_id, Presentation::Sheet, data, window, cx));
         self._opened_subscription = Some(cx.subscribe(&detail, |this, _, event, cx| match event {
             DetailEvent::Closed => this.close(cx),
         }));
@@ -255,13 +254,12 @@ impl TodayScreen {
                     .child(summary.clone()),
             );
         }
-        text = text.child(
-            div().flex().child(
-                Button::new("open-featured", "Open the record").on_click(cx.listener(
-                    move |this, _, window, cx| this.open(game_id, window, cx),
-                )),
-            ),
-        );
+        text =
+            text.child(div().flex().child(
+                Button::new("open-featured", "Open the record").on_click(
+                    cx.listener(move |this, _, window, cx| this.open(game_id, window, cx)),
+                ),
+            ));
 
         let mut card = div()
             .debug_selector(|| "today-featured".into())
@@ -374,9 +372,9 @@ impl TodayScreen {
                             .truncate()
                             .child(row.owned_stores.join(" · ")),
                     )
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.open(game_id, window, cx)
-                    })),
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.open(game_id, window, cx)),
+                    ),
             );
         }
 
@@ -397,7 +395,10 @@ impl Render for TodayScreen {
         // The rows are read for the time of one draw. The art of a game wants
         // the application, thus the rows that the screen shows are copied
         // out: one proposal and twelve games for each shelf at most.
-        let (proposal, shelf_rows): (Option<(LibraryRow, &'static str)>, Vec<(Shelf, Vec<LibraryRow>)>) = {
+        let (proposal, shelf_rows): (
+            Option<(LibraryRow, &'static str)>,
+            Vec<(Shelf, Vec<LibraryRow>)>,
+        ) = {
             let rows = &data.read(cx).rows;
             match &self.plan {
                 None => (None, Vec::new()),
@@ -513,7 +514,12 @@ mod tests {
     fn the_featured_game_is_on_no_shelf_and_the_positions_are_those_of_the_rows() {
         // The featured game is in the middle, thus the positions after it
         // would be one less if they were not moved back.
-        let rows = [row("Alpha"), playing("Hades"), playing("Zelda"), row("Omega")];
+        let rows = [
+            row("Alpha"),
+            playing("Hades"),
+            playing("Zelda"),
+            row("Omega"),
+        ];
         let plan = plan(&rows, NOW).expect("a plan");
         let featured_title = rows[plan.featured.game].title.clone();
         assert!(["Hades", "Zelda"].contains(&featured_title.as_str()));

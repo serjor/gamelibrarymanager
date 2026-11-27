@@ -3,27 +3,34 @@
 ## 💡 Convention
 
 The library has two presentations — a table and a wall of covers — and **one
-state**. The filter, the sort, the selection and the open record live in
-[`Library.tsx`](../../src/features/library/Library.tsx). It applies the filter
-and the sort **one time** and gives the view in use the result already
-calculated.
+state**. The filter, the sort, the selection and the open record are fields of
+one entity, `LibraryScreen`, in
+[`app/src/ui/screens/library/mod.rs`](../../app/src/ui/screens/library/mod.rs). The
+entity applies the filter and the sort **one time**, and it keeps the result as
+positions in the rows of `ui::data::Data`. The view in use draws those
+positions.
 
-A view receives what it must show and reports what the user does. It does not
-filter, it does not sort and it keeps nothing that the other view also needs:
+A view gets what it must show, and it reports what the user does to the entity.
+It does not filter, it does not sort and it keeps nothing that the other view
+also needs. In GPUI a view of this screen is a method of `LibraryScreen` that
+draws an element: `render_table` and `render_wall`. It is not an entity of its
+own, because an entity of its own can keep a state of its own.
 
-```tsx
-const shared = { rows: visible, selected, onSelect, onOpen, opened };
-```
+The rules themselves are not in the screen. `apply_filters` in
+[`app/src/view/filters.rs`](../../app/src/view/filters.rs) and `sort_positions`
+in [`app/src/view/sort.rs`](../../app/src/view/sort.rs) know no GPUI. They take
+the rows and give positions. Thus the two views cannot disagree, and a test of
+the filter opens no window.
 
-When two views need the same action, the action also goes up: the selection of a
-range with the shift key lives in
-[`useSelection.ts`](../../src/features/library/useSelection.ts) and not in each
-view.
+When two views need the same action, the action also goes to the entity. The
+selection of a range with the shift key has one anchor, in the `Selection` of
+`LibraryScreen`, and not one in each view.
 
 The result in the other direction is this: **a screen that makes its own
-divisions is not a view mode**. "Today" does not read the library filters because
-it shares no contract with the library; thus it is a tab and not a third button
-beside "Table" and "Covers".
+divisions is not a view mode**. "Today" and the wishlist do not read the
+library filters, because they share no contract with the library. Thus each of
+them is a tab with an entity of its own, and not a third button beside "Table"
+and "Covers".
 
 ## 🏆 Benefits
 
@@ -34,70 +41,97 @@ beside "Table" and "Covers".
   own anchor of the range, to start a selection in the table and finish it in the
   covers would give two results for the same `⇧+click`.
 - **What is new is written one time.** The bulk edit bar does not know which view
-  is below it: it receives the selection and that is all.
-- **The view stays small and you can delete it.** `LibraryWall` was written from
-  zero in phase 4 with no change to what the table already did.
+  is below it: it gets the selection and that is all.
+- **The view stays small and you can delete it.** A view is one function that
+  draws positions. To add a third presentation changes nothing in the filter,
+  the sort or the selection.
 
 ## 👀 Examples
 
 ### ✅ Good
 
-```tsx
-// Library.tsx: the filter and the sort are applied here, one time.
-const visible = useMemo(
-  () => applySort(applyFilters(rows, filters), sort),
-  [rows, filters, sort],
-);
-
-const shared = { rows: visible, selected, onSelect: mark, onOpen, opened };
-
-return view === "table" ? (
-  <LibraryTable {...shared} sort={sort} onSort={setSort} />
-) : (
-  <LibraryWall {...shared} />
-);
+```rust
+/// The filter and the sort are applied one time, here, and the two views
+/// show the result.
+fn refresh_visible(&mut self, cx: &App) {
+    let rows = &self.data.read(cx).rows;
+    let mut visible = apply_filters(rows, &self.filters);
+    sort_positions(rows, &mut visible, self.sort);
+    self.visible = visible;
+}
 ```
 
-`sort` goes down to the table because the table is the only view with headers
-that sort, but the state stays above: the wall shows the sorted games and does
-not know that `sort` exists.
+```rust
+// In `render`: the view in use draws `self.visible`, and nothing more.
+let region = match self.view {
+    View::Table => self.render_table(cx),
+    View::Wall => self.render_wall(cx),
+};
+```
+
+`sort` reaches the header of the table because the table is the only view with
+headers that sort. The state stays in the entity: the wall shows the sorted
+games and does not know that `sort` exists.
 
 ### ❌ Bad
 
-```tsx
-// LibraryWall.tsx
-export function LibraryWall({ rows, filters }: Props) {
-  // Each view filters for itself…
-  const visible = useMemo(() => applyFilters(rows, filters), [rows, filters]);
-  // …and keeps its own selection.
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+```rust
+// A wall with a state of its own.
+pub struct LibraryWall {
+    rows: Vec<LibraryRow>,
+    filters: Filters,
+    // Each view keeps its own selection…
+    selected: HashSet<GameId>,
+}
+
+impl Render for LibraryWall {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // …and filters for itself.
+        let visible = apply_filters(&self.rows, &self.filters);
+        /* … */
+    }
+}
 ```
 
-Now there are two implementations of the same filter, and on the day that one of
-them gets a new condition — accents, wished-for games, anything — the other stays
-behind and nothing fails. Also, to mark four games in the table and change to the
-covers loses them, thus the bulk bar shows a different thing and the path that
-you took decides which.
+Now there are two copies of the state of the same filter. On the day that the
+table gets a new condition — accents, wished-for games, anything — the wall
+stays behind and nothing fails. Also, to mark four games in the table and change
+to the covers loses them. Thus the bulk bar shows a different thing, and the
+path that you took decides which.
 
 ## 🧐 Real world examples
 
-- [`src/features/library/Library.tsx`](../../src/features/library/Library.tsx)
-  has all of the state: `filters`, `sort`, `selected` and `opened`. It also has
-  the rule that a change of the filter empties the selection, so that the batch
-  does not write on games that you no longer see.
-- [`src/features/library/useSelection.ts`](../../src/features/library/useSelection.ts)
+- [`app/src/ui/screens/library/mod.rs`](../../app/src/ui/screens/library/mod.rs)
+  — `LibraryScreen` has all of the state: `filters`, `sort`, `visible`,
+  `selection` and `opened`. `change_filters` also empties the selection, so
+  that the batch does not write on games that you no longer see.
+- [`app/src/ui/screens/library/selection.rs`](../../app/src/ui/screens/library/selection.rs)
   keeps the anchor of the range out of the two views, with the reason written.
-- [`src/features/today/Today.tsx`](../../src/features/today/Today.tsx) is the
-  opposite condition, and thus it is a tab: it calculates its own divisions on
-  `rows` and does not receive `filters`.
-- [`src/App.test.tsx`](../../src/App.test.tsx) — "a change of view does not
-  change which games are in front of you" and "what is selected in the table
-  stays selected in the covers" are the tests of this rule.
+  The anchor is a game and not a position, because a sort between two clicks
+  moves the game.
+- [`table.rs`](../../app/src/ui/screens/library/table.rs) and
+  [`wall.rs`](../../app/src/ui/screens/library/wall.rs) — `render_table` and
+  `render_wall` read `visible` and filter nothing.
+- [`app/src/view/filters.rs`](../../app/src/view/filters.rs) — `Filters`,
+  `apply_filters`, and the test `holds_one_thousand_games_at_each_key_press`,
+  which shows that a key press gives positions and copies no record.
+- [`app/src/view/sort.rs`](../../app/src/view/sort.rs) — `Sort`,
+  `sort_positions` and `apply_sort`.
+- [`app/src/view/mod.rs`](../../app/src/view/mod.rs) says why a function that
+  selects rows gives positions and not references: the screen keeps the rows
+  and the positions in one state with no borrow between them.
+- [`app/src/ui/screens/today.rs`](../../app/src/ui/screens/today.rs) is the
+  opposite condition, and thus it is a tab: `plan` makes its own divisions on
+  the rows and gets no `Filters`.
+- [`app/src/view/wishlist.rs`](../../app/src/view/wishlist.rs) — the wishlist
+  has filters of its own, `WishFilters`, for the same reason.
 
 ## 🔗 Related agreements
 
-- [No component declares a colour](tokens-as-the-only-source-of-colour.md) — the
-  same idea applied to colour: one source, many users.
+- [No element declares a colour: all of them come from the tokens](tokens-as-the-only-source-of-colour.md)
+  — the same idea applied to colour: one source, many users.
+- [One region scrolls, and it reaches the edges of the window](one-region-that-scrolls.md)
+  — the table and the wall are the region of the same screen.
 - The plan `.agents/plans/0002-rediseno-ui/plan.html` records why "Today" is not
   a view mode, with the alternative refused.
 - [`AGENTS.md`](../../AGENTS.md) — the index of all of the conventions.

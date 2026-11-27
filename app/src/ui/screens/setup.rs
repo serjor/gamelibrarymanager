@@ -238,18 +238,11 @@ impl SetupScreen {
         let copy = target.form();
         let field = |placeholder: &'static str, masked: bool, text: String, cx: &mut App| {
             cx.new(|cx| {
-                let input = TextInput::new(cx)
-                    .placeholder(placeholder)
-                    .with_text(text);
+                let input = TextInput::new(cx).placeholder(placeholder).with_text(text);
                 if masked { input.masked() } else { input }
             })
         };
-        let first = field(
-            copy.first_placeholder,
-            copy.first_masked,
-            String::new(),
-            cx,
-        );
+        let first = field(copy.first_placeholder, copy.first_masked, String::new(), cx);
         let second_text = if target == SetupTarget::Itad {
             system_country()
         } else {
@@ -541,12 +534,9 @@ impl Render for SetupScreen {
         }
         form = form.child(field(copy.second_label, &self.second, cx));
         form = match self.target {
-            SetupTarget::Steam => form.child(self.link(
-                "steam-id-link",
-                "Find my SteamID",
-                links::STEAM_ID,
-                cx,
-            )),
+            SetupTarget::Steam => {
+                form.child(self.link("steam-id-link", "Find my SteamID", links::STEAM_ID, cx))
+            }
             SetupTarget::Gog => form.child(self.link(
                 "gog-client-link",
                 "Where to find the GOG Galaxy client pair",

@@ -1,12 +1,12 @@
 //! The skins that other persons write, read from a folder.
 //!
-//! This command only reads files and gives their text to the interface. It does
-//! not parse the JSON: `validateSkin` in `src/features/shell/skin.ts` examines
-//! each skin, with the same rules as the included skins, and the list of tokens
-//! lives next to the stylesheet. What Rust decides is what the interface never
-//! sees: only the regular `.json` files of the first level, a limit of files and
-//! a limit of size, and text in UTF-8. See the plan
-//! `.agents/plans/0009-skins/plan.html`, phase 3.
+//! This use case only reads files and gives their text to the caller. It does
+//! not parse the JSON: `validate_skin` in `crate::skin` examines each skin,
+//! with the same rules as the included skins. What is decided here is what the
+//! skin code never sees: only the regular `.json` files of the first level, a
+//! limit of files and a limit of size, and text in UTF-8. See the plans
+//! `.agents/plans/0009-skins/plan.html`, phase 3, and
+//! `.agents/plans/0011-gpui-migration/plan.html`.
 
 use std::fs;
 use std::path::Path;

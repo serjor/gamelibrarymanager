@@ -27,8 +27,9 @@ Before you write code, read also:
   record, and a command-deck system for the screens that manage. It changes no
   data and no command.
 - `.agents/plans/0006-theme-selector/plan.html` — the choice of Light, Dark or
-  System in Utilities. The preference is local to the webview. It is not library
-  data, and the export does not carry it.
+  System in Utilities. The preference is local to the installation: it was in
+  the webview, and since the plan `0011` it is `preferences.json`. It is not
+  library data, and the export does not carry it.
 - `.agents/plans/0007-manual-wishlist/plan.html` — the wishes that the user adds
   by hand, one for each device, on the same record as the store copies. A wish
   for a console only gets no price.
@@ -49,6 +50,13 @@ Before you write code, read also:
   reopens "Steam goes through the key of the user" from the plan `0001` for this
   purpose only: the service of the family wants a session of the store, and
   the session stays in the webview.
+- `.agents/plans/0011-gpui-migration/plan.html` — the interface drawn with
+  GPUI, in Rust, in place of Tauri 2 and React. Only the store logins keep a
+  web view, in a process of their own. Skins get format 2, typed for GPUI. It
+  reopens "Framework: Tauri 2 + React/TS" from the plan `0001`, the parts of
+  `0002`, `0005`, `0006` and `0009` that were about CSS, and, from `0010`,
+  which web view holds the session. It records the known losses and what was
+  not verified.
 
 All of these plans are done. Their decisions are closed.
 
@@ -79,31 +87,33 @@ All of these plans are done. Their decisions are closed.
 | [A database backup uses `VACUUM INTO`](docs/storage/database-backup-uses-vacuum-into.md) | Before a pending migration, SQLite writes a complete copy through the open WAL connection and only the three newest copies stay. |
 | [A delete that compares against a list of the provider uses a temporary table](docs/storage/compare-against-a-temporary-table.md) | Never a `NOT IN` with thousands of placeholders, and never a comparison divided into batches: each batch would delete what is in the other batches. |
 
-### `docs/tauri/` — the application shell
+### `docs/shell/` — the application shell
 
 | Convention | What it is about |
 | --- | --- |
-| [Each interface link needs explicit scope in the capability](docs/tauri/url-scope-in-capabilities.md) | `opener:allow-open-url` enables the command but gives no scope, and the patterns are compared with no normalisation. |
-| [What the webview needs from the environment goes in `main.rs`](docs/tauri/prepare-the-webview-before-gtk-starts.md) | Before GTK starts, behind a platform `cfg` and with respect for what the environment already gives. In the development script it corrects only the machine of the programmer. |
-| [A script in a store login window runs on one page and carries no logic](docs/tauri/scripts-in-a-login-window.md) | You read the page of a store only where it gives the code, with no logic inside the script and with no command given to it. |
-| [A long pass saves as it goes, and a provider that cuts it off is a result](docs/tauri/long-passes-save-in-batches.md) | Write in batches, stop where the provider stops you and lose nothing from before, and say why. A failure of the database does go up. |
-| [A long operation takes a guard, and the guard clears the cancel flag](docs/tauri/one-long-operation-at-a-time.md) | One long operation at a time, and the second one is told that the application is busy. A command that goes away leaves no cancel behind, because the guard and not the command clears the flag. |
+| [A use case runs on Tokio, and its result comes back to the window thread](docs/shell/use-cases-run-on-tokio.md) | One Tokio runtime in `ui::backend::Backend`, and one way to it: `backend::run`. No screen calls Tokio, and nothing blocks the thread of the window. |
+| [A login window runs in a process of its own](docs/shell/login-windows-run-in-their-own-process.md) | The same binary with `--login-window`: no library, no store of secrets, no secret as an argument, and one line of answer. A process that stops with no answer is a failure, not a cancel. |
+| [Every address that the interface opens goes through an allow-list](docs/shell/links-go-through-an-allow-list.md) | `ui::links::open` opens exact pages and page prefixes that end after a path, and nothing else. Data of another person does not decide what the system opens, and a refusal is said. |
+| [What the web view needs from the environment goes in `main.rs`](docs/shell/prepare-the-webview-before-gtk-starts.md) | Before GTK starts and before the branch to the login window, behind a platform `cfg` and with respect for what the environment already gives. In a development script it corrects only the machine of the programmer. |
+| [A script in a store login window runs on one page and carries no logic](docs/shell/scripts-in-a-login-window.md) | You read the page of a store only where it gives the code, with no logic inside the script and with no command given to it. |
+| [A long pass saves as it goes, and a provider that cuts it off is a result](docs/shell/long-passes-save-in-batches.md) | Write in batches, stop where the provider stops you and lose nothing from before, and say why. A failure of the database does go up. |
+| [A long operation takes a guard, and the guard clears the cancel flag](docs/shell/one-long-operation-at-a-time.md) | One long operation at a time, and the second one is told that the application is busy. A command that goes away leaves no cancel behind, because the guard and not the command clears the flag. |
 
 ### `docs/ui/` — the interface
 
 | Convention | What it is about |
 | --- | --- |
-| [No component declares a colour: all of them come from the tokens](docs/ui/tokens-as-the-only-source-of-colour.md) | The palette and its dark variant are defined one time. No literal values, no `Canvas`, and no colours derived from `currentColor`. |
-| [One state for the two view modes: the views only show](docs/ui/one-state-for-the-two-view-modes.md) | The filter, the sort and the selection live in `Library.tsx`; the table and the wall show what they receive. And a screen that makes its own divisions is not a view mode. |
-| [One region scrolls, and it reaches the edges of the window](docs/ui/one-region-that-scrolls.md) | The height is divided with `flex` and `min-height: 0`; the piece sets the maximum width and the frame does not, or the space at the sides stops answering the wheel. |
-| [A record with no live copy stays visible](docs/ui/record-with-no-live-copy.md) | A record with no owned store and no wishlist store keeps the user's state, and "Today" does not propose it. |
-| [A skin gives values to tokens, and never CSS](docs/ui/a-skin-only-sets-tokens.md) | Each value goes through `validateSkin` and `setProperty`. A new token goes in `SKIN_TOKENS`, and a renamed one keeps its old name as an alias. |
+| [No element declares a colour: all of them come from the tokens](docs/ui/tokens-as-the-only-source-of-colour.md) | The palette and its dark variant are defined one time, in `colour_tokens!`, and an element reads `theme(cx).colours`. No literal values in a screen or in the kit, no named colours of GPUI, and no colours derived from a token. A reviewer enforces it. |
+| [One state for the two view modes: the views only show](docs/ui/one-state-for-the-two-view-modes.md) | The filter, the sort and the selection live in the `LibraryScreen` entity; the table and the wall draw the positions that it gives. And a screen that makes its own divisions is not a view mode. |
+| [One region scrolls, and it reaches the edges of the window](docs/ui/one-region-that-scrolls.md) | The height is divided with `flex_1()` and `min_h_0()`, and one `overflow_y_scroll` or `uniform_list` scrolls. The piece sets the maximum width and the region does not, or the space at the sides stops answering the wheel. |
+| [A record with no live copy stays visible](docs/ui/record-with-no-live-copy.md) | A record with no owned store, no wishlist store and no wish added by hand keeps the user's state, and "Today" does not propose it. |
+| [A skin gives values to tokens, and nothing else](docs/ui/a-skin-only-sets-tokens.md) | Format 2 is typed, and format 1 is refused. Each value goes through `validate_skin` before it reaches the `Theme`. A new token goes in `colour_tokens!`, which makes `Colours::NAMES`, and a renamed one keeps its old name in `TOKEN_ALIASES`. |
 
 ### `docs/testing/` — the tests
 
 | Convention | What it is about |
 | --- | --- |
-| [A test asserts on the structure, not on what it looks like](docs/testing/assert-on-the-structure.md) | Count the statements and do not measure their time, assert on the plan of a query and not on its time, and measure the layout and do not look at it. A screenshot is not a test. |
+| [A test asserts on the structure, not on what it looks like](docs/testing/assert-on-the-structure.md) | Count the statements and do not measure their time, assert on the plan of a query and not on its time, and measure the layout with `debug_bounds` and do not look at it. A screenshot is not a test. |
 
 ### Areas with no convention yet
 
@@ -118,10 +128,13 @@ phase:
 cargo fmt --all --check
 cargo clippy --all-targets --workspace -- -D warnings
 cargo test --workspace
-bunx tsc --noEmit && bun run lint && bun test
-bun run build && bun run visual
-bun run tauri dev            # the window must open
+cargo run -p gamelibrarymanager        # the window must open
 ```
+
+On Linux the build needs the libraries of the login window
+(`libwebkit2gtk-4.1-dev libsoup-3.0-dev libgtk-3-dev`) and of GPUI
+(`libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev
+libfontconfig-dev libfreetype-dev libvulkan1`). Bun is not necessary.
 
 There is one check that CI **cannot** make. It needs a desktop session
 with secret-service:

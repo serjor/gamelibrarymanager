@@ -10,6 +10,15 @@
 //! `NOTICE` records where it comes from. The files are static TrueType: a
 //! variable font became a Regular and a Bold file, because the text system of
 //! Linux reads one weight from a file and does not move the weight axis.
+//!
+//! The interface uses three weights: regular (400), `FontWeight::SEMIBOLD`
+//! (600) and `FontWeight::BOLD` (700). `DEFAULT_FONT` has a file for each of
+//! the three. The other families have one or two files. When a weight has no
+//! file, the text system uses the rule of CSS: for 600 and 700 it takes the
+//! nearest heavier file, then the nearest lighter one; for 400 it takes the
+//! nearest lighter file, then the nearest heavier one. It does not make a
+//! synthetic bold. Thus a semibold text in a skin font is bold when the
+//! family has a Bold file, and regular when it has only a Regular file.
 
 use std::borrow::Cow;
 
@@ -133,6 +142,15 @@ mod tests {
         read(16).or_else(|| read(1))
     }
 
+    /// The weight that a font file declares in its `OS/2` table.
+    pub(super) fn declared_weight(font: &[u8]) -> Option<usize> {
+        let tables = u16_at(font, 4);
+        (0..tables)
+            .map(|index| 12 + index * 16)
+            .find(|record| &font[*record..*record + 4] == b"OS/2")
+            .map(|record| u16_at(font, u32_at(font, record + 8) + 4))
+    }
+
     #[test]
     fn each_file_is_a_static_truetype_or_opentype_font() {
         for (path, bytes) in FILES {
@@ -167,6 +185,60 @@ mod tests {
     fn the_default_font_is_bundled() {
         assert!(is_bundled(DEFAULT_FONT));
         assert!(!is_bundled("Comic Sans MS"));
+    }
+
+    #[test]
+    fn the_default_font_has_a_file_for_each_weight_that_the_interface_uses() {
+        let weights = weights_of(DEFAULT_FONT);
+        let used = [
+            gpui::FontWeight::NORMAL,
+            gpui::FontWeight::SEMIBOLD,
+            gpui::FontWeight::BOLD,
+        ];
+        assert_eq!(
+            weights,
+            used.iter()
+                .map(|weight| weight.0 as usize)
+                .collect::<BTreeSet<_>>()
+        );
+    }
+
+    /// The weights of the files of a family.
+    fn weights_of(family: &str) -> BTreeSet<usize> {
+        FILES
+            .iter()
+            .filter(|(_, bytes)| declared_family(bytes).as_deref() == Some(family))
+            .map(|(path, bytes)| declared_weight(bytes).unwrap_or_else(|| panic!("{path}")))
+            .collect()
+    }
+
+    #[test]
+    fn the_guide_says_which_weights_each_family_has() {
+        let guide = include_str!("../../../SKINS.md");
+        let one: Vec<&str> = FAMILIES
+            .iter()
+            .copied()
+            .filter(|family| weights_of(family).len() == 1)
+            .collect();
+        let (last, first) = one.split_last().unwrap();
+        let sentence = format!("{} and {last} have one weight", first.join(", "));
+        assert!(guide.contains(&sentence), "{sentence}");
+        for family in FAMILIES {
+            let weights: Vec<usize> = weights_of(family).into_iter().collect();
+            match weights.as_slice() {
+                [400, 600, 700] => assert_eq!(*family, DEFAULT_FONT),
+                [_] => assert!(one.contains(family)),
+                [600, 700] => {
+                    let sentence = format!("{family} has semibold and bold");
+                    assert!(guide.contains(&sentence), "{sentence}");
+                }
+                // "The other families have regular and bold."
+                [400, 700] => {}
+                other => {
+                    panic!("{family} has the weights {other:?}, and the guide does not say so")
+                }
+            }
+        }
     }
 
     #[test]
@@ -229,9 +301,28 @@ mod tests {
 
 #[cfg(all(test, target_os = "linux"))]
 mod text_system_tests {
-    use gpui::{FontWeight, font};
+    use std::collections::HashMap;
 
+    use gpui::{Font, FontWeight, font};
+
+    use super::tests::{declared_family, declared_weight};
     use super::*;
+
+    /// The weights that the interface asks for.
+    const USED: [FontWeight; 3] = [FontWeight::NORMAL, FontWeight::SEMIBOLD, FontWeight::BOLD];
+
+    /// The weight of the file that the rule of CSS selects, among the weights
+    /// of the files of a family.
+    fn css_match(wanted: usize, files: &[usize]) -> usize {
+        let lighter = files.iter().copied().filter(|w| *w <= wanted).max();
+        let heavier = files.iter().copied().filter(|w| *w >= wanted).min();
+        let first = if wanted <= 500 {
+            lighter.or(heavier)
+        } else {
+            heavier.or(lighter)
+        };
+        first.expect("a family has a file")
+    }
 
     /// The real text system of Linux, with no window. The test platform of
     /// GPUI has a text system that loads nothing, thus it cannot say if a
@@ -242,24 +333,34 @@ mod text_system_tests {
             register(cx).unwrap();
             let text_system = cx.text_system().clone();
             let names = text_system.all_font_names();
+            // A family that is not found resolves to a font of the fallback
+            // stack. Each face must thus belong to one family only.
+            let mut owner = HashMap::new();
             for family in FAMILIES {
                 assert!(names.iter().any(|name| name == family), "{family}");
-                let regular = text_system.resolve_font(&font(*family));
-                let bold = text_system.resolve_font(&font(*family).bold());
-                let weights = FILES
+                let files: Vec<usize> = FILES
                     .iter()
-                    .filter(|(_, bytes)| tests_family(bytes) == *family)
-                    .count();
-                // A family with two files gives a different face for bold.
-                let semi = text_system.resolve_font(&gpui::Font { weight: FontWeight::SEMIBOLD, ..font(*family) });
-                eprintln!("FONTCHECK {family}: files={weights} regular={regular:?} semi={semi:?} bold={bold:?}");
+                    .filter(|(_, bytes)| declared_family(bytes).as_deref() == Some(*family))
+                    .map(|(_, bytes)| declared_weight(bytes).unwrap())
+                    .collect();
+                let faces = USED.map(|weight| {
+                    let face = text_system.resolve_font(&Font {
+                        weight,
+                        ..font(*family)
+                    });
+                    let first = *owner.entry(face).or_insert(*family);
+                    assert_eq!(first, *family, "{family} gives a face of {first}");
+                    (face, css_match(weight.0 as usize, &files))
+                });
+                // Two weights give the same face exactly when the rule of CSS
+                // selects the same file for them.
+                for (face, file) in faces {
+                    for (other_face, other_file) in faces {
+                        assert_eq!(face == other_face, file == other_file, "{family}");
+                    }
+                }
             }
-            eprintln!("FONTCHECK done");
             cx.quit();
         });
-    }
-
-    fn tests_family(bytes: &[u8]) -> String {
-        super::tests::declared_family(bytes).unwrap()
     }
 }

@@ -413,12 +413,14 @@ fn what_format_2_does_not_have_any_more_is_ignored_with_a_warning() {
     // The parts of format 1 that are not skinnable now.
     let (_, warnings) = accepted(json!({
         "shared": { "motion-fast": "90ms" },
+        "light": { "accent": "#3157d5", "radius-m": "0px" },
         "dark": { "accent": "#91a7ff", "shadow-soft": "0 6px 18px #000000" },
     }));
     assert_eq!(
         warnings,
         [
             "shared is not a field of format 2, and it is ignored",
+            "light.radius-m is not a token of this version, and it is ignored",
             "dark.shadow-soft is not a token of this version, and it is ignored",
         ]
     );
@@ -909,4 +911,28 @@ fn the_guide_names_each_token_each_font_and_each_contrast_pair() {
         assert!(GUIDE.contains(&format!("`{}`", pair.on)), "{}", pair.on);
     }
     assert!(GUIDE.contains(&format!("\"format\": {SKIN_FORMAT}")));
+}
+
+#[test]
+fn the_guide_gives_the_folder_and_the_limits_of_the_code() {
+    use crate::commands::skins::{MAX_SKIN_BYTES, MAX_SKIN_FILES, SKINS_DIR};
+    use crate::state::SERVICE;
+
+    // `crate::ui::data_dir` is the data folder of the system and `SERVICE`.
+    for folder in [
+        format!("`~/.local/share/{SERVICE}/{SKINS_DIR}`"),
+        format!("`~/Library/Application Support/{SERVICE}/{SKINS_DIR}`"),
+        format!("`%APPDATA%\\{SERVICE}\\{SKINS_DIR}`"),
+    ] {
+        assert!(GUIDE.contains(&folder), "{folder}");
+    }
+    for limit in [
+        format!("{} KB or less", MAX_SKIN_BYTES / 1024),
+        format!("The first {MAX_SKIN_FILES} files"),
+        format!("from `{RADIUS_MIN}` to `{RADIUS_MAX}`"),
+        format!("up to {MAX_LABEL} characters"),
+        format!("The `id` of an included skin is refused"),
+    ] {
+        assert!(GUIDE.contains(&limit), "{limit}");
+    }
 }

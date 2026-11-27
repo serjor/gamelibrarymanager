@@ -6,19 +6,30 @@ When you can examine something in two ways — with a look at **the shape** of w
 the code does, or with a measurement of **the effect** that it produces — assert
 on the shape.
 
-In practice that means three things:
+In practice that means four things:
 
 - **Count the statements, do not measure their time.** "One query" is a property
   of the code; "less than 500 ms" is a property of the machine that runs it.
 - **Assert on the plan of a query, not on the time that it takes.** That it
   starts at the correct table is the reason that it is fast; the time is the
   symptom.
-- **Measure the layout, do not look at it.** Whether two boxes cover each other,
-  whether a header aligns with its column and whether a text goes out of its box
-  are questions with a numeric answer: ask the layout engine, not a screenshot.
+- **Measure the layout, do not look at it.** Whether a sheet covers the window,
+  whether a card keeps its height and whether a piece obeys its maximum width
+  are questions with a numeric answer. Ask the layout of GPUI: give the element
+  a `debug_selector`, draw the window in a `#[gpui::test]`, and read its
+  `debug_bounds`.
+- **Calculate the contrast, do not look at it.** The colours are tokens, thus a
+  test reads the colour of the text and the colour of its surface and
+  calculates the ratio.
 
 The result is not comfortable: **a screenshot is not a test.** It shows something
 to a person; it does not decide whether the thing is correct.
+
+The rules of a screen go in `app/src/view/`, with no GPUI, and a plain
+`#[test]` examines them. A `#[gpui::test]` examines what only a window has: the
+layout, the focus, and the way from a click to the state of an entity.
+[`app/src/ui/testing.rs`](../../app/src/ui/testing.rs) gives such a test the
+tokens and a library in memory.
 
 ## 🏆 Benefits
 
@@ -37,6 +48,8 @@ to a person; it does not decide whether the thing is correct.
 - **It survives changes to the appearance.** A change of a colour or of a font
   size touches none of these tests, because none of them asserts on concrete
   pixels.
+- **It runs where no person can look.** The tests of the screens draw the
+  window in memory. They run in CI and in a container with no display.
 
 ## 👀 Examples
 
@@ -72,22 +85,20 @@ assert!(
 );
 ```
 
-Ask the browser for the geometry and do not deduce it from an image:
+Ask the layout for the geometry, and do not deduce it from an image:
 
-```ts
-const boxes = [...document.querySelectorAll(".wall > li")].map((e) =>
-  e.getBoundingClientRect(),
-);
-let overlap = false;
-for (let i = 0; i < boxes.length; i++) {
-  for (let j = i + 1; j < boxes.length; j++) {
-    const a = boxes[i]!;
-    const b = boxes[j]!;
-    if (a.left < b.right - 0.5 && b.left < a.right - 0.5 &&
-        a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) {
-      overlap = true;
-    }
-  }
+```rust
+#[gpui::test]
+fn the_sheet_covers_all_of_the_window_and_closes(cx: &mut TestAppContext) {
+    let _dir = init(cx);
+    /* … */
+    draw(cx, window.into());
+
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+    let viewport = cx.update(|window, _| window.viewport_size());
+    let sheet = cx.debug_bounds("record-sheet").expect("the sheet");
+    assert_eq!(sheet.size, viewport);
+    assert!(cx.debug_bounds("record-inspector").is_none());
 }
 ```
 
@@ -126,22 +137,29 @@ not correct when something fails.
   protects with `the_planner_starts_at_game_link` some `CROSS JOIN` clauses that
   look like a mistake: to remove them breaks no result, it only multiplies the
   time of the query by eighty.
-- [`test/visual/look.ts`](../../test/visual/look.ts) goes through eight window
-  widths and examines overlaps, overflows and the alignment of headers, and it
-  measures the contrast of the text against its background in the two themes.
-- [`test/visual/harness.ts`](../../test/visual/harness.ts) is what makes that
-  possible: it opens the real application in Chromium with the Tauri bridge
-  replaced, and it leaves no mock inside `src`.
-- [`src/App.test.tsx`](../../src/App.test.tsx) asserts on the checked state of
-  the check boxes and on how many times the code wrote, not on how the table
-  looks.
+- [`app/src/ui/screens/game_detail.rs`](../../app/src/ui/screens/game_detail.rs)
+  — `the_sheet_covers_all_of_the_window_and_closes` measures the sheet against
+  the window.
+- [`app/src/ui/screens/today.rs`](../../app/src/ui/screens/today.rs) —
+  `the_proposal_keeps_its_height_above_the_shelves` measures that thirty games
+  on the shelves do not compress the proposal, and that the proposal obeys its
+  maximum width.
+- [`app/src/skin/tests.rs`](../../app/src/skin/tests.rs) —
+  `the_default_skin_keeps_its_contrast_in_the_two_modes` calculates the
+  contrast of each pair of `CONTRAST_PAIRS` in the two modes.
+- [`app/src/view/filters.rs`](../../app/src/view/filters.rs) —
+  `holds_one_thousand_games_at_each_key_press` replaces a test that measured
+  the time of five key presses. It asserts that each key press gives positions.
+- [`app/src/ui/testing.rs`](../../app/src/ui/testing.rs) — `init`, `draw` and
+  `wait_until`. `wait_until` waits for a state and not for a clock: its limit
+  is only there so that a test that can never pass fails and does not hang.
 
 ## 🔗 Related agreements
 
 - [`AGENTS.md`](../../AGENTS.md) — the index of all of the conventions.
 - [`docs/documentation-guidelines.md`](../documentation-guidelines.md) — how to
   write this document.
-- The plan of the interface redesign,
-  `.agents/plans/0002-rediseno-ui/plan.html`, records in its "Estado" section
-  what none of these tools can examine and what still needs a person to open the
-  application and look.
+- The plan `.agents/plans/0011-gpui-migration/plan.html` records in its "Known
+  losses" section what none of these tests can examine: the look of the
+  window on a real desktop still needs a person to open the application and
+  look.

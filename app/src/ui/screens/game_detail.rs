@@ -24,11 +24,11 @@ use storage::repositories::LibraryRow;
 use crate::commands;
 use crate::ui::app::Escape;
 use crate::ui::backend;
-use crate::ui::data::{Data, store_name};
+use crate::ui::data::Data;
 use crate::ui::game::{family_mark, game_art, luna_mark};
+use crate::ui::screens::library::gone_badge;
 use crate::ui::kit::{
-    self, Button, InputEvent, Select, SelectOption, TextInput, error_text, field_label, heading,
-    hint,
+    Button, InputEvent, Select, SelectOption, TextInput, error_text, field_label, heading, hint,
 };
 use crate::ui::theme::{E_1, E_2, E_3, E_5, T_L, T_M, T_XS, theme};
 use crate::view::artwork::ArtworkSurface;
@@ -117,15 +117,6 @@ pub(crate) fn wish_devices(row: &LibraryRow) -> String {
         .join(", ")
 }
 
-/// The names of some stores, as the interface shows them.
-pub(crate) fn store_names(stores: &[String], separator: &str) -> String {
-    stores
-        .iter()
-        .map(|store| store_name(store))
-        .collect::<Vec<_>>()
-        .join(separator)
-}
-
 /// The first line below the title: the year, the time played and the genres.
 fn facts_line(row: &LibraryRow) -> String {
     let mut line = match row.release_year {
@@ -148,11 +139,11 @@ fn stores_line(row: &LibraryRow) -> String {
     let mut line = if row.owned_stores.is_empty() {
         "You do not have it in a store".to_owned()
     } else {
-        format!("Owned in: {}", store_names(&row.owned_stores, ", "))
+        format!("Owned in: {}", row.owned_stores.join(", "))
     };
     if !row.wishlist_stores.is_empty() {
         line.push_str(" · Wished for in: ");
-        line.push_str(&store_names(&row.wishlist_stores, ", "));
+        line.push_str(&row.wishlist_stores.join(", "));
     }
     if !row.manual_wishes.is_empty() {
         line.push_str(" · Wanted for: ");
@@ -398,10 +389,7 @@ impl GameDetail {
         card.push(if is_no_longer_in_store(row) {
             div()
                 .flex()
-                .child(crate::ui::screens::library::gone_badge(
-                    "No longer in a store",
-                    cx,
-                ))
+                .child(gone_badge("No longer in a store", cx))
                 .into_any_element()
         } else {
             hint(stores_line(row), cx).into_any_element()
@@ -662,11 +650,6 @@ impl Render for GameDetail {
     }
 }
 
-// `kit` is used for its items above; this keeps the path in one place for the
-// tests below.
-#[allow(unused_imports)]
-use kit as _;
-
 #[cfg(test)]
 mod tests {
     use domain::{PlatformFamily, TimeToBeat};
@@ -721,12 +704,13 @@ mod tests {
         assert_eq!(facts_line(&game), "2017 · 45 min · Shooter, RPG");
 
         game.owned_stores = vec!["steam".to_owned(), "gog".to_owned()];
-        assert_eq!(stores_line(&game), "Owned in: Steam, GOG");
+        // The identifiers of the stores, as the table writes them.
+        assert_eq!(stores_line(&game), "Owned in: steam, gog");
 
         let mut wish = wished("Silksong");
         assert_eq!(
             stores_line(&wish),
-            "You do not have it in a store · Wished for in: Steam"
+            "You do not have it in a store · Wished for in: steam"
         );
         wish.manual_wishes = vec![
             manual_wish(&wish, PlatformFamily::Nintendo, "Switch 2"),
@@ -734,7 +718,7 @@ mod tests {
         ];
         assert_eq!(
             stores_line(&wish),
-            "You do not have it in a store · Wished for in: Steam · Wanted for: Switch 2, pc"
+            "You do not have it in a store · Wished for in: steam · Wanted for: Switch 2, pc"
         );
     }
 

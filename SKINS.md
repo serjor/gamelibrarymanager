@@ -117,6 +117,15 @@ EB Garamond and Pixelify Sans.
 IBM Plex Sans is the font of the Default skin. A slot that you do not give
 uses it.
 
+The interface writes text in three weights: regular, semibold and bold. IBM
+Plex Sans has the three. The other families have fewer, and a weight that a
+family does not have uses the nearest one that it has:
+
+- Press Start 2P, VT323, DotGothic16 and Anton have one weight. All of their
+  text has that weight.
+- Rajdhani has semibold and bold. Its regular text is semibold.
+- The other families have regular and bold. Their semibold text is bold.
+
 Keep `body` legible. A pixel font is good for `display`, the titles. In the
 table of the library it is hard to read.
 
@@ -193,7 +202,8 @@ again:
    `"radius": { "m": 6 }`. Remove the other values of `shared`. A skin cannot
    change the text sizes, the line heights, the spaces or the motion now.
 5. In `fonts`, change `"system"` to `"default"`.
-6. Remove `$schema`. Format 2 has no schema file.
+6. Remove `$schema`. Format 2 has no schema file. If you keep the field, the
+   application ignores it and gives no warning.
 
 ## Examples
 

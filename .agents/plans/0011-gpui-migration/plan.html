@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Plan — The interface in GPUI</title>
+<style>
+:root{
+  --bg:#f4f6f9;--surface:#fff;--surface-2:#f8fafc;--text:#172033;--muted:#667085;
+  --line:#dce2ea;--accent:#3157d5;--accent-solid:#3157d5;--on-accent:#fff;--accent-soft:#edf1ff;--good:#16734b;
+  --accent-strong:#233fa6;--good-soft:#e9f7f0;--warn:#9a6700;--warn-soft:#fff6d8;--danger:#b42318;
+  --danger-soft:#fff0ee;--code:#eef1f5;--shadow:0 12px 35px rgba(23,32,51,.08)
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#10141d;--surface:#171d28;--surface-2:#1d2532;--text:#edf1f7;--muted:#a6b0c0;
+    --line:#303a49;--accent:#91a7ff;--accent-strong:#bec9ff;--accent-soft:#222d57;--good:#70d6aa;
+    --good-soft:#15382c;--warn:#f0c46b;--warn-soft:#3c3015;--danger:#ff9b91;
+    --danger-soft:#49231f;--code:#242d3a;--shadow:0 14px 38px rgba(0,0,0,.22)
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.58 ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow-x:clip}
+main{width:100%;max-width:74rem;min-width:0;margin:0 auto;padding:2rem 1.25rem 5rem}
+a{color:var(--accent);text-decoration-thickness:.08em;text-underline-offset:.18em}
+a:hover{text-decoration-thickness:.14em}
+a:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:3px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+header,section,.phase{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+header{padding:2rem}
+section{padding:1.5rem;margin-top:1rem}
+.phase{padding:0;margin-top:1rem;overflow:hidden}
+.eyebrow{margin:0 0 .45rem;color:var(--accent);font-size:.76rem;font-weight:750;letter-spacing:.1em;text-transform:uppercase}
+h1{font-size:clamp(1.85rem,5vw,3.15rem);line-height:1.08;letter-spacing:-.035em;margin:.15rem 0 .8rem;max-width:18ch}
+h2{font-size:1.32rem;line-height:1.25;margin:0 0 .85rem;letter-spacing:-.015em}
+h3{font-size:1.03rem;line-height:1.3;margin:0 0 .45rem}
+h4{font-size:.92rem;line-height:1.35;margin:0 0 .35rem}
+p{margin:.4rem 0}
+ul,ol{margin:.55rem 0;padding-left:1.2rem}
+li{margin:.3rem 0}
+.lede{max-width:68ch;font-size:1.07rem;color:var(--muted);margin:0}
+.meta,.stat-grid,.decision-grid,.decision-facts,.option-grid,.impact-grid,.phase-facts,.triptych{display:grid;gap:.75rem}
+.meta{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:1.4rem}
+.meta div,.stat,.decision,.decision-fact,.option,.impact,.fact,.triptych article{background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:.8rem .9rem}
+dt,.label{color:var(--muted);font-size:.72rem;font-weight:750;letter-spacing:.06em;text-transform:uppercase}
+dd{margin:.18rem 0 0;font-weight:650}
+.status{display:inline-flex;align-items:center;gap:.35rem;border:1px solid currentColor;border-radius:999px;padding:.15rem .52rem;font-size:.75rem;font-weight:750;white-space:nowrap}
+.status::before{content:"";width:.42rem;height:.42rem;border-radius:50%;background:currentColor}
+.review{color:var(--warn);background:var(--warn-soft)}
+.planned{color:var(--accent);background:var(--accent-soft)}
+.active{color:var(--warn);background:var(--warn-soft)}
+.done{color:var(--good);background:var(--good-soft)}
+.blocked{color:var(--danger);background:var(--danger-soft)}
+nav{position:sticky;top:.7rem;z-index:2;max-width:74rem;margin:1rem auto;padding:.7rem .9rem;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+nav ul{display:flex;gap:.4rem .95rem;list-style:none;margin:0;padding:0;overflow-x:auto}
+nav li{margin:0;white-space:nowrap}
+nav a{color:var(--muted);font-size:.84rem;font-weight:650;text-decoration:none}
+nav a:hover{color:var(--accent)}
+.decision-grid{grid-template-columns:1.2fr .8fr;margin-top:1rem}
+.decision{padding:1rem}
+.decision.primary{background:var(--accent-soft);border-color:var(--accent)}
+.decision strong{display:block;font-size:1.18rem;margin:.15rem 0 .35rem}
+.decision p,.impact p{color:var(--muted)}
+.decision-request{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-top:1.15rem;padding:.9rem 1rem;border:2px solid var(--accent);border-radius:11px;background:var(--surface)}
+.decision-request strong{font-size:1.08rem}
+.decision-request a{white-space:nowrap;font-weight:750}
+.decision-facts{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:.75rem}
+.decision-fact strong{display:block;margin-top:.18rem}
+.confidence{display:flex;align-items:center;gap:.45rem}
+.confidence::before{content:"";width:.55rem;height:.55rem;border-radius:50%;background:var(--muted)}
+.confidence.high::before{background:var(--good)}
+.confidence.medium::before{background:var(--warn)}
+.confidence.low::before{background:var(--danger)}
+.callout{border-left:4px solid var(--accent);border-radius:8px;background:var(--accent-soft);padding:.85rem 1rem;margin-top:1rem}
+.callout.warning{border-color:var(--warn);background:var(--warn-soft)}
+.stat-grid{grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));margin:.8rem 0}
+.stat strong{display:block;font-size:1.08rem;margin-top:.2rem}
+.next-action{display:flex;gap:.7rem;align-items:flex-start;margin-top:.8rem}
+.next-action strong{white-space:nowrap}
+.impact-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.impact{padding:1rem}
+.impact h3{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.no-change{color:var(--good);font-size:.75rem;font-weight:750;text-transform:uppercase}
+.option-grid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+.option{position:relative;padding:1rem;display:flex;flex-direction:column}
+.option.recommended{border:2px solid var(--accent);background:var(--accent-soft)}
+.option-tag{align-self:flex-start;border-radius:999px;padding:.12rem .48rem;background:var(--accent-solid);color:var(--on-accent);font-size:.7rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.option h3{margin:.6rem 0 .25rem}
+.option>p{color:var(--muted)}
+.option dl{display:grid;grid-template-columns:5.6rem 1fr;gap:.35rem .6rem;margin:.7rem 0 1rem}
+.option dd{font-weight:600}
+.choose-when{margin-top:auto;padding-top:.65rem;border-top:1px solid var(--line);color:var(--text)!important}
+.scope-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.out{border-left:3px solid var(--danger);padding-left:1rem}
+.diagram-card{margin:1rem 0 0;padding:1rem;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.figure-heading{display:flex;justify-content:space-between;align-items:start;gap:1rem;margin-bottom:.75rem}
+.figure-heading p{color:var(--muted);max-width:68ch}
+.diagram{display:block;width:100%;height:auto;min-height:15rem;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.diagram .node-box{fill:var(--surface-2);stroke:var(--line);stroke-width:2}
+.diagram .node-box.focus{fill:var(--accent-soft);stroke:var(--accent);stroke-width:3}
+.diagram .node-title{fill:var(--text);font:700 16px ui-sans-serif,system-ui,sans-serif}
+.diagram .node-copy{fill:var(--muted);font:13px ui-sans-serif,system-ui,sans-serif}
+.diagram .edge{fill:none;stroke:var(--muted);stroke-width:2.5}
+.diagram .edge.risk{stroke:var(--danger);stroke-dasharray:7 6}
+.diagram .flow{stroke-dasharray:10 7;animation:flow 1.4s linear 2}
+.diagram-key{display:flex;flex-wrap:wrap;gap:.45rem 1rem;list-style:none;padding:0;margin:.7rem 0 0;color:var(--muted);font-size:.84rem}
+.diagram-key li{display:flex;align-items:center;gap:.35rem;margin:0}
+.key-line{width:1.7rem;border-top:3px solid var(--muted)}
+.key-line.risk{border-color:var(--danger);border-top-style:dashed}
+.timeline{display:flex;list-style:none;padding:0;margin:1rem 0;counter-reset:step}
+.timeline li{position:relative;flex:1;min-width:0;margin:0;padding:2.6rem .8rem .8rem;border:1px solid var(--line);background:var(--surface)}
+.timeline li:first-child{border-radius:10px 0 0 10px}
+.timeline li:last-child{border-radius:0 10px 10px 0}
+.timeline li::before{counter-increment:step;content:counter(step);position:absolute;top:.65rem;left:.8rem;width:1.45rem;height:1.45rem;display:grid;place-items:center;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-size:.75rem;font-weight:800}
+.timeline li+li{border-left:0}
+.timeline strong,.timeline span{display:block}
+.timeline span{color:var(--muted);font-size:.84rem;margin-top:.25rem}
+.timeline .critical{box-shadow:inset 0 3px 0 var(--warn)}
+figcaption{margin-top:.75rem;color:var(--text);font-weight:650}
+@keyframes flow{to{stroke-dashoffset:-34}}
+table{border-collapse:separate;border-spacing:0;width:100%;max-width:100%;display:block;overflow-x:auto;margin:.65rem 0}
+thead,tbody{display:table;width:100%;table-layout:fixed}
+th,td{border-bottom:1px solid var(--line);padding:.62rem .7rem;text-align:left;vertical-align:top}
+th{background:var(--surface-2);color:var(--muted);font-size:.73rem;letter-spacing:.05em;text-transform:uppercase}
+tr:last-child td{border-bottom:0}
+code{background:var(--code);border-radius:4px;padding:.1rem .32rem;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+pre{background:var(--code);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:.8rem 1rem;overflow-x:auto;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+pre code{background:none;padding:0}
+details{border-top:1px solid var(--line);margin-top:.9rem;padding-top:.8rem}
+summary{cursor:pointer;color:var(--accent);font-weight:700}
+summary::marker{color:var(--accent)}
+.phase-header{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;padding:1.25rem 1.4rem;background:var(--surface-2);border-bottom:1px solid var(--line)}
+.phase-number{color:var(--muted);font-size:.76rem;font-weight:750;letter-spacing:.07em;text-transform:uppercase}
+.phase-header h3{font-size:1.2rem;margin:.12rem 0 0}
+.phase-body{padding:1.3rem 1.4rem}
+.phase-facts{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:1rem}
+.fact{padding:.7rem .8rem}
+.fact strong{display:block;margin-top:.18rem}
+.plain-impact{font-size:1.02rem;margin:.85rem 0 1rem}
+.change-list td:first-child{width:30%}
+.gate{border:1px solid var(--good);background:var(--good-soft);border-radius:9px;padding:.85rem 1rem;margin:1rem 0}
+.gate h4{color:var(--good)}
+.triptych{grid-template-columns:repeat(3,minmax(0,1fr))}
+.triptych article{padding:.85rem}
+.execution-record{background:var(--surface-2);border-radius:9px;padding:0 .9rem .8rem}
+.execution-record dl{display:grid;grid-template-columns:9rem 1fr;gap:.45rem .8rem;margin:.75rem 0 0}
+.execution-record dd{font-weight:400;color:var(--muted)}
+.muted{color:var(--muted)}
+.risk-high{color:var(--danger);font-weight:750}
+.risk-med{color:var(--warn);font-weight:750}
+.checks{list-style:none;padding:0}
+.checks li{position:relative;padding-left:1.55rem}
+.checks li::before{content:"□";position:absolute;left:.1rem;color:var(--accent);font-weight:800}
+.guardrails{border-left:4px solid var(--danger)}
+footer{max-width:74rem;margin:1rem auto 0;color:var(--muted);font-size:.8rem;text-align:center}
+@media(max-width:760px){
+  main{padding:1rem .75rem 3rem}
+  header,section{padding:1.15rem}
+  .meta,.stat-grid,.decision-grid,.decision-facts,.option-grid,.impact-grid,.scope-grid,.phase-facts,.triptych{grid-template-columns:1fr}
+  .decision-request,.figure-heading{align-items:flex-start;flex-direction:column}
+  .diagram-card{overflow-x:auto}
+  .diagram{min-width:46rem}
+  .timeline{flex-direction:column}
+  .timeline li{width:100%;padding:1rem 1rem 1rem 3rem}
+  .timeline li:first-child{border-radius:10px 10px 0 0}
+  .timeline li:last-child{border-radius:0 0 10px 10px}
+  .timeline li+li{border-left:1px solid var(--line);border-top:0}
+  .timeline li::before{top:.9rem;left:.85rem}
+  nav{top:0;margin:.6rem .75rem;border-radius:9px}
+  .phase-header{padding:1rem;flex-direction:column}
+  .phase-body{padding:1rem}
+  .execution-record dl{grid-template-columns:1fr;gap:.1rem}
+  thead,tbody{min-width:42rem}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.diagram .flow{animation:none}}
+@media print{
+  :root{--bg:#fff;--surface:#fff;--surface-2:#f5f5f5;--text:#111;--muted:#555;--line:#ccc;--shadow:none}
+  body{font-size:10pt}
+  main{max-width:none;padding:0}
+  nav{display:none}
+  header,section,.phase{box-shadow:none;break-inside:avoid}
+  .phase{break-before:page}
+  details{display:block}
+  details>*{display:block}
+  summary{display:none}
+  a{color:inherit;text-decoration:none}
+  .diagram .flow{animation:none}
+}
+.pending{color:var(--muted);background:var(--surface-2)}
+</style>
+</head>
+<body>
+<main>
+<header id="summary"><p class="eyebrow">Change plan · Size XL</p><h1>The interface in GPUI</h1><p class="lede">The application draws its interface with GPUI, in Rust, and not with Tauri 2 and React in a web view. The library, the commands, the data and the export do not change. Only the sign in of GOG and Epic and the session of the Steam store keep a web view, in a small window of its own.</p>
+<dl class="meta"><div><dt>Repository</dt><dd><code>gamelibrarymanager</code></dd></div><div><dt>Branch</dt><dd><code>claude/funny-pascal-cfj02a</code></dd></div><div><dt>Updated</dt><dd>2026-11-27</dd></div><div><dt>Status</dt><dd><span class="status review">Complete · first run on a real desktop to do</span></dd></div></dl>
+<div class="decision-request"><div><span class="label">Decision recorded</span><strong>Replace Tauri and React with GPUI in one step, on one branch</strong></div><a href="#decisions">Read the decisions</a></div>
+<div class="decision-grid"><article class="decision primary"><span class="label">Decision</span><strong>One program in Rust, and a web view only where a store needs one</strong><p>The screens, the controls and the view logic are Rust. The use cases are plain <code>async fn</code> on one Tokio runtime. The store logins are the same binary started with <code>--login-window</code>: a <code>wry</code> and <code>tao</code> window that answers one line and ends.</p></article><article class="decision"><span class="label">Main cost</span><strong>What the browser gave at no cost</strong><p>No screen-reader semantics, no native tooltips, no ICU, and no locale for the dates. The TypeScript and Playwright suites are gone. A skin of format 1 must be written again.</p></article></div>
+<div class="decision-facts"><article class="decision-fact"><span class="label">Effort</span><strong>Very high</strong></article><article class="decision-fact"><span class="label">Risk</span><strong>High</strong></article><article class="decision-fact"><span class="label">Reversibility</span><strong>Revert the branch: the data does not change</strong></article><article class="decision-fact"><span class="label">Confidence</span><strong class="confidence medium">Medium: the window was not seen</strong></article></div>
+<aside class="callout"><strong>Origin.</strong> The owner of the repository made the decisions of this plan on 2026-11-27. They reopen "Framework: Tauri 2 + React/TS" of plan <code>0001</code>, and with it the argument of a future PWA: there is no shared web interface now. They also reopen the parts of the plans <code>0002</code>, <code>0005</code>, <code>0006</code> and <code>0009</code> that were about CSS, and "the session stays in the webview" of plan <code>0010</code>, only for <em>which</em> web view holds the session. See <a href="#reopens">What it reopens</a>. The version of this change is <strong>0.15.0</strong>.</aside>
+</header>
+<nav aria-label="Contents"><ul><li><a href="#execution-status">Status</a></li><li><a href="#scope">Scope</a></li><li><a href="#decisions">Decisions</a></li><li><a href="#change">What moves where</a></li><li><a href="#phases">Phases</a></li><li><a href="#losses">Known losses</a></li><li><a href="#risks">Risks</a></li><li><a href="#reopens">What it reopens</a></li><li><a href="#verification">Verification</a></li></ul></nav>
+
+<section id="execution-status"><p class="eyebrow">Living document</p><h2>Execution status</h2><div class="stat-grid"><article class="stat"><span class="label">Document</span><strong>Approved 2026-11-27</strong></article><article class="stat"><span class="label">Progress</span><strong>6 of 6 phases</strong></article><article class="stat"><span class="label">Active phase</span><strong>None</strong></article><article class="stat"><span class="label">Open decisions</span><strong>0</strong></article><article class="stat"><span class="label">Not verified</span><strong>4 items</strong></article></div>
+<table><thead><tr><th>Phase</th><th>Status</th><th>Production state after completion</th></tr></thead><tbody>
+<tr><td><a href="#phase-1">1. Use cases without Tauri, and the login window process</a></td><td><span class="status done">done</span></td><td>The use cases compile and are tested with no interface.</td></tr>
+<tr><td><a href="#phase-2">2. Tokens, kit, backend bridge, data entity, root shell</a></td><td><span class="status done">done</span></td><td>A GPUI window opens and reads the library.</td></tr>
+<tr><td><a href="#phase-3">3. View logic ported with its tests</a></td><td><span class="status done">done</span></td><td>The rules of the screens are Rust, with no window.</td></tr>
+<tr><td><a href="#phase-4">4. Skins format 2 and the bundled fonts</a></td><td><span class="status done">done</span></td><td>The ten included skins apply to the GPUI tokens.</td></tr>
+<tr><td><a href="#phase-5">5. The screens</a></td><td><span class="status done">done</span></td><td>All of the functions of 0.14.0 are in the GPUI window.</td></tr>
+<tr><td><a href="#phase-6">6. Removal of the web tree, CI, release and documentation</a></td><td><span class="status done">done</span></td><td>Version 0.15.0: no Tauri, no React, no Bun.</td></tr>
+</tbody></table>
+<aside class="callout warning"><strong>Not verified.</strong> The window could not be seen in the sandbox where the migration was made. The application starts and its window is created, but a screen capture was not possible. Thus nobody examined the look by eye, and the first run on a real desktop is a check that stays to do. See <a href="#losses">Known losses and what was not verified</a>.</aside></section>
+
+<section id="scope"><p class="eyebrow">Limits</p><h2>Scope</h2><div class="scope-grid"><article><h3>Included</h3><ul><li>The shell, the strip of activity, Utilities, the setup and unlock screens, the library (table and wall), "Today", the wishlist with its form, the review queue and the record of a game, drawn with GPUI.</li><li>A small kit of controls written here: button, check box, select, text field, card, badge, modal.</li><li>The store logins (GOG, Epic, the Steam store session of the family) in a process of their own.</li><li>Skins of format 2, typed for GPUI, and the fonts as static TrueType files.</li><li>The allow-list of the links and the hosts of the covers, in Rust.</li><li>The theme and skin preference in <code>preferences.json</code>.</li><li>Structure tests in Rust in place of the bun and Playwright suites.</li><li>CI, the release with <code>cargo-packager</code>, and the documentation.</li></ul></article><article class="out"><h3>Out of scope</h3><ul><li>A change to the schema, the migrations, the commands, the export or the crates under <code>crates/</code>. Only comments changed there.</li><li>A new function for the user.</li><li>An accessibility tree: GPUI 0.2 does not expose one.</li><li>To migrate the cookies of the Tauri web view, or the preference in its <code>localStorage</code>.</li><li>A <code>.rpm</code> package.</li><li>A web or PWA version of the interface.</li><li><code>gpui-component</code> or any other library of controls.</li></ul></article></div></section>
+
+<section id="decisions"><p class="eyebrow">Decisions closed on 2026-11-27</p><h2>Do not discuss them again</h2><table><thead><tr><th>Question</th><th>Decision</th><th>Why / refused</th></tr></thead><tbody>
+<tr><td>Framework of the interface</td><td>GPUI, in Rust. This reopens "Framework: Tauri 2 + React/TS" of plan <code>0001</code>.</td><td>The future PWA was the reason to keep React, and there is no shared web interface now. Refused: to keep Tauri.</td></tr>
+<tr><td>How to replace it</td><td>In one step, on one branch.</td><td>Refused: phases in parallel with Tauri until parity, because two interfaces of the same commands must agree during all of that time. Refused: a plan with no code.</td></tr>
+<tr><td>The store logins</td><td>GOG, Epic and the Steam store session keep a web view, and only they. It is a minimal <code>wry</code> + <code>tao</code> window in a process of its own: the same binary started with <code>--login-window</code>. It answers one line on its standard output.</td><td>Refused: the system browser with a code that the user pastes, because the Steam family needs the session of the store and it would have to be designed again or removed. Refused: to remove GOG, Epic and the Steam family. Refused: a <code>wry</code> child view inside the GPUI window, because that is two event loops in one thread, and GTK on Linux.</td></tr>
+<tr><td>The cookies of the stores</td><td>They live in <code>webview/</code> inside the data directory.</td><td>The web view data of Tauri is not migrated: a user of the Steam family signs in to the Steam store one more time. GOG and Epic keep their tokens in the store of secrets, as before.</td></tr>
+<tr><td>The skin format</td><td><code>"format": 2</code>, typed for GPUI: colours for each mode as <code>#rrggbb</code> or <code>#rrggbbaa</code>, three fonts from the bundled families, and three corner radii in pixels. A file of format 1 is refused with a message that points to <code>SKINS.md</code>.</td><td>Shadows, motion, spacing, type steps and line heights are no longer skinnable. Refused: to keep format 1 and read its CSS values in Rust. Refused: to leave the skins out of the first GPUI version. Consequence: a skin written for format 1 must be written again.</td></tr>
+<tr><td>The GPUI crate</td><td><code>gpui</code> 0.2.2 from crates.io, the official release of Zed Industries.</td><td>Refused: <code>gpui-component</code> 0.11, because it depends on <code>gpui-pre</code>, a snapshot of the repository of Zed made by a third party and not the official crate. Thus the small kit in <code>app/src/ui/kit/</code> is written here. The text field starts from <code>examples/input.rs</code> of GPUI (Apache-2.0), and <code>NOTICE</code> records it.</td></tr>
+<tr><td><code>libc</code> and <code>mio</code></td><td><code>Cargo.lock</code> holds <code>libc</code> at 0.2.189 and <code>mio</code> at 1.2.2.</td><td><code>xattr</code> 0.2.3, a dependency of <code>gpui</code> 0.2.2, does not compile with <code>libc</code> 0.2.190 or later: <code>ENOATTR</code> was removed for Linux. A <code>cargo update</code> of those two breaks the build until GPUI releases again.</td></tr>
+<tr><td>Two executors</td><td>One Tokio runtime lives in <code>ui::backend::Backend</code>. <code>backend::run</code> runs a use case there and brings the result back to the entity on the thread of the window.</td><td>GPUI has an executor of its own, and the use cases need Tokio for <code>reqwest</code> and <code>sqlx</code>. Refused: a runtime in each screen, and a use case on the executor of GPUI.</td></tr>
+<tr><td>The commands</td><td>The former Tauri commands are plain <code>async fn(&amp;AppState, …)</code> in <code>app/src/commands/</code> and <code>app/src/login/</code>. The crate moved from <code>src-tauri/</code> to <code>app/</code>.</td><td>The crate keeps the library name <code>gamelibrarymanager_lib</code>, thus the integration tests in <code>app/tests/</code> moved with no change to their imports.</td></tr>
+<tr><td>The data directory</td><td>The same as with Tauri: <code>dirs::data_dir()/com.serjor.gamelibrarymanager</code>.</td><td>A user who updates finds the library where it was.</td></tr>
+<tr><td>The theme and skin preference</td><td><code>preferences.json</code> in the data directory.</td><td>It was in the <code>localStorage</code> of the web view, and there is no web view now. It is still not library data, and the export does not carry it. The old preference is not migrated.</td></tr>
+<tr><td>The links</td><td>An allow-list in Rust, <code>ui::links::open</code>, with the same pages as the capability of Tauri.</td><td>The scope of <code>opener:allow-open-url</code> does not exist without Tauri. The rule stays: data of another person does not decide what the system opens.</td></tr>
+<tr><td>The covers</td><td><code>ui::artwork::is_cover_host</code> has the hosts of the <code>img-src</code> list of the old CSP. A cover is decoded off the thread of the window and kept at most 520 px wide. The decoded covers use at most 160 MB. The file of the store is kept in the cache folder of the system.</td><td>There is no CSP without a web view, and a library has thousands of covers.</td></tr>
+<tr><td>The view logic</td><td>In <code>app/src/view/</code>, with no GPUI. The tests of the TypeScript suite are ported there. The screens are in <code>app/src/ui/screens/</code>.</td><td>A rule of a screen is tested with no window.</td></tr>
+<tr><td>The tests</td><td>The bun and Playwright suites are gone. <code>bun run visual</code> is replaced by structure tests in Rust: <code>#[gpui::test]</code> with <code>app/src/ui/testing.rs</code>, and plain tests.</td><td>A test asserts on the structure, not on what it looks like. GPUI draws the window in memory, thus the tests run with no display.</td></tr>
+<tr><td>Packaging</td><td><code>cargo-packager</code> 0.11.8, configured in <code>[package.metadata.packager]</code> of <code>app/Cargo.toml</code>. Installers: Windows <code>_x64-setup.exe</code> and <code>.msi</code>, Linux <code>.AppImage</code> and <code>.deb</code>, macOS <code>.dmg</code>.</td><td>The bundler of Tauri does not exist without Tauri. There is no <code>.rpm</code> now. The names of the files changed with 0.15.0.</td></tr>
+</tbody></table></section>
+
+<section id="change"><p class="eyebrow">Origin and target</p><h2>What moves where</h2><table><thead><tr><th>Part</th><th>0.14.0</th><th>0.15.0</th></tr></thead><tbody>
+<tr><td>Application crate</td><td><code>src-tauri/</code>, with <code>tauri.conf.json</code> and <code>capabilities/default.json</code>.</td><td><code>app/</code>, package <code>gamelibrarymanager</code>, library <code>gamelibrarymanager_lib</code>.</td></tr>
+<tr><td>Commands</td><td><code>#[tauri::command]</code> functions with a <code>State</code>.</td><td><code>async fn(&amp;AppState, …)</code> in <code>app/src/commands/</code>; the logins and the Steam family in <code>app/src/login/mod.rs</code>.</td></tr>
+<tr><td>Store login windows</td><td>Tauri <code>WebviewWindow</code>s in the process of the application: <code>commands/gog.rs</code>, <code>commands/epic.rs</code>, <code>commands/steam_family.rs</code>.</td><td><code>app/src/login/window.rs</code>, started by <code>login::open_window</code> as a child process.</td></tr>
+<tr><td>Interface</td><td><code>src/</code>, React and TypeScript, and <code>src/styles.css</code>.</td><td><code>app/src/ui/</code>: <code>app.rs</code> (the root), <code>screens/</code>, <code>kit/</code>, <code>theme.rs</code>, <code>data.rs</code>, <code>backend.rs</code>.</td></tr>
+<tr><td>View logic</td><td><code>src/features/**/*.ts</code> and their <code>*.test.ts</code>.</td><td><code>app/src/view/</code>, with the tests in each module.</td></tr>
+<tr><td>Tokens</td><td>CSS custom properties.</td><td><code>colour_tokens!</code> and <code>Theme</code> in <code>app/src/ui/theme.rs</code>.</td></tr>
+<tr><td>Skins</td><td><code>src/features/shell/skin.ts</code>, format 1, JSON in <code>src/assets/skins/</code>.</td><td><code>app/src/skin/</code>, format 2, JSON in <code>app/assets/skins/</code>.</td></tr>
+<tr><td>Fonts</td><td>WOFF2 in <code>src/assets/fonts/</code>.</td><td>Static TrueType in <code>app/assets/fonts/</code>, registered by <code>ui::fonts::register</code>.</td></tr>
+<tr><td>Links</td><td>The scope of <code>opener:allow-open-url</code>, examined by <code>src-tauri/tests/capabilities.rs</code>.</td><td><code>app/src/ui/links.rs</code> and its tests.</td></tr>
+<tr><td>Covers</td><td><code>img-src</code> of the CSP, examined by <code>src-tauri/tests/csp.rs</code>.</td><td><code>app/src/ui/artwork.rs</code> and its tests.</td></tr>
+<tr><td>Preference</td><td><code>localStorage</code> of the web view.</td><td><code>preferences.json</code>, <code>app/src/skin/preferences.rs</code>.</td></tr>
+<tr><td>Tests of the interface</td><td><code>bun test</code> and <code>test/visual/</code> (Playwright).</td><td><code>#[test]</code> and <code>#[gpui::test]</code> in <code>app/src/</code>.</td></tr>
+<tr><td>Installers</td><td>The bundler of Tauri.</td><td><code>cargo packager</code> in <code>.github/workflows/release.yml</code>.</td></tr>
+</tbody></table></section>
+
+<section id="phases"><p class="eyebrow">Execution</p><h2>Phases</h2>
+
+<article class="phase" id="phase-1"><div class="phase-header"><div><span class="phase-number">Phase 1 of 6</span><h3>Use cases without Tauri, and the login window process</h3></div><span class="status done">done</span></div><div class="phase-body"><div class="phase-facts"><div class="fact"><span class="label">Starts from</span><strong>Release 0.14.0</strong></div><div class="fact"><span class="label">Depends on</span><strong>Approval</strong></div><div class="fact"><span class="label">Visible effect</span><strong>None</strong></div><div class="fact"><span class="label">Production</span><strong>No interface yet</strong></div></div>
+<p class="plain-impact">The use cases do not know Tauri. Each store login is this program started again with a flag.</p>
+<h4>Exact changes</h4><table class="change-list"><thead><tr><th>File and symbol</th><th>Change</th></tr></thead><tbody>
+<tr><td><code>src-tauri/</code> → <code>app/</code></td><td>The crate moves. <code>[lib] name = "gamelibrarymanager_lib"</code> stays.</td></tr>
+<tr><td><code>app/src/commands/mod.rs</code></td><td>Each command is a plain <code>async fn(&amp;AppState, …)</code>. <code>ProgressFn</code> is all that a long use case knows about the interface.</td></tr>
+<tr><td><code>app/src/login/mod.rs</code></td><td><code>WINDOW_FLAG</code>, <code>WEBVIEW_DIR</code>, <code>WindowRequest</code> (<code>args</code>, <code>parse</code>), <code>WindowOutcome</code>, <code>parse_outcome</code>, <code>open_window</code>, <code>connect_gog</code>, <code>connect_epic</code>, <code>WindowTokens</code>, <code>enable_steam_family</code>, <code>disable_steam_family</code>, <code>forget_steam_session</code>.</td></tr>
+<tr><td><code>app/src/login/window.rs</code></td><td><code>run</code> and <code>finish</code>: one <code>tao</code> window, one <code>wry</code> web view on a <code>WebContext</code> in <code>webview/</code>, no IPC handler, <code>READ_BODY</code> only on the page of the code or of the token.</td></tr>
+<tr><td><code>app/src/main.rs</code></td><td><code>avoid_webkit_dmabuf</code> first, then the branch on <code>login::WINDOW_FLAG</code>, then <code>gamelibrarymanager_lib::run()</code>.</td></tr>
+<tr><td><code>src-tauri/capabilities/</code>, <code>tauri.conf.json</code>, <code>build.rs</code>, <code>tests/capabilities.rs</code>, <code>tests/csp.rs</code></td><td>Removed.</td></tr>
+</tbody></table>
+<div class="gate"><h4>Done when</h4><p>The integration tests in <code>app/tests/</code> run with no change to their imports. The tests of <code>login/mod.rs</code> examine each answer of the window, and none of them opens a window.</p></div></div></article>
+
+<article class="phase" id="phase-2"><div class="phase-header"><div><span class="phase-number">Phase 2 of 6</span><h3>Tokens, kit, backend bridge, data entity, root shell</h3></div><span class="status done">done</span></div><div class="phase-body"><div class="phase-facts"><div class="fact"><span class="label">Starts from</span><strong>Phase 1 done</strong></div><div class="fact"><span class="label">Depends on</span><strong>The use cases</strong></div><div class="fact"><span class="label">Visible effect</span><strong>A window</strong></div><div class="fact"><span class="label">Production</span><strong>No screens yet</strong></div></div>
+<p class="plain-impact">A GPUI window opens, reads the library and shows the shell.</p>
+<h4>Exact changes</h4><table class="change-list"><thead><tr><th>File and symbol</th><th>Change</th></tr></thead><tbody>
+<tr><td><code>app/src/ui/theme.rs</code></td><td><code>colour_tokens!</code> with the light and dark values of the CSS tokens, <code>Colours::NAMES</code>, <code>Theme</code>, <code>theme(cx)</code>, the type scale <code>T_*</code> and the spacing <code>E_*</code>.</td></tr>
+<tr><td><code>app/src/ui/kit/</code></td><td><code>Button</code>, <code>checkbox</code>, <code>badge</code>, <code>card</code>, <code>modal</code>, <code>error_text</code>, <code>select.rs</code> and <code>text_input.rs</code>.</td></tr>
+<tr><td><code>app/src/ui/backend.rs</code></td><td><code>Backend</code> with the one Tokio runtime and <code>AppState</code>; <code>run</code>, <code>run_with_progress</code>, <code>ProgressSender</code>.</td></tr>
+<tr><td><code>app/src/ui/data.rs</code></td><td><code>Data</code>: the rows, the accounts and the providers, read with one <code>backend::run</code>, and the long operations with their <code>busy</code> and <code>stopped_pass</code>.</td></tr>
+<tr><td><code>app/src/ui/mod.rs</code>, <code>app/src/ui/app.rs</code></td><td><code>run</code> and <code>data_dir</code>; <code>AppView</code> with the rail, the workspace, the strip of activity and Utilities; <code>apply_theme</code>.</td></tr>
+<tr><td><code>app/src/ui/links.rs</code>, <code>app/src/ui/artwork.rs</code></td><td>The allow-list of the links and the hosts of the covers, with their tests.</td></tr>
+</tbody></table>
+<div class="gate"><h4>Done when</h4><p>The window opens on the data directory of 0.14.0 and shows the library. The tests of <code>links.rs</code> and <code>artwork.rs</code> examine the same pages and hosts as the old capability and CSP.</p></div></div></article>
+
+<article class="phase" id="phase-3"><div class="phase-header"><div><span class="phase-number">Phase 3 of 6</span><h3>View logic ported with its tests</h3></div><span class="status done">done</span></div><div class="phase-body"><div class="phase-facts"><div class="fact"><span class="label">Starts from</span><strong>Phase 2 done</strong></div><div class="fact"><span class="label">Depends on</span><strong><code>LibraryRow</code></strong></div><div class="fact"><span class="label">Visible effect</span><strong>None</strong></div><div class="fact"><span class="label">Production</span><strong>Rules with no window</strong></div></div>
+<p class="plain-impact">Each rule that a screen applies — filter, sort, shelf, label, price — is a pure function with the tests of the TypeScript suite.</p>
+<h4>Exact changes</h4><table class="change-list"><thead><tr><th>File and symbol</th><th>Change</th></tr></thead><tbody>
+<tr><td><code>app/src/view/</code></td><td><code>filters</code>, <code>sort</code>, <code>shelves</code>, <code>activity</code>, <code>artwork</code>, <code>prices</code>, <code>wishlist</code>, <code>luna</code>, <code>family</code>, <code>status</code>, <code>time_to_beat</code>, <code>format</code>, <code>text</code>. A function that selects rows gives positions in the rows.</td></tr>
+<tr><td><code>app/src/view/text.rs</code></td><td><code>fold</code> and <code>compare_titles</code> with a table of the Latin letters, in place of <code>normalize("NFD")</code> and <code>localeCompare</code>.</td></tr>
+<tr><td><code>app/src/view/format.rs</code>, <code>app/src/view/prices.rs</code></td><td><code>date_time</code> in UTC as <code>YYYY-MM-DD HH:MM</code>; <code>money</code> with a table of 17 currency symbols.</td></tr>
+</tbody></table>
+<div class="gate"><h4>Done when</h4><p>Each test of the TypeScript suite for these rules has a Rust test, and a test that measured time asserts on the structure now (<code>holds_one_thousand_games_at_each_key_press</code>).</p></div></div></article>
+
+<article class="phase" id="phase-4"><div class="phase-header"><div><span class="phase-number">Phase 4 of 6</span><h3>Skins format 2 and the bundled fonts</h3></div><span class="status done">done</span></div><div class="phase-body"><div class="phase-facts"><div class="fact"><span class="label">Starts from</span><strong>Phase 2 done</strong></div><div class="fact"><span class="label">Depends on</span><strong>The tokens</strong></div><div class="fact"><span class="label">Visible effect</span><strong>The skins apply</strong></div><div class="fact"><span class="label">Production</span><strong>Format 1 is refused</strong></div></div>
+<p class="plain-impact">The ten included skins and the skins of other persons give typed values to the GPUI tokens.</p>
+<h4>Exact changes</h4><table class="change-list"><thead><tr><th>File and symbol</th><th>Change</th></tr></thead><tbody>
+<tr><td><code>app/src/skin/format.rs</code></td><td><code>SKIN_FORMAT = 2</code>, <code>TOKEN_ALIASES</code>, <code>parse_colour</code>, <code>validate_skin</code>, <code>Skin::apply</code>. A file of format 1 gets a message that points to <code>SKINS.md</code>.</td></tr>
+<tr><td><code>app/src/skin/contrast.rs</code></td><td><code>CONTRAST_PAIRS</code> and <code>check_contrast</code>, on the GPUI tokens.</td></tr>
+<tr><td><code>app/src/skin/included.rs</code>, <code>app/assets/skins/</code></td><td>The ten included skins written again in format 2, with the colours of their format 1 files.</td></tr>
+<tr><td><code>app/src/skin/preferences.rs</code>, <code>user.rs</code></td><td><code>preferences.json</code>, the skins folder, and the selector.</td></tr>
+<tr><td><code>app/src/ui/fonts.rs</code>, <code>app/assets/fonts/</code></td><td><code>FAMILIES</code> and <code>register</code>. Static TrueType files: a variable font became a Regular and a Bold file. IBM Plex Sans is the font of the Default skin.</td></tr>
+<tr><td><code>SKINS.md</code></td><td>The guide for format 2. A test compares it with the tokens, the fonts and the contrast pairs.</td></tr>
+</tbody></table>
+<div class="gate"><h4>Done when</h4><p>Each included skin passes the examination of a skin of another person with no warning, gives each colour in the two modes, and keeps its contrast. A skin of format 1 in the folder is refused with the new reason.</p></div></div></article>
+
+<article class="phase" id="phase-5"><div class="phase-header"><div><span class="phase-number">Phase 5 of 6</span><h3>The screens</h3></div><span class="status done">done</span></div><div class="phase-body"><div class="phase-facts"><div class="fact"><span class="label">Starts from</span><strong>Phases 2–4 done</strong></div><div class="fact"><span class="label">Depends on</span><strong>Kit, view logic, skins</strong></div><div class="fact"><span class="label">Visible effect</span><strong>All of the product</strong></div><div class="fact"><span class="label">Production</span><strong>Parity with 0.14.0</strong></div></div>
+<p class="plain-impact">The user finds the same screens and the same functions as in 0.14.0.</p>
+<h4>Exact changes</h4><table class="change-list"><thead><tr><th>File and symbol</th><th>Change</th></tr></thead><tbody>
+<tr><td><code>app/src/ui/screens/setup.rs</code></td><td><code>SetupScreen</code> for Steam, GOG, Epic, IGDB and ITAD, and <code>UnlockScreen</code>.</td></tr>
+<tr><td><code>app/src/ui/screens/library/</code></td><td><code>LibraryScreen</code> in <code>mod.rs</code>: the table (<code>table.rs</code>) and the wall (<code>wall.rs</code>) with one state, the <code>Selection</code> (<code>selection.rs</code>) and the bulk edit bar (<code>bulk.rs</code>).</td></tr>
+<tr><td><code>app/src/ui/screens/today.rs</code></td><td><code>TodayScreen</code>: the proposal and the shelves.</td></tr>
+<tr><td><code>app/src/ui/screens/wishlist/</code></td><td><code>WishlistScreen</code> and <code>ManualWishForm</code>.</td></tr>
+<tr><td><code>app/src/ui/screens/review.rs</code></td><td><code>ReviewScreen</code>: the review queue.</td></tr>
+<tr><td><code>app/src/ui/screens/game_detail.rs</code>, <code>app/src/ui/game.rs</code></td><td><code>GameDetail</code> as the inspector and as the sheet; the art and the marks of Luna and of the Steam family.</td></tr>
+<tr><td><code>app/src/ui/testing.rs</code></td><td><code>init</code>, <code>draw</code> and <code>wait_until</code> for the <code>#[gpui::test]</code> tests of the screens.</td></tr>
+</tbody></table>
+<div class="gate"><h4>Done when</h4><p>Each screen draws in a <code>#[gpui::test]</code>, and the structure tests of the layout pass: for example, the record sheet covers the window, and the proposal of "Today" keeps its height above the shelves.</p></div></div></article>
+
+<article class="phase" id="phase-6"><div class="phase-header"><div><span class="phase-number">Phase 6 of 6</span><h3>Removal of the web tree, CI, release and documentation</h3></div><span class="status done">done</span></div><div class="phase-body"><div class="phase-facts"><div class="fact"><span class="label">Starts from</span><strong>Phase 5 done</strong></div><div class="fact"><span class="label">Depends on</span><strong>Parity</strong></div><div class="fact"><span class="label">Visible effect</span><strong>New installers</strong></div><div class="fact"><span class="label">Production</span><strong>Version 0.15.0</strong></div></div>
+<p class="plain-impact">The repository has no Tauri, no React and no Bun. CI and the release need only Rust and the system libraries.</p>
+<h4>Exact changes</h4><table class="change-list"><thead><tr><th>File and symbol</th><th>Change</th></tr></thead><tbody>
+<tr><td><code>src/</code>, <code>test/</code>, <code>package.json</code>, <code>bun.lock</code>, <code>vite.config.ts</code>, <code>index.html</code>, <code>eslint.config.js</code>, <code>tsconfig.json</code>, <code>bunfig.toml</code></td><td>Removed.</td></tr>
+<tr><td><code>.github/workflows/ci.yml</code></td><td>The three Rust checks, the <code>architecture</code> job (no <code>gpui</code> or <code>wry</code> in <code>domain</code>), and a build on the three systems. The Linux libraries of GPUI and of the login window.</td></tr>
+<tr><td><code>.github/workflows/release.yml</code></td><td><code>cargo install cargo-packager --version 0.11.8 --locked</code>, <code>cargo packager --release -p gamelibrarymanager</code>, the files of <code>dist-packages/</code> to a draft release. The <code>assets</code> job publishes the release only if it has a file that ends in <code>_x64-setup.exe</code> and one that ends in <code>.AppImage</code>.</td></tr>
+<tr><td><code>app/Cargo.toml</code></td><td><code>[package.metadata.packager]</code> and the dependencies of the <code>.deb</code>.</td></tr>
+<tr><td><code>.github/release-notes.md</code></td><td>Which file to download for each system.</td></tr>
+<tr><td><code>docs/</code>, <code>AGENTS.md</code>, <code>README.md</code></td><td><code>docs/tauri/</code> becomes <code>docs/shell/</code>, with two new conventions: the login window process, and the use cases on Tokio. The conventions of <code>docs/ui/</code> and <code>docs/testing/</code> say their rule in GPUI terms. The checks are the four of <a href="#verification">Verification</a>.</td></tr>
+</tbody></table>
+<div class="gate"><h4>Done when</h4><p>The checks of <a href="#verification">Verification</a> pass, and <code>cargo run -p gamelibrarymanager</code> creates the window. A release of a tag is a step that stays to do: see <a href="#losses">Known losses</a>.</p></div></div></article>
+</section>
+
+<section id="losses"><p class="eyebrow">Said plainly</p><h2>Known losses and what was not verified</h2>
+<h3>Known losses</h3><ul>
+<li><strong>No screen-reader semantics.</strong> GPUI 0.2 exposes no accessibility tree. A screen reader reads nothing of the window.</li>
+<li><strong>The keyboard is partial.</strong> Tab and Shift+Tab reach the text fields. The buttons are operated with the pointer.</li>
+<li><strong>No native tooltips.</strong> A text that the browser showed in a <code>title</code> is not shown now.</li>
+<li><strong>Dates in UTC.</strong> Dates are shown as <code>YYYY-MM-DD HH:MM</code>, in UTC, and not in the time zone of the system.</li>
+<li><strong>No ICU.</strong> The order of the titles and the search with no accents use a table in <code>app/src/view/text.rs</code>. A letter that is not in the table stays as it is.</li>
+<li><strong>Currencies.</strong> A currency outside the table of 17 in <code>app/src/view/prices.rs</code> shows its code, as <code>CHF 12.00</code>.</li>
+<li><strong>Skins of format 1.</strong> They are refused and must be written again. Shadows, motion, spacing, type steps and line heights are not skinnable now.</li>
+<li><strong>The Steam store session.</strong> The cookies of the Tauri web view are not read. A user of the Steam family signs in to the Steam store one more time. The theme and skin preference also goes back to System and Default one time.</li>
+<li><strong>No <code>.rpm</code>.</strong> <code>cargo-packager</code> makes a <code>.deb</code> and an <code>.AppImage</code> for Linux.</li>
+</ul>
+<h3>Not verified</h3><ul>
+<li><strong>The look of the window.</strong> The window could not be seen in the sandbox where the migration was made. The application starts and its window is created, but a screen capture was not possible. Thus nobody examined the look by eye, and the first run on a real desktop is a check that stays to do.</li>
+<li><strong>The login windows against a real store.</strong> GOG, Epic and the Steam store session were not run against the real sites after the change. The tests examine the arguments and the answers of the window process, not a sign in.</li>
+<li><strong>The release workflow.</strong> No tag was pushed, thus <code>release.yml</code> and the names of the files that <code>cargo-packager</code> makes were not seen.</li>
+<li><strong>Windows and macOS.</strong> The builds for Windows and for macOS were not run.</li>
+</ul></section>
+
+<section id="risks"><p class="eyebrow">Possible failures</p><h2>Risks and response</h2><table><thead><tr><th>Risk</th><th>Level</th><th>Response</th></tr></thead><tbody>
+<tr><td>The window shows a defect of layout or of colour that no structure test measures.</td><td class="risk-high">High</td><td>The first run on a real desktop examines each screen in the two modes and with an included skin. A defect found gets a structure test before its repair.</td></tr>
+<tr><td>A login window does not open, or does not answer, on one system.</td><td class="risk-high">High</td><td>A process that stops with no answer is a failure with a message, not a cancel: the library stays on the screen. The repair goes in <code>app/src/login/window.rs</code>, as the DMA-BUF repair went in <code>main.rs</code>.</td></tr>
+<tr><td>A <code>cargo update</code> takes <code>libc</code> 0.2.190 or later.</td><td class="risk-med">Medium</td><td>The build fails in <code>xattr</code>. Keep <code>libc</code> at 0.2.189 and <code>mio</code> at 1.2.2 until <code>gpui</code> releases again.</td></tr>
+<tr><td>The release makes files with names that the <code>assets</code> job does not find.</td><td class="risk-med">Medium</td><td>The release stays a draft and the workflow fails. The version of <code>cargo-packager</code> is fixed for this reason.</td></tr>
+<tr><td>A user who needs a screen reader cannot use the application.</td><td class="risk-med">Medium</td><td>Said in this plan and in the release. It stays until GPUI exposes an accessibility tree.</td></tr>
+<tr><td>GPUI 0.2 changes its API in the next release.</td><td class="risk-med">Medium</td><td>The kit is small and written here, and the view logic has no GPUI. A new version is a change of its own.</td></tr>
+</tbody></table></section>
+
+<section id="reopens"><p class="eyebrow">Earlier plans</p><h2>What it reopens</h2><table><thead><tr><th>Plan</th><th>Decision reopened</th><th>Now</th></tr></thead><tbody>
+<tr><td><code>0001</code></td><td>"Framework: Tauri 2 + React/TS", and the reason that the React interface is used again on the day of a PWA.</td><td>GPUI. There is no shared web interface. The rest of plan <code>0001</code> stays: local-first, the crates and their boundaries, the credentials outside the binary.</td></tr>
+<tr><td><code>0002</code>, <code>0005</code></td><td>The tokens as CSS custom properties, the stylesheet, and the system font stack.</td><td>The tokens are <code>colour_tokens!</code> in Rust. The Default skin uses IBM Plex Sans, bundled, because GPUI has no font stack and the three systems must show the same text. The identity and the screens of <code>0005</code> stay.</td></tr>
+<tr><td><code>0006</code></td><td>"The preference is local to the webview", in <code>localStorage</code>.</td><td><code>preferences.json</code> in the data directory. It is still not library data, and the export does not carry it.</td></tr>
+<tr><td><code>0009</code></td><td>Skins of format 1, with CSS values, the fonts as WOFF2, and the validator in TypeScript.</td><td>Format 2, typed; <code>validate_skin</code> in Rust; static TrueType fonts. The ten included skins and the folder of the skins of other persons stay.</td></tr>
+<tr><td><code>0010</code></td><td>"The session stays in the webview", only for which web view.</td><td>The web view of the login window process, with its data in <code>webview/</code>. The session still stays in a web view, and Rust still does not read the cookies.</td></tr>
+</tbody></table></section>
+
+<section id="verification"><p class="eyebrow">Final evidence</p><h2>How to examine the result</h2><h3>Commands</h3><pre><code>cargo fmt --all --check
+cargo clippy --all-targets --workspace -- -D warnings
+cargo test --workspace
+cargo run -p gamelibrarymanager        # the window must open</code></pre>
+<p>The check that CI cannot make does not change. It needs a desktop session with secret-service:</p><pre><code>cargo test -p secrets --test keyring_real -- --ignored</code></pre>
+<p>On Linux the build needs <code>libwebkit2gtk-4.1-dev libsoup-3.0-dev libgtk-3-dev</code> (the login window) and <code>libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev libfontconfig-dev libfreetype-dev libvulkan1</code> (GPUI). Bun is not necessary.</p>
+<h3>Criteria</h3><ul class="checks"><li>The window opens on the data directory of 0.14.0, with the library, the notes and the status as they were.</li><li>Each screen shows in the light mode, in the dark mode and with an included skin, on a real desktop.</li><li>A sign in of GOG and of Epic, and the session of the Steam store, complete against the real sites.</li><li>A synchronisation, a matching and an update of the prices run, and the window answers while they run.</li><li>The export in JSON and in CSV does not change.</li><li>A tag makes a release with a file that ends in <code>_x64-setup.exe</code> and one that ends in <code>.AppImage</code>.</li></ul></section>
+
+<section class="guardrails"><p class="eyebrow">Limits</p><h2>Do not do</h2><ul><li>Do not put a web view in the window of the application.</li><li>Do not give a secret to the login window as an argument, and do not open the library or the store of secrets in that process.</li><li>Do not call Tokio from a screen, and do not block the thread of the window.</li><li>Do not write a colour in a screen or in the kit: use <code>theme(cx).colours</code>.</li><li>Do not read the values of format 1.</li><li>Do not run <code>cargo update</code> on <code>libc</code> or <code>mio</code> before <code>gpui</code> releases again.</li><li>Do not add <code>gpui-component</code> or <code>gpui-pre</code>.</li></ul></section>
+</main>
+<footer>Plan 0011 · gamelibrarymanager · 2026-11-27</footer>
+</body>
+</html>
