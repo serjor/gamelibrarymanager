@@ -65,9 +65,15 @@ enum Message {
 /// Runs the window process. It does not come back: the event loop owns the
 /// thread to the end.
 pub fn run(args: &[String]) -> ! {
+    // The language of the main window, before any text: the title and the
+    // reasons of this window are in the language that the user reads.
+    let (language, args) = super::split_language(args);
+    if let Some(tag) = language {
+        crate::i18n::set(tag);
+    }
     let Some((request, webview_dir)) = WindowRequest::parse(args) else {
         finish(WindowOutcome::Failed {
-            reason: "the window was started with no valid request".to_owned(),
+            reason: t!("login-no-request"),
         });
     };
     match open(request, &webview_dir) {
@@ -89,21 +95,21 @@ fn finish(outcome: WindowOutcome) -> ! {
 fn open(request: WindowRequest, webview_dir: &Path) -> Result<std::convert::Infallible, String> {
     let (title, url, visible) = match &request {
         WindowRequest::Gog { client_id } => (
-            "Sign in to GOG",
+            t!("login-title-gog"),
             GogConnector::authorize_url("https://auth.gog.com", client_id),
             true,
         ),
         WindowRequest::Epic { client_id } => (
-            "Sign in to Epic",
+            t!("login-title-epic"),
             EpicConnector::authorize_url(client_id),
             true,
         ),
         // Hidden: with a session the user sees nothing. The quiet request is
         // the same page, and it never shows itself.
         WindowRequest::SteamToken | WindowRequest::SteamTokenQuiet => {
-            ("Sign in to Steam", TOKEN_PAGE.to_owned(), false)
+            (t!("login-title-steam"), TOKEN_PAGE.to_owned(), false)
         }
-        WindowRequest::ForgetSteam => ("Steam", "about:blank".to_owned(), false),
+        WindowRequest::ForgetSteam => ("Steam".to_owned(), "about:blank".to_owned(), false),
     };
 
     let event_loop = EventLoopBuilder::<Message>::with_user_event().build();
@@ -151,7 +157,7 @@ fn open(request: WindowRequest, webview_dir: &Path) -> Result<std::convert::Infa
         use wry::WebViewBuilderExtUnix;
         let vbox = window
             .default_vbox()
-            .ok_or_else(|| "the window has no place for the web view".to_owned())?;
+            .ok_or_else(|| t!("login-no-webview-place"))?;
         builder.build_gtk(vbox).map_err(|e| e.to_string())?
     };
     #[cfg(not(target_os = "linux"))]
@@ -266,14 +272,14 @@ fn forget_steam(webview: &WebView) -> WindowOutcome {
             Ok(cookies) => cookies,
             Err(e) => {
                 return WindowOutcome::Failed {
-                    reason: format!("could not read the cookies of Steam: {e}"),
+                    reason: t!("login-cookies-read-failed", error = e.to_string()),
                 };
             }
         };
         for cookie in cookies {
             if let Err(e) = webview.delete_cookie(&cookie) {
                 return WindowOutcome::Failed {
-                    reason: format!("could not remove a cookie of Steam: {e}"),
+                    reason: t!("login-cookie-remove-failed", error = e.to_string()),
                 };
             }
         }

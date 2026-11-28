@@ -62,7 +62,7 @@ pub async fn connect_steam(
     let connector = state
         .connectors
         .get(&StoreId::Steam)
-        .ok_or_else(|| AppError::Message("there is no Steam connector".to_owned()))?;
+        .ok_or_else(|| AppError::Message(t!("error-no-connector", store = "Steam")))?;
 
     let session = connector
         .authenticate(&AuthContext::ApiKey {
@@ -142,12 +142,7 @@ pub async fn disconnect_account_for(
         .await?
         .into_iter()
         .find(|account| account.store == store && account.account_ref == account_ref)
-        .ok_or_else(|| {
-            AppError::Message(format!(
-                "there is no connected {} account with that reference",
-                store.as_str()
-            ))
-        })?;
+        .ok_or_else(|| AppError::Message(t!("error-no-account-ref", store = store.as_str())))?;
 
     StoreAccountRepository(db).soft_delete(account.id).await?;
     if store == StoreId::Steam {
@@ -296,7 +291,7 @@ pub async fn set_user_state(
     save_states(&state.db, &[update])
         .await?
         .pop()
-        .ok_or_else(|| AppError::Message("that game is no longer in the library".to_owned()))
+        .ok_or_else(|| AppError::Message(t!("error-game-gone")))
 }
 
 /// The same save over more than one game, in one call and in one transaction.
@@ -328,7 +323,7 @@ pub async fn save_states(
     for update in updates {
         let game_id = Uuid::parse_str(&update.game_id)
             .map(GameId::from_uuid)
-            .map_err(|_| AppError::Message("invalid game identifier".to_owned()))?;
+            .map_err(|_| AppError::Message(t!("error-bad-game-id")))?;
 
         // The two dates are not in the form, thus a save that does not know
         // them must give them back unchanged: the row is written again
@@ -430,9 +425,7 @@ pub async fn set_itad_credentials(
 ) -> Result<(), AppError> {
     let country = country.trim().to_uppercase();
     if country.len() != 2 || !country.chars().all(|c| c.is_ascii_alphabetic()) {
-        return Err(AppError::Message(
-            "the country must be a code of two letters, such as ES or DE".to_owned(),
-        ));
+        return Err(AppError::Message(t!("error-bad-country")));
     }
 
     let credentials = ItadCredentials {
@@ -525,7 +518,7 @@ pub async fn refresh_time_to_beat(
 ) -> Result<Option<LibraryRow>, AppError> {
     let game_id = Uuid::parse_str(&game_id)
         .map(GameId::from_uuid)
-        .map_err(|_| AppError::Message("invalid game identifier".to_owned()))?;
+        .map_err(|_| AppError::Message(t!("error-bad-game-id")))?;
     let Some(igdb_id) = GameRepository(&state.db)
         .find(game_id)
         .await?
@@ -669,7 +662,7 @@ async fn confirm_one(state: &AppState, store_entry_id: &str, igdb_id: i64) -> Re
     let entry = StoreEntryRepository(&state.db)
         .find(entry_id)
         .await?
-        .ok_or_else(|| AppError::Message("that entry no longer exists".to_owned()))?;
+        .ok_or_else(|| AppError::Message(t!("error-entry-gone")))?;
 
     let games = GameRepository(&state.db);
     let game_id = match games.find_by_igdb(igdb_id).await? {
@@ -709,7 +702,7 @@ pub async fn review_without_metadata(
     let entry = StoreEntryRepository(&state.db)
         .find(entry_id)
         .await?
-        .ok_or_else(|| AppError::Message("that entry no longer exists".to_owned()))?;
+        .ok_or_else(|| AppError::Message(t!("error-entry-gone")))?;
 
     let game = identity::local_game(&entry);
     GameRepository(&state.db).upsert(&game).await?;
@@ -736,5 +729,5 @@ async fn link_manually(
 fn parse_entry_id(raw: &str) -> Result<StoreEntryId, AppError> {
     Uuid::parse_str(raw)
         .map(StoreEntryId::from_uuid)
-        .map_err(|_| AppError::Message("invalid entry identifier".to_owned()))
+        .map_err(|_| AppError::Message(t!("error-bad-entry-id")))
 }

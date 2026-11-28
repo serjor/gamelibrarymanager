@@ -67,8 +67,16 @@ Before you write code, read also:
   For the same purpose it moves the automatic read of Luna of `0008` to the
   start, and an automatic synchronisation does not show the Steam sign in of
   `0010`. It lists the decisions that it made for the owner.
+- `.agents/plans/0013-languages/plan.html` — the interface in more than one
+  language: Fluent catalogues in `app/i18n/`, English as the source and the
+  fallback, Spanish of Spain complete, and a selector in Utilities. It reopens
+  "Internationalisation" of the plan `0002` and the price format `en-GB` of
+  the plan `0003`: the code stays English, and the money takes the form of the
+  language that the user reads. The page in `site/` has one page for each
+  language, and its downloads name no version. [`TRANSLATING.md`](TRANSLATING.md)
+  is for the translators.
 
-The plans up to `0012` are done. The decisions of all of them are closed.
+The plans up to `0013` are done. The decisions of all of them are closed.
 
 ## Conventions
 
@@ -122,6 +130,7 @@ The plans up to `0012` are done. The decisions of all of them are closed.
 | [The answer errs towards "you have it — check"](docs/ui/the-answer-errs-towards-you-have-it.md) | A false "no" costs money and a false "yes" costs trust: when the data cannot decide, the answer says "check" and why, and a close name is never the verdict. |
 | [Every answer shows the age of its data](docs/ui/every-answer-shows-the-age-of-its-data.md) | The date line under the field, in the rail and at the foot of each answer, in relative ages, and never removed. |
 | [A skin gives values to tokens, and nothing else](docs/ui/a-skin-only-sets-tokens.md) | Format 2 is typed, and format 1 is refused. Each value goes through `validate_skin` before it reaches the `Theme`. A new token goes in `colour_tokens!`, which makes `Colours::NAMES`, and a renamed one keeps its old name in `TOKEN_ALIASES`. |
+| [Every text that the user reads comes from the catalogue](docs/ui/every-text-comes-from-the-catalogue.md) | `t!("area-name", variable = value)` with a literal identifier, one message for each sentence, and a count as a number. English is the source; a test examines each call against `app/i18n/en/` and demands that `es-ES` is complete. |
 | [Only a list that opens is deferred](docs/ui/only-a-list-that-opens-is-deferred.md) | The list of a `Select` and the suggestions of the question use `deferred()`; a modal or a sheet does not. GPUI 0.2.2 panics on a deferred draw inside a deferred draw. The modal is the last child of its screen. |
 
 ### `docs/testing/` — the tests

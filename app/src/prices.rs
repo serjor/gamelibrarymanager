@@ -75,7 +75,7 @@ pub async fn refresh(
         }
         progress.report(SyncProgress {
             store: PROVIDER.to_owned(),
-            stage: "searching in ITAD",
+            stage: t!("shell-stage-searching-itad"),
             done: index,
             total,
         });
@@ -92,7 +92,7 @@ pub async fn refresh(
 
     progress.report(SyncProgress {
         store: PROVIDER.to_owned(),
-        stage: "prices",
+        stage: t!("shell-stage-prices"),
         done: 0,
         total: by_id.len(),
     });

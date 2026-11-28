@@ -69,6 +69,14 @@ impl Select {
         self
     }
 
+    /// The text of each choice, in its order.
+    pub fn labels(&self) -> Vec<SharedString> {
+        self.options
+            .iter()
+            .map(|option| option.label.clone())
+            .collect()
+    }
+
     pub fn is_open(&self) -> bool {
         self.open
     }

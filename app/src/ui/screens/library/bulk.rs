@@ -123,13 +123,13 @@ impl LibraryScreen {
                     .text_size(T_M)
                     .font_weight(FontWeight::BOLD)
                     .text_color(colours.text)
-                    .child(format!("{} selected", self.selection.len())),
+                    .child(t!("library-bulk-selected", count = self.selection.len())),
             )
             .child(
                 div()
                     .text_size(T_XS)
                     .text_color(colours.text_muted)
-                    .child("Update the selected records together."),
+                    .child(t!("library-bulk-hint")),
             );
 
         let controls = div()
@@ -142,17 +142,24 @@ impl LibraryScreen {
                 div()
                     .text_size(T_S)
                     .text_color(colours.text_muted)
-                    .child("Mark as"),
+                    .child(t!("library-bulk-mark-as")),
             )
             .child(self.bulk.status.clone())
             .child(
-                Button::new("bulk-apply", if busy { "Applying…" } else { "Apply" })
-                    .primary()
-                    .disabled(busy)
-                    .on_click(cx.listener(|this, _, _, cx| this.apply_bulk(cx))),
+                Button::new(
+                    "bulk-apply",
+                    if busy {
+                        t!("library-bulk-applying")
+                    } else {
+                        t!("library-bulk-apply")
+                    },
+                )
+                .primary()
+                .disabled(busy)
+                .on_click(cx.listener(|this, _, _, cx| this.apply_bulk(cx))),
             )
             .child(
-                Button::new("bulk-clear", "clear selection")
+                Button::new("bulk-clear", t!("library-bulk-clear"))
                     .link()
                     .on_click(cx.listener(|this, _, _, cx| this.clear_selection(cx))),
             );

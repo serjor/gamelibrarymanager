@@ -9,6 +9,7 @@ mod e2e;
 pub mod fonts;
 pub mod game;
 pub mod kit;
+pub mod language;
 pub mod links;
 pub mod screens;
 #[cfg(test)]

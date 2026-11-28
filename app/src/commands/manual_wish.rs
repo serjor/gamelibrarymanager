@@ -50,7 +50,7 @@ pub async fn add_manual_wish(
         WishTargetInput::Title { title } => WishTarget::New(local_game(&valid_title(&title)?)),
         WishTargetInput::Igdb { igdb_id } => {
             if igdb_id <= 0 {
-                return Err(AppError::Message("invalid IGDB identifier".to_owned()));
+                return Err(AppError::Message(t!("wishlist-error-invalid-igdb-id")));
             }
             if let Some(existing) = GameRepository(&state.db).find_by_igdb(igdb_id).await? {
                 WishTarget::Existing(existing.id)
@@ -60,9 +60,7 @@ pub async fn add_manual_wish(
                     .igdb
                     .game(&credentials, &token, igdb_id)
                     .await?
-                    .ok_or_else(|| {
-                        AppError::Message("that IGDB game is no longer available".to_owned())
-                    })?;
+                    .ok_or_else(|| AppError::Message(t!("wishlist-error-igdb-game-gone")))?;
                 WishTarget::New(game_from_metadata(metadata))
             }
         }
@@ -94,9 +92,7 @@ pub async fn add_manual_wish_for(
     let game_id = match target {
         WishTarget::Existing(id) => {
             if GameRepository(db).find(id).await?.is_none() {
-                return Err(AppError::Message(
-                    "that game is no longer in the library".to_owned(),
-                ));
+                return Err(AppError::Message(t!("wishlist-error-game-gone")));
             }
             let wish = ManualWish {
                 id: ManualWishId::new(),
@@ -158,7 +154,7 @@ async fn row(db: &Database, id: GameId) -> Result<LibraryRow, AppError> {
     LibraryRepository(db)
         .one(id)
         .await?
-        .ok_or_else(|| AppError::Message("that game is no longer in the library".to_owned()))
+        .ok_or_else(|| AppError::Message(t!("wishlist-error-game-gone")))
 }
 
 fn local_game(title: &str) -> Game {
@@ -190,9 +186,10 @@ fn game_from_metadata(meta: GameMetadata) -> Game {
 fn valid_title(raw: &str) -> Result<String, AppError> {
     let title = raw.trim();
     if title.is_empty() || title.chars().count() > 200 || matching::normalize(title).is_empty() {
-        return Err(AppError::Message(
-            "enter a game title of at most 200 characters".to_owned(),
-        ));
+        return Err(AppError::Message(t!(
+            "wishlist-error-title-length",
+            max = 200
+        )));
     }
     Ok(title.to_owned())
 }
@@ -200,9 +197,10 @@ fn valid_title(raw: &str) -> Result<String, AppError> {
 fn valid_model(family: PlatformFamily, raw: &str) -> Result<String, AppError> {
     let model = raw.trim();
     if model.chars().count() > 80 || (family == PlatformFamily::Other && model.is_empty()) {
-        return Err(AppError::Message(
-            "enter a device model of at most 80 characters".to_owned(),
-        ));
+        return Err(AppError::Message(t!(
+            "wishlist-error-model-length",
+            max = 80
+        )));
     }
     Ok(model.to_owned())
 }
@@ -210,17 +208,17 @@ fn valid_model(family: PlatformFamily, raw: &str) -> Result<String, AppError> {
 fn parse_game_id(raw: &str) -> Result<GameId, AppError> {
     Uuid::parse_str(raw)
         .map(GameId::from_uuid)
-        .map_err(|_| AppError::Message("invalid game identifier".to_owned()))
+        .map_err(|_| AppError::Message(t!("wishlist-error-invalid-game-id")))
 }
 
 fn parse_wish_id(raw: &str) -> Result<ManualWishId, AppError> {
     Uuid::parse_str(raw)
         .map(ManualWishId::from_uuid)
-        .map_err(|_| AppError::Message("invalid wish identifier".to_owned()))
+        .map_err(|_| AppError::Message(t!("wishlist-error-invalid-wish-id")))
 }
 
 fn missing_wish() -> AppError {
-    AppError::Message("that wish is no longer in the library".to_owned())
+    AppError::Message(t!("wishlist-error-wish-gone"))
 }
 
 fn friendly_storage_error(error: storage::StorageError) -> AppError {
@@ -229,7 +227,7 @@ fn friendly_storage_error(error: storage::StorageError) -> AppError {
             .as_database_error()
             .is_some_and(|database_error| database_error.is_unique_violation())
     {
-        return AppError::Message("that device is already in the wishlist".to_owned());
+        return AppError::Message(t!("wishlist-error-device-exists"));
     }
     AppError::Storage(error)
 }

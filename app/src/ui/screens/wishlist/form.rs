@@ -22,6 +22,7 @@ use crate::ui::kit::{
     Button, InputEvent, Select, SelectEvent, SelectOption, TextInput, error_text, field_label,
     heading, hint,
 };
+use crate::ui::language::ActiveLanguage;
 use crate::ui::theme::{E_2, E_3, E_4, E_5, T_M, theme};
 use crate::view::text::{contains_folded, fold};
 
@@ -105,23 +106,24 @@ pub(super) fn wish_input(
 }
 
 /// The example that the field of the model shows for each family.
-pub(super) fn model_placeholder(family: PlatformFamily) -> &'static str {
+/// The examples are names of products, thus only "Other" is translated.
+pub(super) fn model_placeholder(family: PlatformFamily) -> String {
     match family {
-        PlatformFamily::Playstation => "PS5",
-        PlatformFamily::Nintendo => "Switch",
-        PlatformFamily::Xbox => "Series X",
-        PlatformFamily::Pc => "PC",
-        PlatformFamily::Other => "Device model",
+        PlatformFamily::Playstation => "PS5".to_owned(),
+        PlatformFamily::Nintendo => "Switch".to_owned(),
+        PlatformFamily::Xbox => "Series X".to_owned(),
+        PlatformFamily::Pc => "PC".to_owned(),
+        PlatformFamily::Other => t!("wishlist-form-model-placeholder-other"),
     }
 }
 
 /// The label of the field of the model. Only "Other" needs a model: the other
 /// families have a name without one.
-pub(super) fn model_label(family: PlatformFamily) -> &'static str {
+pub(super) fn model_label(family: PlatformFamily) -> String {
     if family == PlatformFamily::Other {
-        "Model (required)"
+        t!("wishlist-form-model-required")
     } else {
-        "Model (optional)"
+        t!("wishlist-form-model-optional")
     }
 }
 
@@ -137,7 +139,7 @@ pub(super) fn candidate_label(candidate: &Candidate) -> String {
 /// the order of the library, after the choice that selects nothing.
 pub(super) fn game_options(rows: &[LibraryRow], query: &str) -> Vec<SelectOption> {
     let needle = fold(query.trim());
-    std::iter::once(SelectOption::new("", "Choose a game"))
+    std::iter::once(SelectOption::new("", t!("wishlist-form-choose-game")))
         .chain(
             rows.iter()
                 .filter(|row| contains_folded(&row.title, &needle))
@@ -201,6 +203,7 @@ impl ManualWishForm {
                 let SelectEvent::Changed(value) = event;
                 this.set_family(family_from(value), cx);
             }),
+            cx.observe_global::<ActiveLanguage>(|this, cx| this.relabel(cx)),
             // A synchronisation can end while the form is open, and the list
             // of the library must show the records of this moment.
             cx.observe(&data, |this, data, cx| {
@@ -242,9 +245,9 @@ impl ManualWishForm {
         cx: &mut Context<Self>,
     ) -> (Entity<TextInput>, Subscription) {
         let placeholder = if source == Source::Existing {
-            "Search by title"
+            t!("wishlist-search-placeholder")
         } else {
-            ""
+            String::new()
         };
         let text = text.to_owned();
         let field = cx.new(|cx| {
@@ -286,6 +289,23 @@ impl ManualWishForm {
                 InputEvent::Up | InputEvent::Down => {}
             });
         (field, subscription)
+    }
+
+    /// The text that the form keeps in its state, in the active language: the
+    /// choices of the two lists and the placeholders of the two fields.
+    fn relabel(&mut self, cx: &mut Context<Self>) {
+        self.refresh_matches(cx);
+        self.family_select
+            .update(cx, |select, cx| select.set_options(family_options(), cx));
+        let text = self.query_text(cx);
+        let (query, subscription) = Self::query_field(self.source, &text, cx);
+        self.query = query;
+        self.query_subscription = subscription;
+        let text = self.model.read(cx).text().to_owned();
+        let (model, subscription) = Self::model_field(self.family, &text, cx);
+        self.model = model;
+        self.model_subscription = subscription;
+        cx.notify();
     }
 
     fn query_text(&self, cx: &App) -> String {
@@ -411,13 +431,13 @@ impl ManualWishForm {
         let selected_game = self.game.read(cx).value().to_string();
         let Some(target) = target_of(self.source, &selected_game, self.selected_igdb, &query)
         else {
-            self.error = Some("Choose a game or enter a title.".to_owned());
+            self.error = Some(t!("wishlist-form-error-no-game"));
             cx.notify();
             return;
         };
         let model = self.model.read(cx).text().trim().to_owned();
         if self.family == PlatformFamily::Other && model.is_empty() {
-            self.error = Some("Enter a model for Other.".to_owned());
+            self.error = Some(t!("wishlist-form-error-no-model"));
             cx.notify();
             return;
         }
@@ -484,7 +504,7 @@ impl ManualWishForm {
             let data = self.data.read(cx);
             (!data.rows.is_empty(), data.has_igdb)
         };
-        let choice = |id: &'static str, label: &'static str, source: Source| {
+        let choice = |id: &'static str, label: String, source: Source| {
             radio(
                 id,
                 self.source == source,
@@ -500,7 +520,7 @@ impl ManualWishForm {
             .flex()
             .flex_col()
             .gap(E_2)
-            .child(field_label("Game source", cx))
+            .child(field_label(t!("wishlist-form-source"), cx))
             .child(
                 div()
                     .flex()
@@ -509,14 +529,22 @@ impl ManualWishForm {
                     .when(has_rows, |row| {
                         row.child(choice(
                             "wish-source-existing",
-                            "In my library",
+                            t!("wishlist-form-source-library"),
                             Source::Existing,
                         ))
                     })
                     .when(has_igdb, |row| {
-                        row.child(choice("wish-source-igdb", "Search IGDB", Source::Igdb))
+                        row.child(choice(
+                            "wish-source-igdb",
+                            t!("wishlist-form-source-igdb"),
+                            Source::Igdb,
+                        ))
                     })
-                    .child(choice("wish-source-title", "New title", Source::Title)),
+                    .child(choice(
+                        "wish-source-title",
+                        t!("wishlist-form-source-title"),
+                        Source::Title,
+                    )),
             )
     }
 
@@ -524,35 +552,40 @@ impl ManualWishForm {
         let fields = div().flex().flex_col().gap(E_3);
         match self.source {
             Source::Existing => fields
-                .child(labelled("Find a library game", self.query.clone(), cx))
-                .child(labelled("Game", div().flex().child(self.game.clone()), cx)),
+                .child(labelled(
+                    t!("wishlist-form-find-library-game"),
+                    self.query.clone(),
+                    cx,
+                ))
+                .child(labelled(
+                    t!("wishlist-form-game"),
+                    div().flex().child(self.game.clone()),
+                    cx,
+                )),
             Source::Igdb => {
                 let query_empty = self.query_text(cx).trim().is_empty();
                 let fields = fields.child(labelled(
-                    "Search title",
+                    t!("wishlist-form-search-title"),
                     div()
                         .flex()
                         .items_center()
                         .gap(E_2)
                         .child(div().flex_1().min_w_0().child(self.query.clone()))
                         .child(
-                            Button::new("wish-igdb-search", "Search")
+                            Button::new("wish-igdb-search", t!("wishlist-form-search"))
                                 .disabled(self.busy || query_empty)
                                 .on_click(cx.listener(|this, _, _, cx| this.search(cx))),
                         ),
                     cx,
                 ));
                 if self.candidates.is_empty() {
-                    fields.child(hint(
-                        "Search IGDB, or choose New title if the game is absent.",
-                        cx,
-                    ))
+                    fields.child(hint(t!("wishlist-form-igdb-hint"), cx))
                 } else {
                     let mut results = div()
                         .flex()
                         .flex_col()
                         .gap(E_2)
-                        .child(field_label("IGDB results", cx));
+                        .child(field_label(t!("wishlist-form-igdb-results"), cx));
                     for (index, candidate) in self.candidates.iter().enumerate() {
                         let igdb_id = candidate.igdb_id;
                         results = results.child(radio(
@@ -569,13 +602,17 @@ impl ManualWishForm {
                     fields.child(results)
                 }
             }
-            Source::Title => fields.child(labelled("Game title", self.query.clone(), cx)),
+            Source::Title => fields.child(labelled(
+                t!("wishlist-form-game-title"),
+                self.query.clone(),
+                cx,
+            )),
         }
     }
 }
 
 /// A field with its name above it.
-fn labelled(label: &'static str, field: impl IntoElement, cx: &App) -> Div {
+fn labelled(label: impl Into<SharedString>, field: impl IntoElement, cx: &App) -> Div {
     div()
         .flex()
         .flex_col()
@@ -668,15 +705,12 @@ impl Render for ManualWishForm {
             .border_1()
             .border_color(colours.border)
             .bg(colours.surface)
-            .child(heading("Add a wanted game", cx))
-            .child(hint(
-                "Choose a record to keep its notes, find a game in IGDB, or enter a new title.",
-                cx,
-            ))
+            .child(heading(t!("wishlist-form-heading"), cx))
+            .child(hint(t!("wishlist-form-intro"), cx))
             .child(self.render_source(cx))
             .child(self.render_game(cx))
             .child(labelled(
-                "Device family",
+                t!("wishlist-form-device-family"),
                 div().flex().child(self.family_select.clone()),
                 cx,
             ))
@@ -691,9 +725,9 @@ impl Render for ManualWishForm {
                         Button::new(
                             "wish-submit",
                             if self.busy {
-                                "Saving…"
+                                t!("wishlist-form-saving")
                             } else {
-                                "Add to wishlist"
+                                t!("wishlist-form-submit")
                             },
                         )
                         .primary()
@@ -701,7 +735,7 @@ impl Render for ManualWishForm {
                         .on_click(cx.listener(|this, _, _, cx| this.submit(cx))),
                     )
                     .child(
-                        Button::new("wish-cancel", "Cancel")
+                        Button::new("wish-cancel", t!("wishlist-form-cancel"))
                             .link()
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(FormEvent::Closed))),
                     ),

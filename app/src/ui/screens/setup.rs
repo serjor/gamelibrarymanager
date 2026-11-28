@@ -19,6 +19,7 @@ use crate::login;
 use crate::ui::app::brand_mark;
 use crate::ui::backend;
 use crate::ui::kit::{self, Button, InputEvent, TextInput};
+use crate::ui::language::ActiveLanguage;
 use crate::ui::links;
 use crate::ui::theme::{E_1, E_2, E_3, E_4, E_5, E_7, E_8, T_2XL, T_BASE, T_M, T_XL, T_XS, theme};
 
@@ -43,59 +44,59 @@ pub enum SetupEvent {
 
 /// The words of the frame around a form.
 struct FrameCopy {
-    step: &'static str,
-    title: &'static str,
-    description: &'static str,
-    trust: &'static str,
+    step: String,
+    title: String,
+    description: String,
+    trust: String,
 }
 
 /// The words and the shape of the form of one target. The two fields are
 /// always there: every provider asks for exactly two values.
 struct FormCopy {
-    heading: &'static str,
-    first_label: &'static str,
-    first_placeholder: &'static str,
+    heading: String,
+    first_label: String,
+    first_placeholder: String,
     first_masked: bool,
-    second_label: &'static str,
-    second_placeholder: &'static str,
+    second_label: String,
+    second_placeholder: String,
     second_masked: bool,
-    submit: &'static str,
+    submit: String,
     /// What the button says while the request runs.
-    submitting: &'static str,
+    submitting: String,
 }
 
 impl SetupTarget {
     fn frame(self) -> FrameCopy {
         match self {
             Self::Steam => FrameCopy {
-                step: "Step 1 · Connect a store",
-                title: "Bring your collection together",
-                description: "Connect one store to start your local game archive. You can add the other stores later.",
-                trust: "Your Steam API key stays on this computer. The application never asks for your Steam password.",
+                step: t!("setup-step-connect-store"),
+                title: t!("setup-steam-title"),
+                description: t!("setup-steam-description"),
+                trust: t!("setup-steam-trust"),
             },
             Self::Gog => FrameCopy {
-                step: "Step 1 · Connect a store",
-                title: "Add GOG to the archive",
-                description: "Use GOG's own sign-in page to bring another part of your collection into the local archive.",
-                trust: "Your GOG password stays on GOG's page. This application receives only the permission that GOG gives back.",
+                step: t!("setup-step-connect-store"),
+                title: t!("setup-login-title", store = "GOG"),
+                description: t!("setup-gog-description"),
+                trust: t!("setup-login-trust", store = "GOG"),
             },
             Self::Epic => FrameCopy {
-                step: "Step 1 · Connect a store",
-                title: "Add Epic to the archive",
-                description: "Connect Epic through its launcher flow. You can switch this provider off later if its private API changes.",
-                trust: "Your Epic password stays on Epic's page. This application receives only the permission that Epic gives back.",
+                step: t!("setup-step-connect-store"),
+                title: t!("setup-login-title", store = "Epic"),
+                description: t!("setup-epic-description"),
+                trust: t!("setup-login-trust", store = "Epic"),
             },
             Self::Igdb => FrameCopy {
-                step: "Optional provider · Metadata",
-                title: "Add richer game records",
-                description: "IGDB can add covers and summaries to your local collection. The library works without it.",
-                trust: "The Twitch credentials belong to you and stay on this computer. IGDB is optional and never blocks the library.",
+                step: t!("setup-step-metadata"),
+                title: t!("setup-igdb-title"),
+                description: t!("setup-igdb-description"),
+                trust: t!("setup-igdb-trust"),
             },
             Self::Itad => FrameCopy {
-                step: "Optional provider · Prices",
-                title: "Bring price context to your wishlist",
-                description: "ITAD can show the best current price and the historical low for each wished-for game.",
-                trust: "The ITAD key stays on this computer. Prices are optional, so the wishlist remains available without them.",
+                step: t!("setup-step-prices"),
+                title: t!("setup-itad-title"),
+                description: t!("setup-itad-description"),
+                trust: t!("setup-itad-trust"),
             },
         }
     }
@@ -103,59 +104,61 @@ impl SetupTarget {
     fn form(self) -> FormCopy {
         match self {
             Self::Steam => FormCopy {
-                heading: "Connect Steam",
-                first_label: "Steam API key",
-                first_placeholder: "32 characters",
+                heading: t!("setup-connect-heading", store = "Steam"),
+                first_label: t!("setup-steam-key-label"),
+                first_placeholder: t!("setup-placeholder-characters", count = 32),
                 first_masked: false,
-                second_label: "Your 64-bit SteamID",
-                second_placeholder: "7656119…",
+                second_label: t!("setup-steam-id-label"),
+                // The start of every SteamID: a value, not a word.
+                second_placeholder: "7656119…".to_owned(),
                 second_masked: false,
-                submit: "Connect",
-                submitting: "Examining the key…",
+                submit: t!("setup-steam-connect"),
+                submitting: t!("setup-steam-submitting"),
             },
             Self::Gog => FormCopy {
-                heading: "Connect GOG",
-                first_label: "Client ID",
-                first_placeholder: "46899977096215655",
+                heading: t!("setup-connect-heading", store = "GOG"),
+                first_label: t!("setup-client-id"),
+                // The Client ID of GOG Galaxy: a value, not a word.
+                first_placeholder: "46899977096215655".to_owned(),
                 first_masked: false,
-                second_label: "Client secret",
-                second_placeholder: "64 characters",
+                second_label: t!("setup-client-secret"),
+                second_placeholder: t!("setup-placeholder-characters", count = 64),
                 second_masked: false,
-                submit: "Sign in to GOG",
-                submitting: "Waiting for you to sign in…",
+                submit: t!("setup-login-submit", store = "GOG"),
+                submitting: t!("setup-login-submitting"),
             },
             Self::Epic => FormCopy {
-                heading: "Connect Epic",
-                first_label: "Client ID",
-                first_placeholder: "32 characters",
+                heading: t!("setup-connect-heading", store = "Epic"),
+                first_label: t!("setup-client-id"),
+                first_placeholder: t!("setup-placeholder-characters", count = 32),
                 first_masked: false,
-                second_label: "Client secret",
-                second_placeholder: "32 characters",
+                second_label: t!("setup-client-secret"),
+                second_placeholder: t!("setup-placeholder-characters", count = 32),
                 second_masked: false,
-                submit: "Sign in to Epic",
-                submitting: "Waiting for you to sign in…",
+                submit: t!("setup-login-submit", store = "Epic"),
+                submitting: t!("setup-login-submitting"),
             },
             Self::Igdb => FormCopy {
-                heading: "Metadata: IGDB",
-                first_label: "Client ID",
-                first_placeholder: "",
+                heading: t!("setup-igdb-heading"),
+                first_label: t!("setup-client-id"),
+                first_placeholder: String::new(),
                 first_masked: false,
-                second_label: "Client Secret",
-                second_placeholder: "",
+                second_label: t!("setup-igdb-client-secret"),
+                second_placeholder: String::new(),
                 second_masked: true,
-                submit: "Save",
-                submitting: "Examining…",
+                submit: t!("setup-save"),
+                submitting: t!("setup-examining"),
             },
             Self::Itad => FormCopy {
-                heading: "Prices: IsThereAnyDeal",
-                first_label: "ITAD API key",
-                first_placeholder: "",
+                heading: t!("setup-itad-heading"),
+                first_label: t!("setup-itad-key-label"),
+                first_placeholder: String::new(),
                 first_masked: true,
-                second_label: "Country",
-                second_placeholder: "",
+                second_label: t!("setup-itad-country-label"),
+                second_placeholder: String::new(),
                 second_masked: false,
-                submit: "Save",
-                submitting: "Examining…",
+                submit: t!("setup-save"),
+                submitting: t!("setup-examining"),
             },
         }
     }
@@ -196,6 +199,26 @@ fn country_limit(text: &str) -> Option<String> {
     (text.chars().count() > 2).then(|| text.chars().take(2).collect())
 }
 
+/// The two fields of the form of `target`, with their text.
+fn inputs(
+    target: SetupTarget,
+    first_text: String,
+    second_text: String,
+    cx: &mut App,
+) -> (Entity<TextInput>, Entity<TextInput>) {
+    let copy = target.form();
+    let field = |placeholder: String, masked: bool, text: String, cx: &mut App| {
+        cx.new(|cx| {
+            let input = TextInput::new(cx).placeholder(placeholder).with_text(text);
+            if masked { input.masked() } else { input }
+        })
+    };
+    (
+        field(copy.first_placeholder, copy.first_masked, first_text, cx),
+        field(copy.second_placeholder, copy.second_masked, second_text, cx),
+    )
+}
+
 /// The two values are there and no request runs.
 fn can_submit(busy: bool, first: &str, second: &str) -> bool {
     !busy && !first.is_empty() && !second.is_empty()
@@ -211,7 +234,7 @@ fn can_unlock(busy: bool, passphrase: &str) -> bool {
 /// does not open, the user looks at a dead link and does not know why: it is
 /// better to say it and show the URL, with the reason.
 fn link_refused(url: &str) -> String {
-    format!("Could not open {url}: it is not a page that the application opens")
+    t!("setup-link-refused", url = url)
 }
 
 pub struct SetupScreen {
@@ -221,7 +244,10 @@ pub struct SetupScreen {
     second: Entity<TextInput>,
     busy: bool,
     error: Option<String>,
+    /// The subscriptions to the two fields. The fields are made again when
+    /// the language changes, and these with them.
     _subscriptions: Vec<Subscription>,
+    _language: Subscription,
 }
 
 impl EventEmitter<SetupEvent> for SetupScreen {}
@@ -235,28 +261,41 @@ impl SetupScreen {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let copy = target.form();
-        let field = |placeholder: &'static str, masked: bool, text: String, cx: &mut App| {
-            cx.new(|cx| {
-                let input = TextInput::new(cx).placeholder(placeholder).with_text(text);
-                if masked { input.masked() } else { input }
-            })
-        };
-        let first = field(copy.first_placeholder, copy.first_masked, String::new(), cx);
         let second_text = if target == SetupTarget::Itad {
             system_country()
         } else {
             String::new()
         };
-        let second = field(copy.second_placeholder, copy.second_masked, second_text, cx);
+        let (first, second) = inputs(target, String::new(), second_text, cx);
+        let subscriptions = Self::subscribe(&first, &second, cx);
+        // A placeholder is text that the field keeps: in a new language the
+        // fields are made again, with what the user already wrote.
+        let language = cx.observe_global::<ActiveLanguage>(|this, cx| this.relabel(cx));
 
-        let subscriptions = vec![
-            cx.subscribe(&first, |this, _, event, cx| match event {
+        Self {
+            target,
+            can_go_back,
+            first,
+            second,
+            busy: false,
+            error: None,
+            _subscriptions: subscriptions,
+            _language: language,
+        }
+    }
+
+    fn subscribe(
+        first: &Entity<TextInput>,
+        second: &Entity<TextInput>,
+        cx: &mut Context<Self>,
+    ) -> Vec<Subscription> {
+        vec![
+            cx.subscribe(first, |this, _, event, cx| match event {
                 InputEvent::Changed => cx.notify(),
                 InputEvent::Submitted => this.submit(cx),
                 InputEvent::Up | InputEvent::Down => {}
             }),
-            cx.subscribe(&second, |this, input, event, cx| match event {
+            cx.subscribe(second, |this, input, event, cx| match event {
                 InputEvent::Changed => {
                     if this.target == SetupTarget::Itad
                         && let Some(short) = country_limit(input.read(cx).text())
@@ -268,17 +307,18 @@ impl SetupScreen {
                 InputEvent::Submitted => this.submit(cx),
                 InputEvent::Up | InputEvent::Down => {}
             }),
-        ];
+        ]
+    }
 
-        Self {
-            target,
-            can_go_back,
-            first,
-            second,
-            busy: false,
-            error: None,
-            _subscriptions: subscriptions,
-        }
+    /// The placeholders in the active language.
+    fn relabel(&mut self, cx: &mut Context<Self>) {
+        let first_text = self.first.read(cx).text().to_owned();
+        let second_text = self.second.read(cx).text().to_owned();
+        let (first, second) = inputs(self.target, first_text, second_text, cx);
+        self._subscriptions = Self::subscribe(&first, &second, cx);
+        self.first = first;
+        self.second = second;
+        cx.notify();
     }
 
     fn can_submit(&self, cx: &App) -> bool {
@@ -384,7 +424,7 @@ impl SetupScreen {
     fn link(
         &self,
         id: &'static str,
-        label: &'static str,
+        label: String,
         url: &'static str,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -406,30 +446,15 @@ impl SetupScreen {
             // risk that they leave the product, thus this screen carries the
             // direct links, says what each value is for and examines the
             // values against the API immediately.
-            SetupTarget::Steam => vec![paragraph(
-                "The key is yours and it does not leave this computer. And because it is \
-                 yours, Steam lets you read your library even if your profile is private.",
-                cx,
-            )],
+            SetupTarget::Steam => vec![paragraph(t!("setup-steam-intro"), cx)],
             // Different from Steam, this screen asks for no *personal* key:
             // the pair identifies the application, not the user. The
             // application asks for it so that the program does not have to
             // carry it inside, which is the only reason that this screen
             // exists and it is correct to say it clearly.
             SetupTarget::Gog => vec![
-                paragraph(
-                    "Your GOG password does not come through here: the GOG page will open for \
-                     you to sign in on it, and this application receives only the permission \
-                     that GOG gives back.",
-                    cx,
-                ),
-                paragraph(
-                    "GOG does not let you register applications, thus the client pair of GOG \
-                     Galaxy is necessary. It is not a key of yours and it is the same for all \
-                     users; the application asks you for it so that it is not written inside \
-                     the program.",
-                    cx,
-                ),
+                paragraph(t!("setup-login-password", store = "GOG"), cx),
+                paragraph(t!("setup-gog-client-pair"), cx),
             ],
             // The same screen as GOG and for the same reason. The warning
             // about Epic is not decoration: this is the store with no public
@@ -437,63 +462,35 @@ impl SetupScreen {
             // from one day to the next, and saying so before the user connects
             // is cheaper than explaining it afterwards.
             SetupTarget::Epic => vec![
-                paragraph(
-                    "Your Epic password does not come through here: the Epic page will open \
-                     for you to sign in on it, and this application receives only the \
-                     permission that Epic gives back.",
-                    cx,
-                ),
-                paragraph(
-                    "Epic also does not let you register applications, thus the client pair of \
-                     its own launcher is necessary. It is not a key of yours and it is the \
-                     same for all users; the application asks you for it so that it is not \
-                     written inside the program.",
-                    cx,
-                ),
-                paragraph(
-                    "Epic publishes no library API: this uses the API of its launcher. If it \
-                     stops operating one day, you can switch Epic off and the remainder of \
-                     your library will stay unchanged.",
-                    cx,
-                ),
+                paragraph(t!("setup-login-password", store = "Epic"), cx),
+                paragraph(t!("setup-epic-client-pair"), cx),
+                paragraph(t!("setup-epic-private-api"), cx),
             ],
             // IGDB belongs to Twitch, and its developer agreement prohibits a
             // client secret inside a desktop application. Either you build a
             // server of your own, or each user registers their application.
             // This screen is the cost of no server.
             SetupTarget::Igdb => vec![
-                paragraph(
-                    "An application of your own in the Twitch portal is necessary. It is free \
-                     for non-commercial use. Without this the library operates in the same \
-                     way, but the records keep the title of the store and have no cover.",
-                    cx,
-                ),
+                paragraph(t!("setup-igdb-intro"), cx),
                 // The Twitch form asks for three things that are not clear,
                 // and a mistake in the third one leaves you with no secret and
                 // with no reason why.
-                paragraph("When you register it, the portal will ask you for:", cx),
+                paragraph(t!("setup-igdb-portal-asks"), cx),
+                // The marked words are the words of the Twitch form, which is
+                // in English: each language keeps them as they are.
                 bullet(
-                    "OAuth Redirect URL: write http://localhost. Their form makes it \
-                     necessary, but this application never uses it: this application asks for \
-                     the token with your credentials and with no redirect.",
+                    t!("setup-igdb-redirect"),
                     &["OAuth Redirect URL"],
                     &["http://localhost"],
                     cx,
                 ),
                 bullet(
-                    "Client Type: Confidential. A public application does not give you a \
-                     Client Secret.",
+                    t!("setup-igdb-client-type"),
                     &["Client Type", "Confidential"],
                     &[],
                     cx,
                 ),
-                bullet(
-                    "Name: it is unique in all of Twitch, thus you can have to try more than \
-                     one.",
-                    &["Name"],
-                    &[],
-                    cx,
-                ),
+                bullet(t!("setup-igdb-name"), &["Name"], &[], cx),
             ],
             // One more key, and for the same reason as the others: the
             // application carries no secret inside. Here the key is free and
@@ -501,17 +498,8 @@ impl SetupScreen {
             // clear is the country, and thus it has a field of its own and the
             // application does not assume it.
             SetupTarget::Itad => vec![
-                paragraph(
-                    "It gives a price to your wishlist: what each store asks today and the \
-                     lowest price that the game has had. Without this the list operates in the \
-                     same way, only with no prices.",
-                    cx,
-                ),
-                paragraph(
-                    "Register in ITAD, go to your applications and make one: the key appears \
-                     there and it is free.",
-                    cx,
-                ),
+                paragraph(t!("setup-itad-intro"), cx),
+                paragraph(t!("setup-itad-register"), cx),
             ],
         }
     }
@@ -529,31 +517,34 @@ impl Render for SetupScreen {
         if self.target == SetupTarget::Steam {
             form = form.child(self.link(
                 "steam-key-link",
-                "Get my key at steamcommunity.com",
+                t!("setup-steam-key-link"),
                 links::STEAM_API_KEY,
                 cx,
             ));
         }
         form = form.child(field(copy.second_label, &self.second, cx));
         form = match self.target {
-            SetupTarget::Steam => {
-                form.child(self.link("steam-id-link", "Find my SteamID", links::STEAM_ID, cx))
-            }
+            SetupTarget::Steam => form.child(self.link(
+                "steam-id-link",
+                t!("setup-steam-id-link"),
+                links::STEAM_ID,
+                cx,
+            )),
             SetupTarget::Gog => form.child(self.link(
                 "gog-client-link",
-                "Where to find the GOG Galaxy client pair",
+                t!("setup-gog-client-link"),
                 links::GOG_CLIENT_SOURCE,
                 cx,
             )),
             SetupTarget::Epic => form.child(self.link(
                 "epic-client-link",
-                "Where to find the client pair of the Epic launcher",
+                t!("setup-epic-client-link"),
                 links::EPIC_CLIENT_SOURCE,
                 cx,
             )),
             SetupTarget::Igdb => form.child(self.link(
                 "twitch-link",
-                "Register my application in dev.twitch.tv",
+                t!("setup-igdb-twitch-link"),
                 links::TWITCH_APPS,
                 cx,
             )),
@@ -561,17 +552,8 @@ impl Render for SetupScreen {
             // of a different market, and you do not see the error: you see
             // prices, only they are not your prices.
             SetupTarget::Itad => form
-                .child(paragraph(
-                    "A code of two letters. It decides which stores the search uses and the \
-                     currency of the price.",
-                    cx,
-                ))
-                .child(self.link(
-                    "itad-link",
-                    "Get my key at isthereanydeal.com",
-                    links::ITAD_APPS,
-                    cx,
-                )),
+                .child(paragraph(t!("setup-itad-country-hint"), cx))
+                .child(self.link("itad-link", t!("setup-itad-link"), links::ITAD_APPS, cx)),
         };
         if let Some(error) = &self.error {
             form = form.child(kit::error_text(error.clone(), cx));
@@ -591,7 +573,7 @@ impl Render for SetupScreen {
         ));
 
         let back = self.can_go_back.then(|| {
-            Button::new("setup-back", "Back")
+            Button::new("setup-back", t!("setup-back"))
                 .link()
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(SetupEvent::Back)))
         });
@@ -673,14 +655,9 @@ impl Render for UnlockScreen {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let can_unlock = can_unlock(self.busy, self.passphrase.read(cx).text());
         let mut form = form_column()
-            .child(form_heading("Passphrase of the store", cx))
-            .child(paragraph(
-                "This system has no keyring in which to keep the keys, thus they are \
-                 encrypted in a file. If you lose this passphrase you must write the API \
-                 keys again: the passphrase is kept in no place.",
-                cx,
-            ))
-            .child(field("Passphrase", &self.passphrase, cx));
+            .child(form_heading(t!("setup-unlock-heading"), cx))
+            .child(paragraph(t!("setup-unlock-text"), cx))
+            .child(field(t!("setup-unlock-field"), &self.passphrase, cx));
         if let Some(error) = &self.error {
             form = form.child(kit::error_text(error.clone(), cx));
         }
@@ -688,9 +665,9 @@ impl Render for UnlockScreen {
             Button::new(
                 "unlock-submit",
                 if self.busy {
-                    "Opening…"
+                    t!("setup-unlock-submitting")
                 } else {
-                    "Open the store"
+                    t!("setup-unlock-submit")
                 },
             )
             .primary()
@@ -700,10 +677,10 @@ impl Render for UnlockScreen {
 
         frame(
             &FrameCopy {
-                step: "Before first use · Local security",
-                title: "Unlock your local secret store",
-                description: "Enter the passphrase that protects credentials on this machine.",
-                trust: "The passphrase decrypts local credentials. It is never sent to a store and the application does not keep a copy.",
+                step: t!("setup-step-unlock"),
+                title: t!("setup-unlock-title"),
+                description: t!("setup-unlock-description"),
+                trust: t!("setup-unlock-trust"),
             },
             form,
             None,
@@ -746,7 +723,7 @@ fn frame(copy: &FrameCopy, form: gpui::Div, back: Option<Button>, cx: &App) -> g
                     div()
                         .text_size(T_XS)
                         .text_color(colours.text_muted)
-                        .child("Personal archive"),
+                        .child(t!("setup-brand-tagline")),
                 ),
         );
 
@@ -784,14 +761,14 @@ fn frame(copy: &FrameCopy, form: gpui::Div, back: Option<Button>, cx: &App) -> g
                 .child(
                     div()
                         .font_weight(FontWeight::BOLD)
-                        .child("Private by design"),
+                        .child(t!("setup-trust-heading")),
                 )
                 .child(
                     div()
                         .text_size(T_M)
                         .line_height(relative(1.5))
                         .text_color(colours.text_muted)
-                        .child(copy.trust),
+                        .child(copy.trust.clone()),
                 ),
         );
 
@@ -801,7 +778,7 @@ fn frame(copy: &FrameCopy, form: gpui::Div, back: Option<Button>, cx: &App) -> g
         .flex_1()
         .min_w(px(256.))
         .child(brand)
-        .child(kit::kicker(copy.step, cx).mt(E_7).mb(E_2))
+        .child(kit::kicker(copy.step.clone(), cx).mt(E_7).mb(E_2))
         .child(
             div()
                 .max_w(px(448.))
@@ -810,7 +787,7 @@ fn frame(copy: &FrameCopy, form: gpui::Div, back: Option<Button>, cx: &App) -> g
                 .line_height(relative(1.15))
                 .font_weight(FontWeight::BOLD)
                 .text_color(colours.text)
-                .child(copy.title),
+                .child(copy.title.clone()),
         )
         .child(
             div()
@@ -819,7 +796,7 @@ fn frame(copy: &FrameCopy, form: gpui::Div, back: Option<Button>, cx: &App) -> g
                 .text_size(T_BASE)
                 .line_height(relative(1.5))
                 .text_color(colours.text_muted)
-                .child(copy.description),
+                .child(copy.description.clone()),
         )
         .child(trust);
 
@@ -862,7 +839,7 @@ fn form_column() -> gpui::Div {
         .gap(E_3)
 }
 
-fn form_heading(text: &'static str, cx: &App) -> gpui::Div {
+fn form_heading(text: String, cx: &App) -> gpui::Div {
     let theme = theme(cx);
     div()
         .font_family(theme.font_display.clone())
@@ -874,7 +851,7 @@ fn form_heading(text: &'static str, cx: &App) -> gpui::Div {
 }
 
 /// A paragraph that explains. It wraps in the width of the form.
-fn paragraph(text: &'static str, cx: &App) -> AnyElement {
+fn paragraph(text: String, cx: &App) -> AnyElement {
     div()
         .text_size(T_M)
         .line_height(relative(1.5))
@@ -886,7 +863,7 @@ fn paragraph(text: &'static str, cx: &App) -> AnyElement {
 /// One point of a list, with some of its words strong and some of them as
 /// code. Each of those words is found in the text: the text is written one
 /// time and no position is counted by hand.
-fn bullet(text: &'static str, strong: &[&str], code: &[&str], cx: &App) -> AnyElement {
+fn bullet(text: String, strong: &[&str], code: &[&str], cx: &App) -> AnyElement {
     let colours = &theme(cx).colours;
     let mut highlights = Vec::new();
     for word in strong {
@@ -938,13 +915,13 @@ fn bullet(text: &'static str, strong: &[&str], code: &[&str], cx: &App) -> AnyEl
             div()
                 .flex_1()
                 .min_w_0()
-                .child(StyledText::new(SharedString::new_static(text)).with_highlights(highlights)),
+                .child(StyledText::new(SharedString::from(text)).with_highlights(highlights)),
         )
         .into_any_element()
 }
 
 /// The name of a field and the field below it.
-fn field(label: &'static str, input: &Entity<TextInput>, cx: &App) -> gpui::Div {
+fn field(label: String, input: &Entity<TextInput>, cx: &App) -> gpui::Div {
     div()
         .flex()
         .flex_col()

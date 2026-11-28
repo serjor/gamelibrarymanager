@@ -33,17 +33,19 @@ pub fn luna_is_stale(settings: Option<&LunaSettings>, now_seconds: i64) -> bool 
 /// catalogue.
 pub fn luna_catalogue_label(settings: &LunaSettings) -> String {
     let Some(refreshed_at) = settings.refreshed_at else {
-        return "Luna catalogue not read yet".to_owned();
+        return t!("wishlist-luna-not-read");
     };
     let when = date_time(refreshed_at);
     let country = &settings.country;
     match &settings.territory {
-        Some(territory) if territory != country => format!(
-            "Luna catalogue of {territory}, read on {when} (Amazon gave the catalogue of \
-             {territory}, not of {country}: it decides from your connection)"
+        Some(territory) if territory != country => t!(
+            "wishlist-luna-read-other-territory",
+            territory = territory,
+            country = country,
+            when = when
         ),
-        Some(territory) => format!("Luna catalogue of {territory}, read on {when}"),
-        None => format!("Luna catalogue of {country}, read on {when}"),
+        Some(territory) => t!("wishlist-luna-read", country = territory, when = when),
+        None => t!("wishlist-luna-read", country = country, when = when),
     }
 }
 

@@ -175,11 +175,13 @@ pub fn best_deal(prices: &GamePrices) -> Option<BestDeal<'_>> {
         })
 }
 
-/// Cents to text, in the currency that the price itself gives: `€15.99`.
+/// Cents to text, in the currency that the price itself gives: `€15.99` in
+/// English, `15,99 €` in Spanish of Spain.
 ///
-/// The form is the form of English, as with the tie break by title of the
-/// library: it is the language of the application, and to let the system
-/// decide would make the same quantity appear in two forms on two machines.
+/// The active language decides the form, and the system does not: the
+/// catalogue gives the separators and where the symbol goes
+/// (`money-with-symbol`, `money-with-code`). Two machines with the same
+/// language write the same quantity in the same form.
 ///
 /// The arithmetic is with integers from start to end: see
 /// `docs/domain/money-in-cents.md`. A currency that has no cents is written in
@@ -193,12 +195,23 @@ pub fn money(cents: i64, currency: &str) -> String {
     let amount = if has_no_cents(&code) {
         group_unsigned((cents + 50) / 100)
     } else {
-        format!("{}.{:02}", group_unsigned(cents / 100), cents % 100)
+        let catalogue = crate::i18n::active();
+        format!(
+            "{}{}{:02}",
+            group_unsigned(cents / 100),
+            catalogue.number_style().decimal,
+            cents % 100
+        )
     };
 
     match symbol(&code) {
-        Some(symbol) => format!("{sign}{symbol}{amount}"),
-        None => format!("{sign}{code}\u{a0}{amount}"),
+        Some(symbol) => t!(
+            "money-with-symbol",
+            sign = sign,
+            symbol = symbol,
+            amount = amount
+        ),
+        None => t!("money-with-code", sign = sign, code = code, amount = amount),
     }
 }
 

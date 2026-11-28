@@ -33,6 +33,13 @@ time.workspace = true
 uuid.workspace = true
 thiserror.workspace = true
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+# The translations: Fluent catalogues in `i18n/`, read with no C library. See
+# `src/i18n/mod.rs` and `TRANSLATING.md`.
+fluent-bundle = "0.16"
+fluent-syntax = "0.12"
+fluent-langneg = "0.13"
+unic-langid = "0.9"
+sys-locale = "0.3"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt", "time"] }

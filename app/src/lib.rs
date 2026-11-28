@@ -1,3 +1,6 @@
+// First, so that `t!` is in scope in each module after it.
+#[macro_use]
+pub mod i18n;
 pub mod commands;
 pub mod error;
 mod family;

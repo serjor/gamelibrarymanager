@@ -56,11 +56,11 @@ impl UserSkinFile {
 /// stop the others: the author sees which file and why.
 pub fn read_skins_dir(dir: &Path) -> Result<UserSkins, AppError> {
     fs::create_dir_all(dir)
-        .map_err(|e| AppError::Message(format!("cannot make the skins folder: {e}")))?;
+        .map_err(|e| AppError::Message(t!("skin-folder-make-failed", error = e.to_string())))?;
 
     let mut names = Vec::new();
     for entry in fs::read_dir(dir)
-        .map_err(|e| AppError::Message(format!("cannot read the skins folder: {e}")))?
+        .map_err(|e| AppError::Message(t!("skin-folder-read-failed", error = e.to_string())))?
     {
         let Ok(entry) = entry else { continue };
         let name = entry.file_name().to_string_lossy().into_owned();
@@ -77,9 +77,7 @@ pub fn read_skins_dir(dir: &Path) -> Result<UserSkins, AppError> {
             if index >= MAX_SKIN_FILES {
                 return UserSkinFile::failed(
                     name,
-                    format!(
-                        "the folder holds more than {MAX_SKIN_FILES} files: this one is not read"
-                    ),
+                    t!("skin-too-many-files", count = MAX_SKIN_FILES),
                 );
             }
             read_one(&dir.join(&name), name)
@@ -97,18 +95,20 @@ fn read_one(path: &Path, name: String) -> UserSkinFile {
     // the machine, and the folder is for skins only.
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
-        Err(e) => return UserSkinFile::failed(name, format!("cannot read it: {e}")),
+        Err(e) => {
+            return UserSkinFile::failed(name, t!("skin-file-read-failed", error = e.to_string()));
+        }
     };
     if metadata.file_type().is_symlink() {
-        return UserSkinFile::failed(name, "it is a link: put the file itself in the folder");
+        return UserSkinFile::failed(name, t!("skin-file-is-link"));
     }
     if !metadata.is_file() {
-        return UserSkinFile::failed(name, "it is not a file");
+        return UserSkinFile::failed(name, t!("skin-file-not-file"));
     }
     if metadata.len() > MAX_SKIN_BYTES {
         return UserSkinFile::failed(
             name,
-            format!("it has more than {} KB", MAX_SKIN_BYTES / 1024),
+            t!("skin-file-too-large", size = MAX_SKIN_BYTES / 1024),
         );
     }
     match fs::read(path) {
@@ -118,9 +118,9 @@ fn read_one(path: &Path, name: String) -> UserSkinFile {
                 text: Some(text),
                 error: None,
             },
-            Err(_) => UserSkinFile::failed(name, "it is not UTF-8 text"),
+            Err(_) => UserSkinFile::failed(name, t!("skin-file-not-utf8")),
         },
-        Err(e) => UserSkinFile::failed(name, format!("cannot read it: {e}")),
+        Err(e) => UserSkinFile::failed(name, t!("skin-file-read-failed", error = e.to_string())),
     }
 }
 

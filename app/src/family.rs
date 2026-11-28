@@ -110,9 +110,10 @@ pub async fn enable(
     if let Err(reason) = steam_account(db).await? {
         return Err(AppError::Message(reason));
     }
-    let token = tokens.token().await?.ok_or_else(|| {
-        AppError::Message("the Steam sign in was closed: the family stays switched off".to_owned())
-    })?;
+    let token = tokens
+        .token()
+        .await?
+        .ok_or_else(|| AppError::Message(t!("error-family-closed")))?;
 
     let family = SteamFamilyRepository(db);
     family.enable().await?;
@@ -148,7 +149,7 @@ async fn stage(
 
     progress.report(SyncProgress {
         store: StoreId::Steam.as_str().to_owned(),
-        stage: "Steam family",
+        stage: t!("shell-stage-family"),
         done: 0,
         total: 1,
     });
@@ -156,9 +157,7 @@ async fn stage(
     let token = match tokens.token().await {
         Ok(Some(token)) => token,
         Ok(None) => {
-            return Ok(Err(
-                "the Steam sign in was closed: the family was not updated".to_owned(),
-            ));
+            return Ok(Err(t!("error-family-closed-not-updated")));
         }
         Err(error) => return Ok(Err(error.to_string())),
     };
@@ -168,10 +167,7 @@ async fn stage(
     if let Some(signed_in) = &token.steam_id
         && signed_in != &account.account_ref
     {
-        return Ok(Err(format!(
-            "the Steam store is signed in with another account ({signed_in}): switch the \
-             family off and on, and sign in with the connected account"
-        )));
+        return Ok(Err(t!("error-family-other-account", account = signed_in)));
     }
 
     let group = match steam.family_group(&token).await {
@@ -195,9 +191,7 @@ async fn stage(
         .replace(&group, &apps, OffsetDateTime::now_utc())
         .await?;
     if !written {
-        return Ok(Err(
-            "the family was switched off during the synchronisation".to_owned(),
-        ));
+        return Ok(Err(t!("error-family-switched-off")));
     }
 
     Ok(Ok(match group {
@@ -214,16 +208,14 @@ async fn steam_account(db: &Database) -> Result<Result<domain::StoreAccount, Str
         .into_iter()
         .any(|state| state.store == StoreId::Steam && !state.enabled);
     if switched_off {
-        return Ok(Err(
-            "the Steam connector is switched off: the family was not updated".to_owned(),
-        ));
+        return Ok(Err(t!("error-family-connector-off")));
     }
     Ok(StoreAccountRepository(db)
         .active()
         .await?
         .into_iter()
         .find(|account| account.store == StoreId::Steam)
-        .ok_or_else(|| "connect a Steam account to read its family".to_owned()))
+        .ok_or_else(|| t!("error-family-no-account")))
 }
 
 /// Puts the names of the profiles on the owners. It is the best that it can
@@ -266,9 +258,7 @@ async fn name_owners(
 /// connector says for a refused key, and here the key is not the problem.
 fn reason(error: ConnectorError) -> String {
     match error {
-        ConnectorError::Unauthorized => "Steam did not accept the store session: switch the \
-             family off and on in Utilities to sign in again"
-            .to_owned(),
-        other => format!("the Steam family: {other}"),
+        ConnectorError::Unauthorized => t!("error-family-refused"),
+        other => t!("error-family-other", error = other.to_string()),
     }
 }

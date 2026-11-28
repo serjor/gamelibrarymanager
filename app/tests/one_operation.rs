@@ -13,11 +13,15 @@ use std::time::Duration;
 use gamelibrarymanager_lib::testing::{AppError, AppState, OperationGuard};
 use storage::Database;
 
+/// The state with the encrypted file as the store of secrets. `AppState::new`
+/// probes the keyring of the system, and on macOS a test binary can wait there
+/// for a dialog that nobody answers: the CI job of pull request 32 stopped for
+/// 45 minutes in these tests. The guard does not depend on the store.
 async fn state(dir: &std::path::Path) -> AppState {
     let db = Database::open(&dir.join("library.db"))
         .await
         .expect("open the database");
-    AppState::new(db, dir.join("secrets.bin"))
+    AppState::with_backend(db, dir.join("secrets.bin"), secrets::Backend::Passphrase)
 }
 
 /// The same line that the three long commands write. It is here so that a test

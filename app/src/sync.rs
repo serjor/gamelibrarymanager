@@ -32,7 +32,8 @@ use crate::state::{AppState, credential_key};
 #[derive(Debug, Clone, Serialize)]
 pub struct SyncProgress {
     pub store: String,
-    pub stage: &'static str,
+    /// The step, in the words of the active language.
+    pub stage: String,
     pub done: usize,
     pub total: usize,
 }
@@ -135,7 +136,7 @@ pub async fn sync_stores(
         }
         progress.report(SyncProgress {
             store: account.store.as_str().to_owned(),
-            stage: "library",
+            stage: t!("shell-stage-library"),
             done: index,
             total,
         });
@@ -143,9 +144,9 @@ pub async fn sync_stores(
             Some(connector) => {
                 sync_account(db, secrets, connector.as_ref(), &account, &mut report).await
             }
-            None => Err(AppError::Message(format!(
-                "there is no connector for {}",
-                account.store.as_str()
+            None => Err(AppError::Message(t!(
+                "error-no-connector-for",
+                store = account.store.as_str()
             ))),
         };
 

@@ -40,11 +40,8 @@ pub async fn enable(
     client: &LunaClient,
     country: &str,
 ) -> Result<LunaReport, AppError> {
-    let region = LunaRegion::find(country).ok_or_else(|| {
-        AppError::Message(format!(
-            "Luna does not operate in {country}, or nobody examined it: select one of the countries of the list"
-        ))
-    })?;
+    let region = LunaRegion::find(country)
+        .ok_or_else(|| AppError::Message(t!("error-luna-country", country = country)))?;
     let catalog = fetch(client, &region).await?;
 
     let luna = LunaRepository(db);
@@ -64,14 +61,12 @@ pub async fn enable(
 /// database goes up as it is.
 pub async fn refresh(db: &Database, client: &LunaClient) -> Result<LunaReport, AppError> {
     let luna = LunaRepository(db);
-    let settings = luna.settings().await?.ok_or_else(|| {
-        AppError::Message("Luna is switched off: select your country in Utilities".to_owned())
-    })?;
+    let settings = luna
+        .settings()
+        .await?
+        .ok_or_else(|| AppError::Message(t!("error-luna-off")))?;
     let region = LunaRegion::find(&settings.country).ok_or_else(|| {
-        AppError::Message(format!(
-            "Luna is no longer offered for {}: select your country again",
-            settings.country
-        ))
+        AppError::Message(t!("error-luna-no-longer", country = &settings.country))
     })?;
 
     let catalog = fetch(client, &region).await?;
@@ -96,9 +91,7 @@ pub async fn disable(db: &Database) -> Result<(), AppError> {
 async fn fetch(client: &LunaClient, region: &LunaRegion) -> Result<domain::LunaCatalog, AppError> {
     let catalog = client.prime_catalog(region).await?;
     if catalog.offers.is_empty() {
-        return Err(AppError::Message(
-            "Luna gave a catalogue with no games: its page probably changed, and the last catalogue stays".to_owned(),
-        ));
+        return Err(AppError::Message(t!("error-luna-empty")));
     }
     Ok(catalog)
 }

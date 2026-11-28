@@ -16,12 +16,12 @@ pub const STATUSES: [PlayStatus; 4] = [
 ];
 
 /// The name of a status, as the interface writes it.
-pub const fn status_label(status: PlayStatus) -> &'static str {
+pub fn status_label(status: PlayStatus) -> String {
     match status {
-        PlayStatus::Backlog => "Backlog",
-        PlayStatus::Playing => "Playing",
-        PlayStatus::Finished => "Finished",
-        PlayStatus::Abandoned => "Abandoned",
+        PlayStatus::Backlog => t!("common-status-backlog"),
+        PlayStatus::Playing => t!("common-status-playing"),
+        PlayStatus::Finished => t!("common-status-finished"),
+        PlayStatus::Abandoned => t!("common-status-abandoned"),
     }
 }
 

@@ -41,8 +41,9 @@ fn not_marked_is_a_filter_of_its_own_and_any_status_is_no_filter() {
         Some(StatusFilter::Is(PlayStatus::Abandoned))
     );
     assert_eq!(status_filter_from(""), None);
-    for (value, _) in STATUS_FILTERS {
-        assert!(status_filter_from(value).is_some(), "{value}");
+    for option in status_filter_options().into_iter().skip(1) {
+        let value = option.value.to_string();
+        assert!(status_filter_from(&value).is_some(), "{value}");
     }
 }
 

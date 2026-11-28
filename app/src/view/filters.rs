@@ -276,22 +276,31 @@ impl HaveSummary {
 
     /// "486 games in 3 stores. 23 of them two times."
     pub fn headline(&self) -> String {
-        let games = if self.owned == 1 { "game" } else { "games" };
-        let stores = if self.stores == 1 { "store" } else { "stores" };
-        let mut line = format!("{} {games} in {} {stores}.", self.owned, self.stores);
+        let headline = t!(
+            "library-summary-headline",
+            games = self.owned,
+            stores = self.stores
+        );
         if self.twice > 0 {
-            line.push_str(&format!(" {} of them two times.", self.twice));
+            t!(
+                "library-summary-headline-twice",
+                headline = headline,
+                count = self.twice
+            )
+        } else {
+            headline
         }
-        line
     }
 
     /// "On Steam 204 played, 61 never · 221 with no hours from GOG or Epic · 7
     /// no longer in a store".
     pub fn detail(&self) -> String {
-        format!(
-            "On Steam {} played, {} never · {} with no hours from GOG or Epic · {} no longer in \
-             a store",
-            self.played, self.never_played, self.no_hours, self.gone
+        t!(
+            "library-summary-detail",
+            played = self.played,
+            never = self.never_played,
+            no_hours = self.no_hours,
+            gone = self.gone
         )
     }
 }

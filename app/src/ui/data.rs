@@ -401,11 +401,7 @@ impl Data {
                 };
                 let cancelled = report.cancelled;
                 if cancelled {
-                    this.stopped_pass = Some(
-                        "The synchronisation stopped. Work made to that point is kept; click \
-                         \"Synchronise\" again to continue."
-                            .to_owned(),
-                    );
+                    this.stopped_pass = Some(t!("shell-stopped-sync"));
                 }
                 this.report = Some(report);
                 if !cancelled {
@@ -448,10 +444,7 @@ impl Data {
                 // did not say that here, the user would see incomplete work
                 // with no word about why, which is worse than an error.
                 if let Some(stopped) = &report.stopped {
-                    this.stopped_pass = Some(format!(
-                        "The matching stopped: {stopped}. Work made to that point is kept; click \
-                         \"Match\" again to continue from there."
-                    ));
+                    this.stopped_pass = Some(t!("shell-stopped-matching", reason = stopped));
                 }
                 if after_sync && report.stopped.is_none() && !report.cancelled {
                     this.matched_after_sync = true;
@@ -487,11 +480,7 @@ impl Data {
                 if let Some(report) = this.end(result, cx)
                     && report.cancelled
                 {
-                    this.stopped_pass = Some(
-                        "The price update stopped. Work made to that point is kept; click \
-                         \"Update the prices\" again to continue."
-                            .to_owned(),
-                    );
+                    this.stopped_pass = Some(t!("shell-stopped-prices"));
                 }
             },
         );
@@ -666,7 +655,7 @@ impl Data {
             self.synchronise_by_itself(reason, cx);
         } else if due.prices {
             self.attempts.prices = Some(now);
-            self.started_by_itself = Some("the prices were more than 12 hours old".to_owned());
+            self.started_by_itself = Some(t!("shell-auto-prices-old"));
             self.refresh_prices_now(cx);
         } else if due.luna {
             self.attempts.luna = Some(now);
@@ -690,9 +679,7 @@ impl Data {
                     this.load(cx);
                 }
                 Err(error) => {
-                    this.luna_notice = Some(format!(
-                        "Luna could not be read ({error}). The marks of the last catalogue stay."
-                    ));
+                    this.luna_notice = Some(t!("shell-luna-notice", error = error.to_string()));
                     // Nothing comes after Luna, but the order asks again.
                     let auto_sync = this.auto_sync;
                     this.start_if_stale(seconds_now(), auto_sync, cx);
@@ -740,17 +727,20 @@ impl Data {
             move |state| async move {
                 let summary = commands::summary(&state.db)
                     .await
-                    .map_err(|e| format!("the summary could not be updated: {e}"))?;
-                let prices = if has_itad {
-                    let refreshed: Result<Vec<PriceRow>, AppError> = async {
-                        commands::refresh_prices(&state, &|_| {}).await?;
-                        Ok(PriceRepository(&state.db).all().await?)
-                    }
-                    .await;
-                    Some(refreshed.map_err(|e| format!("prices could not be updated: {e}")))
-                } else {
-                    None
-                };
+                    .map_err(|e| t!("shell-wish-saved-summary-failed", error = e.to_string()))?;
+                let prices =
+                    if has_itad {
+                        let refreshed: Result<Vec<PriceRow>, AppError> = async {
+                            commands::refresh_prices(&state, &|_| {}).await?;
+                            Ok(PriceRepository(&state.db).all().await?)
+                        }
+                        .await;
+                        Some(refreshed.map_err(|e| {
+                            t!("shell-wish-saved-prices-failed", error = e.to_string())
+                        }))
+                    } else {
+                        None
+                    };
                 Ok::<_, String>((summary, prices))
             },
             |this, result, cx| {
@@ -762,13 +752,11 @@ impl Data {
                                 this.prices = prices;
                                 this.revision += 1;
                             }
-                            Some(Err(reason)) => {
-                                this.error = Some(format!("The wish was saved, but {reason}"));
-                            }
+                            Some(Err(message)) => this.error = Some(message),
                             None => {}
                         }
                     }
-                    Err(reason) => this.error = Some(format!("The wish was saved, but {reason}")),
+                    Err(message) => this.error = Some(message),
                 }
                 cx.notify();
             },

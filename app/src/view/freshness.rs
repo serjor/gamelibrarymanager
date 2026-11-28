@@ -34,19 +34,19 @@ pub const CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(3600
 /// `at` are seconds from the epoch.
 pub fn age_label(at: Option<i64>, now: i64) -> String {
     let Some(at) = at else {
-        return "not read yet".to_owned();
+        return t!("common-age-not-read");
     };
     let age = (now - at).max(0);
     if age < MINUTE {
-        "just now".to_owned()
+        t!("common-age-just-now")
     } else if age < HOUR {
-        format!("{} min ago", age / MINUTE)
+        t!("common-age-minutes", minutes = age / MINUTE)
     } else if age < DAY {
-        format!("{} h ago", age / HOUR)
+        t!("common-age-hours", hours = age / HOUR)
     } else if age < 2 * DAY {
-        "yesterday".to_owned()
+        t!("common-age-yesterday")
     } else {
-        format!("{} days ago", age / DAY)
+        t!("common-age-days", days = age / DAY)
     }
 }
 
@@ -54,13 +54,15 @@ pub fn age_label(at: Option<i64>, now: i64) -> String {
 pub fn duration_label(seconds: i64) -> String {
     let seconds = seconds.max(0);
     if seconds < HOUR {
-        format!("{} min", (seconds / MINUTE).max(1))
+        t!(
+            "common-duration-minutes",
+            minutes = (seconds / MINUTE).max(1)
+        )
     } else if seconds < DAY {
-        format!("{} h", seconds / HOUR)
-    } else if seconds < 2 * DAY {
-        "1 day".to_owned()
+        t!("common-duration-hours", hours = seconds / HOUR)
     } else {
-        format!("{} days", seconds / DAY)
+        // Whole days: "1 day" until the second day, then "26 days".
+        t!("common-duration-days", days = seconds / DAY)
     }
 }
 
@@ -84,8 +86,8 @@ impl Age {
     pub fn label(self, now: i64) -> String {
         match self {
             Age::At(at) => age_label(Some(at), now),
-            Age::NotRead => "not read yet".to_owned(),
-            Age::Off => "off".to_owned(),
+            Age::NotRead => t!("common-age-not-read"),
+            Age::Off => t!("common-age-off"),
         }
     }
 
@@ -122,10 +124,10 @@ impl DateLine {
     /// and then the stores that failed.
     pub fn label(&self, now: i64) -> String {
         let mut parts = vec![
-            format!("Library {}", self.library.label(now)),
-            format!("Prices {}", self.prices.label(now)),
-            format!("Family {}", self.family.label(now)),
-            format!("Luna {}", self.luna.label(now)),
+            t!("common-date-library", age = self.library.label(now)),
+            t!("common-date-prices", age = self.prices.label(now)),
+            t!("common-date-family", age = self.family.label(now)),
+            t!("common-date-luna", age = self.luna.label(now)),
         ];
         parts.extend(self.failed.iter().cloned());
         parts.join(" · ")
@@ -168,11 +170,12 @@ pub fn date_line(
         .map(|account| {
             let name = store_label(account.store);
             match account.last_sync_at {
-                Some(at) => format!(
-                    "{name} not read for {} · the last read failed",
-                    duration_label(now - at)
+                Some(at) => t!(
+                    "common-date-store-failed",
+                    store = name,
+                    duration = duration_label(now - at)
                 ),
-                None => format!("{name} never read · the last read failed"),
+                None => t!("common-date-store-never-read", store = name),
             }
         })
         .collect();
@@ -293,18 +296,17 @@ pub fn due(input: &DueInput<'_>, now: i64) -> Due {
 /// 26 hours old", or "a store was never read".
 pub fn why_old(accounts: &[AccountView], connectors: &[ConnectorState], now: i64) -> String {
     match date_line(accounts, connectors, None, None, None, now).library {
-        Age::At(at) => format!("the library was {} old", duration_hours(now - at)),
-        Age::NotRead => "a store was never read".to_owned(),
-        Age::Off => "the library is old".to_owned(),
-    }
-}
-
-fn duration_hours(seconds: i64) -> String {
-    let hours = seconds.max(0) / HOUR;
-    if hours < 48 {
-        format!("{hours} hours")
-    } else {
-        format!("{} days", seconds / DAY)
+        Age::At(at) => {
+            let seconds = now - at;
+            let hours = seconds.max(0) / HOUR;
+            if hours < 48 {
+                t!("common-why-old-hours", hours = hours)
+            } else {
+                t!("common-why-old-days", days = seconds / DAY)
+            }
+        }
+        Age::NotRead => t!("common-why-old-never-read"),
+        Age::Off => t!("common-why-old"),
     }
 }
 
@@ -327,6 +329,27 @@ mod tests {
     use crate::view::fixtures::{price, row};
 
     const NOW: i64 = 1_800_000_000;
+
+    #[test]
+    fn an_age_reads_in_spanish_in_the_order_of_spanish() {
+        crate::i18n::set("es-ES");
+        let ages = [
+            age_label(Some(NOW - 3 * HOUR), NOW),
+            age_label(Some(NOW - 9 * DAY), NOW),
+            duration_label(DAY + HOUR),
+            why_old(&[account("steam", Some(NOW - 26 * HOUR))], &[], NOW),
+        ];
+        crate::i18n::set("en");
+        assert_eq!(
+            ages,
+            [
+                "hace 3 h",
+                "hace 9 días",
+                "1 día",
+                "la biblioteca llevaba 26 horas sin sincronizarse",
+            ]
+        );
+    }
 
     fn account(store: &'static str, last_sync_at: Option<i64>) -> AccountView {
         AccountView {

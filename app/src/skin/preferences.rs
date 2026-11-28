@@ -1,5 +1,5 @@
-//! The mode and the skin that the user selected, and whether old data updates
-//! itself.
+//! The mode, the skin and the language that the user selected, and whether
+//! old data updates itself.
 //!
 //! They live in `preferences.json`, in the data directory, beside
 //! `library.db`. They are not library data: they say how this installation
@@ -19,6 +19,7 @@ use serde_json::Value;
 
 use super::format::Skin;
 use super::user::{SkinKey, UserSkinSet, resolve, theme_for};
+use crate::i18n::LanguagePreference;
 use crate::ui::theme::{Mode, Theme};
 
 /// The name of the file, inside the data directory.
@@ -48,12 +49,12 @@ impl ThemePreference {
         }
     }
 
-    /// The text of the selector.
-    pub fn label(self) -> &'static str {
+    /// The text of the selector, in the active language.
+    pub fn label(self) -> String {
         match self {
-            Self::Light => "Light",
-            Self::Dark => "Dark",
-            Self::System => "System",
+            Self::Light => t!("utilities-theme-light"),
+            Self::Dark => t!("utilities-theme-dark"),
+            Self::System => t!("utilities-theme-system"),
         }
     }
 }
@@ -71,6 +72,11 @@ pub struct Preferences {
     /// not Luna, which was automatic before it. It is local to the
     /// installation, as the theme, and the export does not carry it.
     pub auto_sync: bool,
+    /// The language of the interface: what the system says, or one
+    /// language. It is local to the installation, as the theme, and the
+    /// export does not carry it. See the plan
+    /// `.agents/plans/0013-languages/plan.html`.
+    pub language: LanguagePreference,
 }
 
 impl Default for Preferences {
@@ -79,6 +85,7 @@ impl Default for Preferences {
             theme: ThemePreference::System,
             skin: SkinKey::Default.to_string(),
             auto_sync: true,
+            language: LanguagePreference::System,
         }
     }
 }
@@ -110,6 +117,9 @@ impl Preferences {
         }
         if let Some(auto_sync) = data.get("auto_sync").and_then(Value::as_bool) {
             preferences.auto_sync = auto_sync;
+        }
+        if let Some(language) = data.get("language").and_then(Value::as_str) {
+            preferences.language = LanguagePreference::parse(language);
         }
         preferences
     }

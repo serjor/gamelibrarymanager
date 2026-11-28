@@ -19,7 +19,8 @@ That means:
   contradict each other on the same screen.
 
 Formatting belongs to the interface and to one function, `money`, which uses the
-currency of the price and the language of the application.
+currency of the price and the active language: its catalogue gives the
+separators and where the symbol goes (`money-with-symbol`).
 
 ## 🏆 Benefits
 
@@ -29,8 +30,8 @@ currency of the price and the language of the application.
 - Comparing, ordering and summing prices is integer arithmetic, exact and cheap.
 - A price with its currency cannot be painted in the wrong one by accident: the
   formatter has no default currency to fall back to.
-- One formatting function means one place to change the day the application
-  speaks another language.
+- One formatting function is one place for each language. Spanish of Spain
+  needed no change to the code: its catalogue writes `15,99 €`.
 
 ## 👀 Examples
 

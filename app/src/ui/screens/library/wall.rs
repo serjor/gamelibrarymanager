@@ -60,7 +60,7 @@ pub(super) fn rows_for(games: usize, columns: usize) -> usize {
 /// owned copy here left every store.
 pub(super) fn tile_line(row: &LibraryRow) -> String {
     if row.owned_stores.is_empty() {
-        "Not in a store".to_owned()
+        t!("library-not-in-a-store")
     } else {
         row.owned_stores.join(" · ")
     }
@@ -198,7 +198,7 @@ impl LibraryScreen {
         let below: AnyElement = if is_no_longer_in_store(game) {
             div()
                 .flex()
-                .child(gone_badge("Not in a store", cx))
+                .child(gone_badge(t!("library-not-in-a-store"), cx))
                 .into_any_element()
         } else {
             div()

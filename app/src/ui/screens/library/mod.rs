@@ -38,14 +38,17 @@ use storage::repositories::LibraryRow;
 use crate::ui::app::Escape;
 use crate::ui::data::Data;
 use crate::ui::kit::{InputEvent, Select, SelectEvent, SelectOption, TextInput, hint};
-use crate::ui::screens::game_detail::{DetailEvent, GameDetail, Presentation};
+use crate::ui::language::ActiveLanguage;
+use crate::ui::screens::game_detail::{
+    DetailEvent, GameDetail, Presentation, status_key, status_options,
+};
 use crate::ui::theme::{Colours, E_1, E_2, E_3, E_4, E_5, E_7, T_L, T_S, T_XS, theme};
 use crate::view::filters::{
     Availability, FacetCounts, Filters, HaveSummary, Played, StatusFilter, apply_filters,
     collect_genres, facet_counts, have_summary, in_what_i_have,
 };
 use crate::view::sort::{Sort, SortField, sort_positions};
-use crate::view::status::status_label;
+use crate::view::status::{STATUSES, status_label};
 
 use bulk::Bulk;
 use selection::Selection;
@@ -90,15 +93,22 @@ pub enum View {
     Wall,
 }
 
-/// The choices of the filter by status. "Not marked" is a question of its
-/// own: it is not "any status", which is no filter.
-const STATUS_FILTERS: [(&str, &str); 5] = [
-    ("backlog", "Backlog"),
-    ("playing", "Playing"),
-    ("finished", "Finished"),
-    ("abandoned", "Abandoned"),
-    ("unset", "Not marked"),
-];
+/// The choices of the filter by status: "Any status", the four statuses and
+/// "Not marked". "Not marked" is a question of its own: it is not "any
+/// status", which is no filter.
+fn status_filter_options() -> Vec<SelectOption> {
+    std::iter::once(SelectOption::new("", t!("library-filter-any-status")))
+        .chain(
+            STATUSES
+                .into_iter()
+                .map(|status| SelectOption::new(status_key(status), status_label(status))),
+        )
+        .chain(std::iter::once(SelectOption::new(
+            "unset",
+            t!("library-filter-not-marked"),
+        )))
+        .collect()
+}
 
 fn status_filter_from(value: &str) -> Option<StatusFilter> {
     match value {
@@ -170,28 +180,16 @@ pub fn gone_badge(text: impl Into<SharedString>, cx: &App) -> Div {
 /// The text of the empty card of "What I have" when the library has wishes and
 /// no owned record: the wishes are in "On sale".
 pub(crate) fn wishes_elsewhere(wishes: usize) -> Option<String> {
-    match wishes {
-        0 => None,
-        1 => Some("You own no game here yet. Your 1 wish is in \"On sale\".".to_owned()),
-        n => Some(format!(
-            "You own no game here yet. Your {n} wishes are in \"On sale\"."
-        )),
-    }
+    (wishes > 0).then(|| t!("library-wishes-elsewhere", count = wishes))
 }
 
 /// The card that says why the view has no game, and what to do next.
 fn empty_state(total: usize, wishes: usize, cx: &App) -> Div {
     let theme = theme(cx);
     let (title, text) = if total == 0 {
-        (
-            "Your library is empty",
-            "Synchronise a store to bring your owned games into this archive.",
-        )
+        (t!("library-empty-title"), t!("library-empty-text"))
     } else {
-        (
-            "No games match this filter",
-            "No game agrees with your filter.",
-        )
+        (t!("library-no-match-title"), t!("library-no-match-text"))
     };
     div()
         .debug_selector(|| "library-empty".to_owned())
@@ -217,7 +215,7 @@ fn empty_state(total: usize, wishes: usize, cx: &App) -> Div {
         )
         .child(hint(text, cx))
         .when(total > 0, |card| {
-            card.child(hint("Change or clear a filter to see more games.", cx))
+            card.child(hint(t!("library-no-match-hint"), cx))
         })
         .when_some(
             (total == 0).then(|| wishes_elsewhere(wishes)).flatten(),
@@ -273,22 +271,11 @@ impl LibraryScreen {
     pub fn new(data: Entity<Data>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder("Filter these titles")
+                .placeholder(t!("library-search-placeholder"))
                 .named("library-search")
         });
-        let status_select = cx.new(|_| {
-            Select::new(
-                std::iter::once(SelectOption::new("", "Any status"))
-                    .chain(
-                        STATUS_FILTERS
-                            .iter()
-                            .map(|(value, label)| SelectOption::new(*value, *label)),
-                    )
-                    .collect(),
-                "",
-            )
-            .named("library-status")
-        });
+        let status_select =
+            cx.new(|_| Select::new(status_filter_options(), "").named("library-status"));
         let genre_select = cx.new(|_| Select::new(genre_options(&[]), "").named("library-genre"));
 
         let subscriptions = vec![
@@ -312,6 +299,8 @@ impl LibraryScreen {
                 let genre = (!value.is_empty()).then(|| value.to_string());
                 this.change_filters(cx, |filters| filters.genre = genre);
             }),
+            // The choices of the selects are text kept in state.
+            cx.observe_global::<ActiveLanguage>(|this, cx| this.relabel(cx)),
         ];
 
         // A first guess of the width of the wall, so that the first frame does
@@ -348,6 +337,23 @@ impl LibraryScreen {
 
     pub fn view(&self) -> View {
         self.view
+    }
+
+    /// Writes the choices of the selects again in the active language.
+    fn relabel(&mut self, cx: &mut Context<Self>) {
+        self.search.update(cx, |search, cx| {
+            search.set_placeholder(t!("library-search-placeholder"), cx)
+        });
+        self.status_select.update(cx, |select, cx| {
+            select.set_options(status_filter_options(), cx)
+        });
+        let genres = genre_options(&self.genres);
+        self.genre_select
+            .update(cx, |select, cx| select.set_options(genres, cx));
+        self.bulk
+            .status
+            .update(cx, |select, cx| select.set_options(status_options(), cx));
+        cx.notify();
     }
 
     /// Makes the lists again if the rows changed. The lists hold positions,
@@ -573,7 +579,7 @@ impl LibraryScreen {
             )
             .child(hint(self.summary.detail(), cx));
 
-        let view_button = |view: View, id: &'static str, label: &'static str| {
+        let view_button = |view: View, id: &'static str, label: String| {
             let on = self.view == view;
             let hover = colours.surface_accent;
             div()
@@ -608,8 +614,16 @@ impl LibraryScreen {
             .border_color(colours.border)
             .bg(colours.surface)
             .overflow_hidden()
-            .child(view_button(View::Wall, "view-wall", "Wall"))
-            .child(view_button(View::Table, "view-table", "Table"));
+            .child(view_button(
+                View::Wall,
+                "view-wall",
+                t!("library-view-wall"),
+            ))
+            .child(view_button(
+                View::Table,
+                "view-table",
+                t!("library-view-table"),
+            ));
 
         div()
             .flex()
@@ -631,7 +645,7 @@ impl LibraryScreen {
                             .text_size(T_S)
                             .text_color(colours.text_muted)
                             .whitespace_nowrap()
-                            .child(format!("Showing {}", self.visible.len())),
+                            .child(t!("library-showing", count = self.visible.len())),
                     )
                     .child(views),
             )
@@ -646,12 +660,12 @@ impl LibraryScreen {
         let filters = &self.filters;
         let facets = &self.facets;
 
-        let group = |title: &'static str| {
+        let group = |title: String| {
             div()
                 .flex()
                 .flex_col()
                 .gap(E_1)
-                .child(filter_label(title, cx))
+                .child(filter_label(&title, cx))
         };
         let line = |id: SharedString, label: String, count: usize, on: bool| {
             let hover = colours.surface_accent;
@@ -677,7 +691,7 @@ impl LibraryScreen {
                 .child(count.to_string())
         };
 
-        let mut stores = group("Store");
+        let mut stores = group(t!("library-facet-store"));
         for (store, count) in &facets.stores {
             let on = filters.store.as_deref() == Some(store.as_str());
             let value = store.clone();
@@ -695,18 +709,18 @@ impl LibraryScreen {
             );
         }
 
-        let mut played = group("Played · from Steam");
+        let mut played = group(t!("library-facet-played"));
         for (at, value) in Played::ALL.into_iter().enumerate() {
             let label = match value {
-                Played::Played => "Played",
-                Played::NeverPlayed => "Never played",
-                Played::NoData => "No data",
+                Played::Played => t!("library-facet-played-yes"),
+                Played::NeverPlayed => t!("library-facet-played-never"),
+                Played::NoData => t!("library-facet-played-no-data"),
             };
             let on = filters.played == Some(value);
             played = played.child(
                 line(
                     SharedString::from(format!("facet-played-{at}")),
-                    label.to_owned(),
+                    label,
                     facets.played[at],
                     on,
                 )
@@ -716,18 +730,15 @@ impl LibraryScreen {
                 })),
             );
         }
-        played = played.child(hint(
-            "Only Steam reports hours. \"No data\" is not \"never played\".",
-            cx,
-        ));
+        played = played.child(hint(t!("library-facet-played-hint"), cx));
 
         let duplicates_on = filters.duplicates;
         let gone_on = filters.availability == Some(Availability::Gone);
-        let copies = group("Copies")
+        let copies = group(t!("library-facet-copies"))
             .child(
                 line(
                     "facet-duplicates".into(),
-                    "In more than one store".to_owned(),
+                    t!("library-facet-duplicates"),
                     facets.duplicates,
                     duplicates_on,
                 )
@@ -738,7 +749,7 @@ impl LibraryScreen {
             .child(
                 line(
                     "facet-gone".into(),
-                    "No longer in a store".to_owned(),
+                    t!("library-facet-gone"),
                     facets.gone,
                     gone_on,
                 )
@@ -748,7 +759,7 @@ impl LibraryScreen {
                 })),
             );
 
-        let mut genres = group("Genre");
+        let mut genres = group(t!("library-facet-genre"));
         for (genre, count) in facets.genres.iter().take(3) {
             let on = filters.genre.as_deref() == Some(genre.as_str());
             let value = genre.clone();
@@ -770,11 +781,11 @@ impl LibraryScreen {
         }
 
         let marked_on = filters.marked;
-        let marks = group("Your marks")
+        let marks = group(t!("library-facet-marks"))
             .child(
                 line(
                     "facet-marked".into(),
-                    "With a status, a rating or a note".to_owned(),
+                    t!("library-facet-marked"),
                     facets.marked,
                     marked_on,
                 )
@@ -800,7 +811,7 @@ impl LibraryScreen {
 }
 
 fn genre_options(genres: &[String]) -> Vec<SelectOption> {
-    std::iter::once(SelectOption::new("", "Any genre"))
+    std::iter::once(SelectOption::new("", t!("library-filter-any-genre")))
         .chain(
             genres
                 .iter()
@@ -817,7 +828,7 @@ fn align_end(mut piece: Div) -> Div {
 }
 
 /// The name of a filter, above its field.
-fn filter_label(text: &'static str, cx: &App) -> Div {
+fn filter_label(text: &str, cx: &App) -> Div {
     div()
         .text_size(T_XS)
         .font_weight(FontWeight::BOLD)
