@@ -23,7 +23,7 @@ use gpui::{
 use storage::Database;
 
 use crate::state::{AppState, SERVICE};
-use app::{AppView, Escape, FocusNext, FocusPrevious};
+use app::{AppView, Escape, FocusNext, FocusPrevious, FocusQuestion};
 use backend::Backend;
 use theme::{Mode, Theme};
 
@@ -77,8 +77,10 @@ pub fn run() {
         }
         kit::text_input::bind_keys(cx);
         screens::library::bind_keys(cx);
+        screens::ask::bind_keys(cx);
         cx.bind_keys([
             KeyBinding::new("escape", Escape, None),
+            KeyBinding::new("secondary-l", FocusQuestion, None),
             KeyBinding::new("tab", FocusNext, None),
             KeyBinding::new("shift-tab", FocusPrevious, None),
         ]);

@@ -70,6 +70,11 @@ pub enum InputEvent {
     Changed,
     /// Enter, in a field of one line.
     Submitted,
+    /// The up arrow, in a field of one line. There is no line to go up to, and
+    /// the screen can move in a list under the field.
+    Up,
+    /// The down arrow, in a field of one line.
+    Down,
 }
 
 /// What stands in place of each character of a hidden field.
@@ -172,11 +177,19 @@ impl TextInput {
     }
 
     fn up(&mut self, _: &Up, _: &mut Window, cx: &mut Context<Self>) {
-        self.move_vertically(-1., cx);
+        if self.multiline {
+            self.move_vertically(-1., cx);
+        } else {
+            cx.emit(InputEvent::Up);
+        }
     }
 
     fn down(&mut self, _: &Down, _: &mut Window, cx: &mut Context<Self>) {
-        self.move_vertically(1., cx);
+        if self.multiline {
+            self.move_vertically(1., cx);
+        } else {
+            cx.emit(InputEvent::Down);
+        }
     }
 
     /// One line up or down, at the same distance from the left edge.
@@ -923,5 +936,77 @@ impl Render for TextInput {
 impl Focusable for TextInput {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use gpui::{TestAppContext, VisualTestContext};
+
+    use super::*;
+    use crate::ui::testing::{draw, init};
+
+    fn field(
+        multiline: bool,
+        cx: &mut TestAppContext,
+    ) -> (
+        gpui::WindowHandle<TextInput>,
+        Entity<TextInput>,
+        Rc<RefCell<Vec<InputEvent>>>,
+    ) {
+        cx.update(bind_keys);
+        let window = cx.add_window(|_, cx| {
+            let input = TextInput::new(cx).with_text("one\ntwo");
+            if multiline { input.multiline() } else { input }
+        });
+        let input = window.root(cx).expect("the field");
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let seen = events.clone();
+        cx.update(|cx| {
+            cx.subscribe(&input, move |_, event: &InputEvent, _| {
+                seen.borrow_mut().push(event.clone())
+            })
+            .detach();
+        });
+        window
+            .update(cx, |input, window, cx| {
+                window.focus(&input.focus_handle(cx))
+            })
+            .expect("the window");
+        draw(cx, window.into());
+        (window, input, events)
+    }
+
+    #[gpui::test]
+    fn a_field_of_one_line_sends_up_and_down(cx: &mut TestAppContext) {
+        let _dir = init(cx);
+        let (window, input, events) = field(false, cx);
+        let before = input.read_with(cx, |input, _| input.cursor_offset());
+
+        let mut vcx = VisualTestContext::from_window(window.into(), cx);
+        vcx.simulate_keystrokes("down up");
+
+        assert_eq!(*events.borrow(), [InputEvent::Down, InputEvent::Up]);
+        // The cursor does not move: there is no line to move to.
+        assert_eq!(
+            input.read_with(&vcx, |input, _| input.cursor_offset()),
+            before
+        );
+    }
+
+    #[gpui::test]
+    fn a_field_of_lines_moves_the_cursor_and_sends_nothing(cx: &mut TestAppContext) {
+        let _dir = init(cx);
+        let (window, input, events) = field(true, cx);
+        let at_end = input.read_with(cx, |input, _| input.cursor_offset());
+
+        let mut vcx = VisualTestContext::from_window(window.into(), cx);
+        vcx.simulate_keystrokes("up");
+
+        assert!(events.borrow().is_empty());
+        assert!(input.read_with(&vcx, |input, _| input.cursor_offset()) < at_end);
     }
 }

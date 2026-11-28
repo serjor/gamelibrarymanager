@@ -89,6 +89,22 @@ fn by_last_played(a: &LibraryRow, b: &LibraryRow) -> Ordering {
     }
 }
 
+/// How many covers the shelf "Lately on Steam" of the home shows.
+pub const LATELY: usize = 5;
+
+/// The shelf "Lately on Steam" of the home: the records with a live owned copy
+/// and a last time played, the most recent first, [`LATELY`] at most.
+///
+/// No status is in the rule: the home must not depend on data that the user
+/// writes. Only Steam publishes the last time played, thus a game of GOG or of
+/// Epic is not on it, and a record with no live copy is not on it either (see
+/// `docs/ui/record-with-no-live-copy.md`).
+pub fn lately_on_steam(rows: &[LibraryRow]) -> Vec<usize> {
+    let mut found = select(rows, |row| row.last_played_at.is_some(), by_last_played);
+    found.truncate(LATELY);
+    found
+}
+
 /// The positions of the owned rows that pass `keep`, in the order of `order`.
 fn select(
     rows: &[LibraryRow],
@@ -228,7 +244,7 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
-    use crate::view::fixtures::{row, titles};
+    use crate::view::fixtures::{row, titles, wished};
 
     /// A fixed moment: the rules divide at "six months ago".
     const NOW: i64 = 1_760_000_000;
@@ -422,5 +438,43 @@ mod tests {
             featured(&[played("Started", 90, None)], NOW).map(|found| found.reason),
             Some("From the games that you have pending")
         );
+    }
+
+    #[test]
+    fn lately_on_steam_puts_the_most_recent_first_and_leaves_out_gog() {
+        let played = |title: &str, at: i64| LibraryRow {
+            last_played_at: Some(at),
+            ..row(title)
+        };
+        let gog = LibraryRow {
+            owned_stores: vec!["gog".to_owned()],
+            ..row("Only on GOG")
+        };
+        let mut rows = vec![gog, played("Old", 10), played("New", 30)];
+        rows.extend((0..5).map(|i| played(&format!("Middle {i}"), 20 - i)));
+
+        let shelf = lately_on_steam(&rows);
+
+        assert_eq!(shelf.len(), LATELY);
+        assert_eq!(
+            titles(&rows, &shelf),
+            ["New", "Middle 0", "Middle 1", "Middle 2", "Middle 3"]
+        );
+    }
+
+    #[test]
+    fn a_wished_or_gone_record_is_not_on_lately() {
+        let wished_one = LibraryRow {
+            last_played_at: Some(30),
+            ..wished("Wished")
+        };
+        let gone = LibraryRow {
+            owned_stores: Vec::new(),
+            last_played_at: Some(20),
+            ..row("Gone")
+        };
+        let rows = [wished_one, gone];
+
+        assert!(lately_on_steam(&rows).is_empty());
     }
 }

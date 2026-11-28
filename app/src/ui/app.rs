@@ -9,8 +9,8 @@ use std::path::PathBuf;
 
 use domain::StoreId;
 use gpui::{
-    AnyElement, App, Context, Entity, FocusHandle, FontWeight, PromptLevel, SharedString,
-    Subscription, Window, WindowAppearance, actions, div, prelude::*, px, relative,
+    AnyElement, App, Context, Entity, FocusHandle, Focusable, FontWeight, PromptLevel,
+    SharedString, Subscription, Window, WindowAppearance, actions, div, prelude::*, px, relative,
 };
 
 use crate::commands::export::ExportFormat;
@@ -22,10 +22,11 @@ use crate::skin::{
     missing_skin_notice, skin_choices,
 };
 use crate::ui::backend::Backend;
-use crate::ui::data::{Data, Operation, store_name};
+use crate::ui::data::{Data, Operation, seconds_now, store_name};
 use crate::ui::kit::{
     self, Button, Select, SelectEvent, SelectOption, card, heading, hint, kicker, modal,
 };
+use crate::ui::screens::ask::{AskEvent, AskScreen};
 use crate::ui::screens::library::LibraryScreen;
 use crate::ui::screens::review::ReviewScreen;
 use crate::ui::screens::setup::{SetupEvent, SetupScreen, SetupTarget, UnlockEvent, UnlockScreen};
@@ -37,7 +38,7 @@ use crate::view::family::family_label;
 use crate::view::format::date_time;
 use crate::view::luna::luna_catalogue_label;
 
-actions!(shell, [Escape, FocusNext, FocusPrevious]);
+actions!(shell, [Escape, FocusNext, FocusPrevious, FocusQuestion]);
 
 /// The stores that the application can read, with what connects each.
 const STORES: [(StoreId, SetupTarget); 3] = [
@@ -46,9 +47,10 @@ const STORES: [(StoreId, SetupTarget); 3] = [
     (StoreId::Epic, SetupTarget::Epic),
 ];
 
-/// The four places of the product.
+/// The places of the product.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
+    Ask,
     Library,
     Today,
     Wishlist,
@@ -56,10 +58,17 @@ pub enum Tab {
 }
 
 impl Tab {
-    const ALL: [Tab; 4] = [Tab::Library, Tab::Today, Tab::Wishlist, Tab::Review];
+    const ALL: [Tab; 5] = [
+        Tab::Ask,
+        Tab::Library,
+        Tab::Today,
+        Tab::Wishlist,
+        Tab::Review,
+    ];
 
     pub const fn label(self) -> &'static str {
         match self {
+            Tab::Ask => "Do I have it?",
             Tab::Library => "Library",
             Tab::Today => "Today",
             Tab::Wishlist => "Wishlist",
@@ -70,9 +79,16 @@ impl Tab {
 
 pub struct AppView {
     data: Entity<Data>,
-    /// It starts at the library and not at "Today": if the recommendation is
-    /// incorrect, it must not be the first thing that you see each day.
+    /// It starts at "Do I have it?", with the focus in the field. The moment
+    /// that costs money is the moment before a purchase, and the question is
+    /// that moment (plan 0012, which reopens "the window opens at the
+    /// library" of plan 0002 for this purpose only). The reason of 0002 not
+    /// to open at "Today" stays true and is respected: the home recommends no
+    /// game, it answers a question that the user asks.
     tab: Tab,
+    /// The field of the question got the focus the first time that the
+    /// workspace was drawn.
+    question_focused: bool,
     /// A setup screen opened on top of the library. None of them blocks the
     /// application: you go to them when you want.
     setup: Option<Entity<SetupScreen>>,
@@ -83,6 +99,7 @@ pub struct AppView {
     /// The user chose to start with a wishlist written by hand, and no store.
     local_start: bool,
     utilities_open: bool,
+    ask: Entity<AskScreen>,
     library: Entity<LibraryScreen>,
     today: Entity<TodayScreen>,
     wishlist: Entity<WishlistScreen>,
@@ -106,6 +123,7 @@ impl AppView {
         let data_dir = Backend::state(cx).data_dir().to_path_buf();
         let preferences = Preferences::load(&data_dir);
 
+        let ask = cx.new(|cx| AskScreen::new(data.clone(), window, cx));
         let library = cx.new(|cx| LibraryScreen::new(data.clone(), window, cx));
         let today = cx.new(|cx| TodayScreen::new(data.clone(), window, cx));
         let wishlist = cx.new(|cx| WishlistScreen::new(data.clone(), window, cx));
@@ -142,6 +160,10 @@ impl AppView {
             cx.subscribe(&unlock, |this, _, _: &UnlockEvent, cx| {
                 this.data.update(cx, |data, cx| data.load(cx));
             }),
+            cx.subscribe(&ask, |this, _, event: &AskEvent, cx| match event {
+                AskEvent::Review(_) => this.set_tab(Tab::Review, cx),
+                AskEvent::OnSale | AskEvent::AddWish(_) => this.set_tab(Tab::Wishlist, cx),
+            }),
             cx.subscribe_in(
                 &wishlist,
                 window,
@@ -174,12 +196,14 @@ impl AppView {
 
         let mut this = Self {
             data,
-            tab: Tab::Library,
+            tab: Tab::Ask,
+            question_focused: false,
             setup: None,
             first_setup,
             unlock,
             local_start: false,
             utilities_open: false,
+            ask,
             library,
             today,
             wishlist,
@@ -245,6 +269,14 @@ impl AppView {
             self.refresh_stale_luna(cx);
         }
         cx.notify();
+    }
+
+    /// Ctrl L: the question, from any screen, with the focus in its field.
+    pub fn focus_question(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.utilities_open = false;
+        self.set_tab(Tab::Ask, cx);
+        let field = self.ask.read(cx).field.read(cx).focus_handle(cx);
+        window.focus(&field);
     }
 
     fn open_setup(&mut self, target: SetupTarget, window: &mut Window, cx: &mut Context<Self>) {
@@ -547,6 +579,7 @@ impl AppView {
                     ),
             )
             .child(navigation)
+            .child(self.render_data_of(cx))
             .child(div().flex_1())
             .child(
                 Button::new("open-utilities", "Utilities").on_click(cx.listener(
@@ -556,6 +589,49 @@ impl AppView {
                     },
                 )),
             )
+    }
+
+    /// The block "Data of" of the rail: the four ages of what the answers
+    /// read. It is always there, also when the data is fresh, and it takes
+    /// the colour of a warning when an age is old or a store failed.
+    fn render_data_of(&self, cx: &App) -> impl IntoElement + use<> {
+        let colours = &theme(cx).colours;
+        let now = seconds_now();
+        let line = self.data.read(cx).date_line(now);
+        let colour = if line.old {
+            colours.status_backlog
+        } else {
+            colours.text_muted
+        };
+        let row = |name: &'static str, age: String| {
+            div()
+                .flex()
+                .justify_between()
+                .gap(E_3)
+                .child(div().text_color(colours.text).child(name))
+                .child(div().text_color(colour).child(age))
+        };
+        let mut block = div()
+            .debug_selector(|| "rail-data-of".into())
+            .flex()
+            .flex_col()
+            .gap(E_1)
+            .px(E_4)
+            .text_size(T_XS)
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(colours.text_muted)
+                    .child("DATA OF"),
+            )
+            .child(row("Library", line.library.label(now)))
+            .child(row("Prices", line.prices.label(now)))
+            .child(row("Family", line.family.label(now)))
+            .child(row("Luna", line.luna.label(now)));
+        for failed in &line.failed {
+            block = block.child(div().text_color(colour).child(failed.clone()));
+        }
+        block
     }
 
     fn render_header(&self, cx: &App) -> impl IntoElement + use<> {
@@ -735,6 +811,7 @@ impl AppView {
     fn render_workspace(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colours = theme(cx).colours.clone();
         let screen: AnyElement = match self.tab {
+            Tab::Ask => self.ask.clone().into_any_element(),
             Tab::Library => self.library.clone().into_any_element(),
             Tab::Today => self.today.clone().into_any_element(),
             Tab::Wishlist => self.wishlist.clone().into_any_element(),
@@ -1405,7 +1482,7 @@ pub fn brand_mark(cx: &App) -> impl IntoElement + use<> {
 }
 
 impl Render for AppView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme(cx).clone();
         let data = self.data.read(cx);
         let info = data.info.clone();
@@ -1424,6 +1501,9 @@ impl Render for AppView {
                     cx.propagate();
                 }
             }))
+            .on_action(
+                cx.listener(|this, _: &FocusQuestion, window, cx| this.focus_question(window, cx)),
+            )
             .on_action(|_: &FocusNext, window, _| window.focus_next())
             .on_action(|_: &FocusPrevious, window, _| window.focus_prev())
             .size_full()
@@ -1514,6 +1594,18 @@ impl Render for AppView {
             );
         }
 
+        // The first time that the workspace shows, the cursor goes to the
+        // field of the question.
+        if !self.question_focused {
+            self.question_focused = true;
+            if self.tab == Tab::Ask {
+                let ask = self.ask.clone();
+                cx.defer_in(window, move |_, window, cx| {
+                    let field = ask.read(cx).field.read(cx).focus_handle(cx);
+                    window.focus(&field);
+                });
+            }
+        }
         let rail = self.render_rail(cx);
         let workspace = self.render_workspace(cx);
         root.child(rail)
@@ -1604,5 +1696,70 @@ mod tests {
             view.data.update(cx, |data, cx| data.dismiss(cx))
         });
         view.read_with(cx, |view, cx| assert!(view.activity(cx).is_none()));
+    }
+
+    /// Whether the field of the question has the focus of the window.
+    fn field_focused(
+        view: &Entity<AppView>,
+        window: gpui::WindowHandle<AppView>,
+        cx: &mut TestAppContext,
+    ) -> bool {
+        let field = view.read_with(cx, |view, cx| {
+            view.ask.read(cx).field.read(cx).focus_handle(cx)
+        });
+        window
+            .update(cx, |_, window, _| field.is_focused(window))
+            .expect("the window")
+    }
+
+    #[gpui::test]
+    fn the_window_opens_at_the_question_with_the_focus_in_the_field(cx: &mut TestAppContext) {
+        let _dir = init(cx);
+        let window = cx.add_window(AppView::new);
+        let view = window.root(cx).expect("the root view");
+        wait_until(cx, |cx| {
+            view.read_with(cx, |view, cx| view.data.read(cx).info.is_some())
+        });
+        // An empty library shows the setup of Steam first; the way out of it
+        // shows the workspace.
+        view.update(cx, |view, cx| {
+            view.local_start = true;
+            cx.notify();
+        });
+        draw(cx, window.into());
+        cx.run_until_parked();
+
+        view.read_with(cx, |view, _| assert_eq!(view.tab, Tab::Ask));
+        assert_eq!(Tab::ALL[0], Tab::Ask);
+        assert!(field_focused(&view, window, cx));
+    }
+
+    #[gpui::test]
+    fn ctrl_l_brings_the_focus_back_from_another_tab(cx: &mut TestAppContext) {
+        let _dir = init(cx);
+        cx.update(|cx| {
+            cx.bind_keys([gpui::KeyBinding::new("secondary-l", FocusQuestion, None)]);
+        });
+        let window = cx.add_window(AppView::new);
+        let view = window.root(cx).expect("the root view");
+        wait_until(cx, |cx| {
+            view.read_with(cx, |view, cx| view.data.read(cx).info.is_some())
+        });
+        view.update(cx, |view, cx| {
+            view.local_start = true;
+            view.set_tab(Tab::Wishlist, cx);
+        });
+        draw(cx, window.into());
+        window
+            .update(cx, |view, window, _| window.focus(&view.focus))
+            .expect("the window");
+        assert!(!field_focused(&view, window, cx));
+
+        let mut vcx = gpui::VisualTestContext::from_window(window.into(), cx);
+        vcx.simulate_keystrokes("secondary-l");
+        draw(&mut vcx, window.into());
+
+        view.read_with(&vcx, |view, _| assert_eq!(view.tab, Tab::Ask));
+        assert!(field_focused(&view, window, &mut vcx));
     }
 }

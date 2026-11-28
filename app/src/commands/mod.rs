@@ -2,6 +2,7 @@
 //! translate types: the logic lives in the domain and adapter crates.
 
 pub mod export;
+pub mod lookup;
 pub mod luna;
 pub mod manual_wish;
 pub mod skins;

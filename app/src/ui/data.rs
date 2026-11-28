@@ -9,10 +9,11 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use domain::{ConnectorState, StoreId};
+use domain::{ConnectorState, FamilyApp, LunaOffer, StoreId};
 use gpui::{Context, Entity};
 use storage::repositories::{
-    ConnectorStateRepository, LibraryRepository, LibraryRow, PriceRepository, PriceRow,
+    ConnectorStateRepository, LibraryRepository, LibraryRow, LunaRepository, PriceRepository,
+    PriceRow, SteamFamilyRepository,
 };
 
 use crate::commands::export::ExportFormat;
@@ -24,6 +25,8 @@ use crate::login::{self, SteamFamilyView};
 use crate::state::AppState;
 use crate::sync::{SyncProgress, SyncReport};
 use crate::ui::backend::{self, ProgressSender};
+use crate::view::answer::Sources;
+use crate::view::freshness::{DateLine, date_line};
 use crate::view::luna::luna_is_stale;
 
 /// The long work that the application can do. Only one runs at a time, and the
@@ -88,6 +91,14 @@ struct Unlocked {
     prices: Vec<PriceRow>,
     luna: LunaView,
     steam_family: SteamFamilyView,
+    family_apps: Vec<FamilyApp>,
+    luna_catalog: Vec<LunaOffer>,
+}
+
+/// Seconds from the epoch, now. The rules of `crate::view` take the time as a
+/// parameter; the window reads the clock here.
+pub fn seconds_now() -> i64 {
+    time::OffsetDateTime::now_utc().unix_timestamp()
 }
 
 async fn read_all(state: Arc<AppState>) -> Result<Loaded, AppError> {
@@ -106,6 +117,8 @@ async fn read_all(state: Arc<AppState>) -> Result<Loaded, AppError> {
         prices: PriceRepository(&state.db).all().await?,
         luna: commands::luna::luna_settings(&state).await?,
         steam_family: login::steam_family_settings(&state).await?,
+        family_apps: SteamFamilyRepository(&state.db).apps().await?,
+        luna_catalog: LunaRepository(&state.db).catalog().await?,
     };
     Ok(Loaded {
         info,
@@ -129,6 +142,11 @@ pub struct Data {
     pub luna: Option<LunaView>,
     /// `None` until it loads. Its `settings` are `None` when the family is off.
     pub steam_family: Option<SteamFamilyView>,
+    /// All of the games that the Steam family can lend, not only the games of
+    /// the library: "Do I have it?" answers for a game that is in no row.
+    pub family_apps: Vec<FamilyApp>,
+    /// All of the Luna catalogue, for the same reason.
+    pub luna_catalog: Vec<LunaOffer>,
     /// Why the automatic read of Luna failed. It is a hint on the wishlist and
     /// not an error: the marks of the last catalogue stay.
     pub luna_notice: Option<String>,
@@ -142,7 +160,8 @@ pub struct Data {
     /// it does, the new copies of the report have no record and the strip says
     /// so.
     pub matched_after_sync: bool,
-    /// It grows each time `rows`, `prices` or `queue` change. A screen that
+    /// It grows each time `rows`, `prices`, `queue`, `family_apps` or
+    /// `luna_catalog` change. A screen that
     /// keeps a list made from them compares this number and makes the list
     /// again only when it moved.
     pub revision: u64,
@@ -179,6 +198,8 @@ impl Data {
         self.prices = rest.prices;
         self.luna = Some(rest.luna);
         self.steam_family = Some(rest.steam_family);
+        self.family_apps = rest.family_apps;
+        self.luna_catalog = rest.luna_catalog;
         self.revision += 1;
     }
 
@@ -200,6 +221,47 @@ impl Data {
         }
         self.revision += 1;
         cx.notify();
+    }
+
+    /// The lists that the answer to "Do I have it?" reads, as they are now.
+    pub fn sources(&self) -> Sources<'_> {
+        Sources {
+            rows: &self.rows,
+            queue: &self.queue,
+            family: &self.family_apps,
+            luna: &self.luna_catalog,
+            luna_site: self
+                .luna
+                .as_ref()
+                .and_then(|luna| luna.settings.as_ref())
+                .map(|settings| settings.site.as_str()),
+            prices: &self.prices,
+            reading: self.reading(),
+        }
+    }
+
+    /// The copies of the stores are being read: a synchronisation runs, or
+    /// the matching after it. A "not found" is then "not found — yet".
+    pub fn reading(&self) -> bool {
+        match self.busy {
+            Some(Operation::Sync) => true,
+            Some(Operation::Identity) => self.report.is_some(),
+            _ => false,
+        }
+    }
+
+    /// The four ages of the data, and the stores that failed.
+    pub fn date_line(&self, now: i64) -> DateLine {
+        date_line(
+            &self.accounts,
+            &self.connectors,
+            self.has_itad.then_some(self.prices.as_slice()),
+            self.steam_family
+                .as_ref()
+                .and_then(|family| family.settings.as_ref()),
+            self.luna.as_ref().and_then(|luna| luna.settings.as_ref()),
+            now,
+        )
     }
 
     /// The row of a game, if the library shows it.
@@ -604,5 +666,74 @@ impl Data {
                 cx.notify();
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use domain::{FamilyGroup, FamilyOwner, LunaCatalog};
+    use gpui::{AppContext, TestAppContext};
+    use time::OffsetDateTime;
+
+    use super::*;
+    use crate::ui::testing::{init, wait_until};
+
+    /// "Do I have it?" answers for games that are in no row: a read must carry
+    /// the whole list of the family and the whole catalogue of Luna, and not
+    /// only the marks on the rows.
+    #[gpui::test]
+    fn a_read_carries_the_lists_of_the_family_and_of_luna(cx: &mut TestAppContext) {
+        let _dir = init(cx);
+        let (state, runtime) =
+            cx.update(|cx| (backend::Backend::state(cx), backend::Backend::runtime(cx)));
+        runtime
+            .block_on(async {
+                let family = SteamFamilyRepository(&state.db);
+                family.enable().await?;
+                family
+                    .replace(
+                        &FamilyGroup::Member("1".to_owned()),
+                        &[FamilyApp {
+                            app_id: "10".to_owned(),
+                            title: "Orchard Signal".to_owned(),
+                            owners: vec![FamilyOwner {
+                                steam_id: "76561190000000001".to_owned(),
+                                name: Some("Ana".to_owned()),
+                            }],
+                            igdb_id: None,
+                        }],
+                        OffsetDateTime::now_utc(),
+                    )
+                    .await?;
+                let luna = LunaRepository(&state.db);
+                luna.set_country("ES", "luna.amazon.es").await?;
+                luna.replace_catalog(
+                    &LunaCatalog {
+                        territory: Some("ES".to_owned()),
+                        offers: vec![LunaOffer {
+                            product_id: "amzn1.adg.product.1".to_owned(),
+                            title: "Lanterns of Oru".to_owned(),
+                            path: "/game/lanterns-of-oru/B0".to_owned(),
+                            asin: Some("B0".to_owned()),
+                        }],
+                    },
+                    OffsetDateTime::now_utc(),
+                )
+                .await?;
+                Ok::<_, storage::StorageError>(())
+            })
+            .expect("the lists are written");
+
+        let data = cx.new(|_| Data::default());
+        data.update(cx, |data, cx| data.load(cx));
+        wait_until(cx, |cx| data.read_with(cx, |data, _| data.revision > 0));
+
+        data.read_with(cx, |data, _| {
+            assert!(data.rows.is_empty(), "no game of the library is needed");
+            let titles: Vec<&str> = data.family_apps.iter().map(|a| a.title.as_str()).collect();
+            assert_eq!(titles, ["Orchard Signal"]);
+            let offers: Vec<&str> = data.luna_catalog.iter().map(|o| o.title.as_str()).collect();
+            assert_eq!(offers, ["Lanterns of Oru"]);
+        });
     }
 }

@@ -569,6 +569,7 @@ impl WishlistScreen {
                         cx.notify();
                     }
                     InputEvent::Submitted => this.save_edit(wish_id, cx),
+                    InputEvent::Up | InputEvent::Down => {}
                 },
             ),
         ];

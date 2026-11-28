@@ -104,3 +104,37 @@ async fn a_command_that_goes_away_frees_the_right_and_the_flag() {
     );
     begin(&state).expect("and the next operation starts");
 }
+
+/// The question of "Do I have it?" about a price is not a long operation: it
+/// reads ITAD and writes nothing, thus a synchronisation that runs does not
+/// stop it. With the right held, it still goes as far as the key, and with no
+/// key it says so — not "busy".
+#[tokio::test]
+async fn a_price_lookup_does_not_take_the_guard() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let db = Database::open(&dir.path().join("library.db"))
+        .await
+        .expect("open the database");
+    let state = AppState::with_backend(
+        db,
+        dir.path().join("secrets.bin"),
+        secrets::Backend::Passphrase,
+    );
+    state
+        .unlock("a passphrase for the test")
+        .await
+        .expect("a new encrypted store opens");
+
+    let _running = begin(&state).expect("a long operation runs");
+    let result = gamelibrarymanager_lib::commands::lookup::price_for_title(
+        &state,
+        "Gloam Atlas".to_owned(),
+        None,
+    )
+    .await;
+
+    assert!(
+        matches!(result, Err(AppError::MissingItadCredentials)),
+        "the lookup takes no guard: {result:?}"
+    );
+}

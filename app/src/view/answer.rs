@@ -31,6 +31,7 @@ use storage::repositories::{LibraryRow, PriceRow};
 use super::filters::is_no_longer_in_store;
 use super::prices::has_pc_price;
 use super::text::{fold, folded};
+use super::wishlist::{SaleGroup, sale_groups};
 use crate::commands::ReviewItem;
 
 /// What the answer reads. Each field is a list that the window already holds.
@@ -653,6 +654,55 @@ fn looked_in(sources: &Sources<'_>) -> LookedIn {
         family: sources.family.len(),
         luna: sources.luna_site.map(|_| sources.luna.len()),
     }
+}
+
+/// What the home reports by itself, under the field: only facts that the
+/// application found, and no proposal of a game to play. Each list holds
+/// positions in the rows, in the order of "On sale".
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Found {
+    /// Wishes at their lowest price, with a price of today.
+    pub lowest: Vec<usize>,
+    /// Wishes that the Steam family or Luna gives.
+    pub without_buying: Vec<usize>,
+    /// Wishes of games that the user already owns.
+    pub already_yours: Vec<usize>,
+    /// Copies of the review queue: they count as owned until they are checked.
+    pub to_check: usize,
+}
+
+impl Found {
+    /// Nothing to report: the panel says "Nothing to do".
+    pub fn is_empty(&self) -> bool {
+        self.lowest.is_empty()
+            && self.without_buying.is_empty()
+            && self.already_yours.is_empty()
+            && self.to_check == 0
+    }
+}
+
+/// The four lines of the panel "Found by itself", from the groups of "On
+/// sale" and the review queue. `now` is in seconds from the epoch.
+pub fn found_by_itself(
+    rows: &[LibraryRow],
+    prices: &[PriceRow],
+    queue: &[ReviewItem],
+    now: i64,
+) -> Found {
+    let mut found = Found {
+        to_check: queue.len(),
+        ..Found::default()
+    };
+    for group in sale_groups(rows, prices, "", now) {
+        let games = group.wishes.iter().map(|wish| wish.game);
+        match group.group {
+            SaleGroup::LowestNow => found.lowest.extend(games),
+            SaleGroup::WithoutBuying => found.without_buying.extend(games),
+            SaleGroup::AlreadyYours => found.already_yours.extend(games),
+            SaleGroup::Discounted | SaleGroup::FullPrice | SaleGroup::NoPrice => {}
+        }
+    }
+    found
 }
 
 /// How many rows the list under the field shows, at most. Eight fit above the
@@ -1481,5 +1531,61 @@ mod tests {
         let found = world.ask("Game");
         assert_eq!(found.close.len(), 1000);
         assert_eq!(found.verdict, Verdict::Check);
+    }
+
+    #[test]
+    fn found_by_itself_counts_the_four_lines() {
+        let lowest = wished("Kestrel Point");
+        let borrow = LibraryRow {
+            steam_family: Some(domain::FamilyMark {
+                app_id: "1".to_owned(),
+                title: "Orchard Signal".to_owned(),
+                owners: vec!["Ana".to_owned()],
+                url: "https://store.steampowered.com/app/1".to_owned(),
+            }),
+            ..wished("Orchard Signal")
+        };
+        let yours = LibraryRow {
+            owned_stores: vec!["gog".to_owned()],
+            ..wished("Saltmarsh")
+        };
+        let full = wished("Full price");
+        let now = 1_800_000_000;
+        let prices = [
+            PriceRow {
+                amount: 749,
+                low_all_time: Some(749),
+                captured_at: now - 60,
+                ..price(&lowest)
+            },
+            PriceRow {
+                cut: 0,
+                captured_at: now - 60,
+                ..price(&full)
+            },
+        ];
+        let rows = vec![lowest, borrow, yours, full, row("Owned only")];
+        let queue = [
+            queued("A", "epic", EntryKind::Owned),
+            queued("B", "steam", EntryKind::Wishlist),
+        ];
+
+        let found = found_by_itself(&rows, &prices, &queue, now);
+
+        assert_eq!(titles(&rows, &found.lowest), ["Kestrel Point"]);
+        assert_eq!(titles(&rows, &found.without_buying), ["Orchard Signal"]);
+        assert_eq!(titles(&rows, &found.already_yours), ["Saltmarsh"]);
+        assert_eq!(found.to_check, 2);
+        assert!(!found.is_empty());
+    }
+
+    #[test]
+    fn nothing_found_is_nothing_to_do() {
+        let rows = [row("Hades"), wished("At full price")];
+
+        let found = found_by_itself(&rows, &[], &[], 1_800_000_000);
+
+        assert_eq!(found, Found::default());
+        assert!(found.is_empty());
     }
 }

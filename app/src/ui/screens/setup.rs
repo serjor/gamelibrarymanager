@@ -254,6 +254,7 @@ impl SetupScreen {
             cx.subscribe(&first, |this, _, event, cx| match event {
                 InputEvent::Changed => cx.notify(),
                 InputEvent::Submitted => this.submit(cx),
+                InputEvent::Up | InputEvent::Down => {}
             }),
             cx.subscribe(&second, |this, input, event, cx| match event {
                 InputEvent::Changed => {
@@ -265,6 +266,7 @@ impl SetupScreen {
                     cx.notify();
                 }
                 InputEvent::Submitted => this.submit(cx),
+                InputEvent::Up | InputEvent::Down => {}
             }),
         ];
 
@@ -624,6 +626,7 @@ impl UnlockScreen {
         let subscription = cx.subscribe(&passphrase, |this, _, event, cx| match event {
             InputEvent::Changed => cx.notify(),
             InputEvent::Submitted => this.submit(cx),
+            InputEvent::Up | InputEvent::Down => {}
         });
         Self {
             passphrase,

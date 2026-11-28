@@ -16,6 +16,7 @@ pub mod artwork;
 pub mod family;
 pub mod filters;
 pub mod format;
+pub mod freshness;
 pub mod luna;
 pub mod prices;
 pub mod shelves;
