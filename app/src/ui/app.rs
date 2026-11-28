@@ -30,7 +30,6 @@ use crate::ui::screens::ask::{AskEvent, AskScreen};
 use crate::ui::screens::library::LibraryScreen;
 use crate::ui::screens::review::ReviewScreen;
 use crate::ui::screens::setup::{SetupEvent, SetupScreen, SetupTarget, UnlockEvent, UnlockScreen};
-use crate::ui::screens::today::TodayScreen;
 use crate::ui::screens::wishlist::{WishlistEvent, WishlistScreen};
 use crate::ui::theme::{E_1, E_2, E_3, E_4, E_5, E_6, E_7, T_BASE, T_M, T_S, T_XS, Theme, theme};
 use crate::view::activity::{Activity, ActivityInput, ActivityState, WORKING, activity};
@@ -55,19 +54,17 @@ pub enum Tab {
     Ask,
     OnSale,
     Have,
-    Today,
     Review,
 }
 
 impl Tab {
-    const ALL: [Tab; 5] = [Tab::Ask, Tab::OnSale, Tab::Have, Tab::Today, Tab::Review];
+    const ALL: [Tab; 4] = [Tab::Ask, Tab::OnSale, Tab::Have, Tab::Review];
 
     pub const fn label(self) -> &'static str {
         match self {
             Tab::Ask => "Do I have it?",
             Tab::OnSale => "On sale",
             Tab::Have => "What I have",
-            Tab::Today => "Today",
             Tab::Review => "Review",
         }
     }
@@ -79,8 +76,8 @@ pub struct AppView {
     /// that costs money is the moment before a purchase, and the question is
     /// that moment (plan 0012, which reopens "the window opens at the
     /// library" of plan 0002 for this purpose only). The reason of 0002 not
-    /// to open at "Today" stays true and is respected: the home recommends no
-    /// game, it answers a question that the user asks.
+    /// to open at the screen that proposed a game stays true and is respected:
+    /// the home recommends no game, it answers a question that the user asks.
     tab: Tab,
     /// The field of the question got the focus the first time that the
     /// workspace was drawn.
@@ -99,7 +96,6 @@ pub struct AppView {
     utilities_open: bool,
     ask: Entity<AskScreen>,
     library: Entity<LibraryScreen>,
-    today: Entity<TodayScreen>,
     wishlist: Entity<WishlistScreen>,
     review: Entity<ReviewScreen>,
     preferences: Preferences,
@@ -123,7 +119,6 @@ impl AppView {
 
         let ask = cx.new(|cx| AskScreen::new(data.clone(), window, cx));
         let library = cx.new(|cx| LibraryScreen::new(data.clone(), window, cx));
-        let today = cx.new(|cx| TodayScreen::new(data.clone(), window, cx));
         let wishlist = cx.new(|cx| WishlistScreen::new(data.clone(), window, cx));
         let review = cx.new(|cx| ReviewScreen::new(data.clone(), window, cx));
         let first_setup = cx.new(|cx| SetupScreen::new(SetupTarget::Steam, false, window, cx));
@@ -218,7 +213,6 @@ impl AppView {
             utilities_open: false,
             ask,
             library,
-            today,
             wishlist,
             review,
             preferences,
@@ -869,7 +863,6 @@ impl AppView {
         let screen: AnyElement = match self.tab {
             Tab::Ask => self.ask.clone().into_any_element(),
             Tab::Have => self.library.clone().into_any_element(),
-            Tab::Today => self.today.clone().into_any_element(),
             Tab::OnSale => self.wishlist.clone().into_any_element(),
             Tab::Review => self.review.clone().into_any_element(),
         };

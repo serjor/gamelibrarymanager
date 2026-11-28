@@ -6,5 +6,4 @@ pub mod game_detail;
 pub mod library;
 pub mod review;
 pub mod setup;
-pub mod today;
 pub mod wishlist;

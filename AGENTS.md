@@ -68,8 +68,7 @@ Before you write code, read also:
   start, and an automatic synchronisation does not show the Steam sign in of
   `0010`. It lists the decisions that it made for the owner.
 
-The plans up to `0011` are done. The plan `0012` is agreed and not started.
-The decisions of all of them are closed.
+The plans up to `0012` are done. The decisions of all of them are closed.
 
 ## Conventions
 
@@ -104,6 +103,8 @@ The decisions of all of them are closed.
 | --- | --- |
 | [A use case runs on Tokio, and its result comes back to the window thread](docs/shell/use-cases-run-on-tokio.md) | One Tokio runtime in `ui::backend::Backend`, and one way to it: `backend::run`. No screen calls Tokio, and nothing blocks the thread of the window. |
 | [A login window runs in a process of its own](docs/shell/login-windows-run-in-their-own-process.md) | The same binary with `--login-window`: no library, no store of secrets, no secret as an argument, and one line of answer. A process that stops with no answer is a failure, not a cancel. |
+| [A question about a game keeps nothing](docs/shell/a-question-about-a-game-keeps-nothing.md) | The price that "Do I have it?" asks for a game that is not wished writes nothing and takes no guard; its body takes no handle to the library. |
+| [Old data refreshes itself, one operation at a time](docs/shell/old-data-refreshes-itself-one-operation-at-a-time.md) | At the start and each hour: the synchronisation, its matching, the prices, then Luna, each with its own guard, one attempt for each period, no window that opens by itself, and one switch. |
 | [Every address that the interface opens goes through an allow-list](docs/shell/links-go-through-an-allow-list.md) | `ui::links::open` opens exact pages and page prefixes that end after a path, and nothing else. Data of another person does not decide what the system opens, and a refusal is said. |
 | [What the web view needs from the environment goes in `main.rs`](docs/shell/prepare-the-webview-before-gtk-starts.md) | Before GTK starts and before the branch to the login window, behind a platform `cfg` and with respect for what the environment already gives. In a development script it corrects only the machine of the programmer. |
 | [A script in a store login window runs on one page and carries no logic](docs/shell/scripts-in-a-login-window.md) | You read the page of a store only where it gives the code, with no logic inside the script and with no command given to it. |
@@ -117,7 +118,9 @@ The decisions of all of them are closed.
 | [No element declares a colour: all of them come from the tokens](docs/ui/tokens-as-the-only-source-of-colour.md) | The palette and its dark variant are defined one time, in `colour_tokens!`, and an element reads `theme(cx).colours`. No literal values in a screen or in the kit, no named colours of GPUI, and no colours derived from a token. A reviewer enforces it. |
 | [One state for the two view modes: the views only show](docs/ui/one-state-for-the-two-view-modes.md) | The filter, the sort and the selection live in the `LibraryScreen` entity; the table and the wall draw the positions that it gives. And a screen that makes its own divisions is not a view mode. |
 | [One region scrolls, and it reaches the edges of the window](docs/ui/one-region-that-scrolls.md) | The height is divided with `flex_1()` and `min_h_0()`, and one `overflow_y_scroll` or `uniform_list` scrolls. The piece sets the maximum width and the region does not, or the space at the sides stops answering the wheel. |
-| [A record with no live copy stays visible](docs/ui/record-with-no-live-copy.md) | A record with no owned store, no wishlist store and no wish added by hand keeps the user's state, and "Today" does not propose it. |
+| [A record with no live copy stays visible](docs/ui/record-with-no-live-copy.md) | A record with no owned store, no wishlist store and no wish added by hand stays in "What I have" with the user's state, and the answer says "it was here", never "no". |
+| [The answer errs towards "you have it — check"](docs/ui/the-answer-errs-towards-you-have-it.md) | A false "no" costs money and a false "yes" costs trust: when the data cannot decide, the answer says "check" and why, and a close name is never the verdict. |
+| [Every answer shows the age of its data](docs/ui/every-answer-shows-the-age-of-its-data.md) | The date line under the field, in the rail and at the foot of each answer, in relative ages, and never removed. |
 | [A skin gives values to tokens, and nothing else](docs/ui/a-skin-only-sets-tokens.md) | Format 2 is typed, and format 1 is refused. Each value goes through `validate_skin` before it reaches the `Theme`. A new token goes in `colour_tokens!`, which makes `Colours::NAMES`, and a renamed one keeps its old name in `TOKEN_ALIASES`. |
 
 ### `docs/testing/` — the tests

@@ -38,6 +38,13 @@ buttons read it, but that is what the user sees, not what protects the state:
 a use case that still runs after its screen closed, a keyboard, or a second
 caller does not obey a button.
 
+The automatic start of plan 0012 takes the guard as the button does: a
+synchronisation, its matching, the prices and Luna that start by themselves are
+the same use cases, one after the other, and a press of "Synchronise" while one
+runs is told "busy". The question of the home and its price lookup take no
+guard: a read of what is on screen and a question to ITAD that keeps nothing
+are not long operations, and a synchronisation must not stop them.
+
 ## 🏆 Benefits
 
 - A cancel reaches the operation that the user sees, because only one runs.
@@ -55,13 +62,15 @@ caller does not obey a button.
 The command takes the guard, and gives it no further thought:
 
 ```rust
-pub async fn sync_now(state: &AppState, report: &ProgressFn) -> Result<SyncReport, AppError> {
+pub async fn sync_now(
+    state: &AppState,
+    report: &ProgressFn,
+    sign_in: SignIn,
+) -> Result<SyncReport, AppError> {
     // The guard lives to the end of the command, and it is what clears the
     // cancel flag when the command goes away.
     let _guard = state.try_begin().ok_or(AppError::Busy)?;
-    let progress = WindowProgress { report, state };
-    let tokens = crate::login::WindowTokens { state };
-    sync::sync_all(state, &progress, &tokens).await
+    /* … the family stage with a window, or with the quiet window … */
 }
 ```
 
@@ -128,6 +137,10 @@ Button::new("synchronise", "Synchronise").disabled(data.busy.is_some())
 - [`app/tests/one_operation.rs`](../../app/tests/one_operation.rs) —
   a second operation gives `Busy`, and a command that is dropped where it waits
   leaves the flag clear and the right free.
+  `an_automatic_synchronisation_and_the_button_get_busy_and_not_two_runs`
+  (line 146) holds the guard and asks `sync_now` with each `SignIn`, and
+  `a_price_lookup_does_not_take_the_guard` (line 113) asks the lookup with the
+  guard held.
 
 ## 🔗 Related agreements
 

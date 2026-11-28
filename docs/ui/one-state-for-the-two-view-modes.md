@@ -2,9 +2,9 @@
 
 ## 💡 Convention
 
-The library has two presentations — a table and a wall of covers — and **one
-state**. The filter, the sort, the selection and the open record are fields of
-one entity, `LibraryScreen`, in
+"What I have" has two presentations — a wall of covers and a table — and
+**one state**. The filter, the facets, the sort, the selection and the open
+record are fields of one entity, `LibraryScreen`, in
 [`app/src/ui/screens/library/mod.rs`](../../app/src/ui/screens/library/mod.rs). The
 entity applies the filter and the sort **one time**, and it keeps the result as
 positions in the rows of `ui::data::Data`. The view in use draws those
@@ -20,17 +20,20 @@ The rules themselves are not in the screen. `apply_filters` in
 [`app/src/view/filters.rs`](../../app/src/view/filters.rs) and `sort_positions`
 in [`app/src/view/sort.rs`](../../app/src/view/sort.rs) know no GPUI. They take
 the rows and give positions. Thus the two views cannot disagree, and a test of
-the filter opens no window.
+the filter opens no window. The facets are fields of the same `Filters`, and
+`in_what_i_have` is applied **inside** `apply_filters`: the table and the wall
+cannot show a different set of records, and `facet_counts` counts over the same
+rows.
 
 When two views need the same action, the action also goes to the entity. The
 selection of a range with the shift key has one anchor, in the `Selection` of
 `LibraryScreen`, and not one in each view.
 
 The result in the other direction is this: **a screen that makes its own
-divisions is not a view mode**. "Today" and the wishlist do not read the
-library filters, because they share no contract with the library. Thus each of
-them is a tab with an entity of its own, and not a third button beside "Table"
-and "Covers".
+divisions is not a view mode**. The home "Do I have it?" and "On sale" do not
+read the library filters, because they share no contract with the library.
+Thus each of them is a tab with an entity of its own, and not a third button
+beside "Wall" and "Table".
 
 ## 🏆 Benefits
 
@@ -58,6 +61,7 @@ fn refresh_visible(&mut self, cx: &App) {
     let mut visible = apply_filters(rows, &self.filters);
     sort_positions(rows, &mut visible, self.sort);
     self.visible = visible;
+    self.facets = facet_counts(rows, &self.filters);
 }
 ```
 
@@ -120,11 +124,14 @@ path that you took decides which.
 - [`app/src/view/mod.rs`](../../app/src/view/mod.rs) says why a function that
   selects rows gives positions and not references: the screen keeps the rows
   and the positions in one state with no borrow between them.
-- [`app/src/ui/screens/today.rs`](../../app/src/ui/screens/today.rs) is the
-  opposite condition, and thus it is a tab: `plan` makes its own divisions on
-  the rows and gets no `Filters`.
-- [`app/src/view/wishlist.rs`](../../app/src/view/wishlist.rs) — the wishlist
-  has filters of its own, `WishFilters`, for the same reason.
+- [`app/src/view/filters.rs`](../../app/src/view/filters.rs) —
+  `in_what_i_have` (line 105), `apply_filters` (line 117) and `facet_counts`
+  (line 200), with the test `each_count_is_what_the_list_would_show`
+  (line 611).
+- [`app/src/view/wishlist.rs`](../../app/src/view/wishlist.rs) is the opposite
+  condition, and thus "On sale" is a tab: `sale_groups` (line 85) makes its own
+  groups and gets no `Filters`. The home makes its own answer with
+  [`app/src/view/answer.rs`](../../app/src/view/answer.rs).
 
 ## 🔗 Related agreements
 
@@ -132,6 +139,7 @@ path that you took decides which.
   — the same idea applied to colour: one source, many users.
 - [One region scrolls, and it reaches the edges of the window](one-region-that-scrolls.md)
   — the table and the wall are the region of the same screen.
-- The plan `.agents/plans/0002-rediseno-ui/plan.html` records why "Today" is not
-  a view mode, with the alternative refused.
+- The plan `.agents/plans/0002-rediseno-ui/plan.html` records why a screen that
+  makes its own divisions is not a view mode, and the plan
+  `.agents/plans/0012-look-before-you-buy/plan.html` records the facets.
 - [`AGENTS.md`](../../AGENTS.md) — the index of all of the conventions.

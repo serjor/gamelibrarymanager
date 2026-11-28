@@ -37,6 +37,11 @@ The one exception to "no `block_on`" is the start of the application, in
 `ui::run`: the library opens before the window exists, and there is no window
 to hold.
 
+A timer is not a use case. The automatic start of plan 0012 asks each hour
+whether something is old: the wait is `cx.background_executor().timer` on the
+executor of GPUI, and what it starts still goes through `backend::run`. A
+`tokio::time::sleep` in a screen would be a call to Tokio from the window.
+
 ## 🏆 Benefits
 
 - **The window answers while the network does not.** A synchronisation takes
@@ -157,6 +162,10 @@ pub async fn sync_now(state: &AppState, cx: &mut AsyncApp) -> Result<SyncReport,
 - [`app/src/commands/mod.rs`](../../app/src/commands/mod.rs) — the use cases
   are plain `async fn(&AppState, …)`, and `ProgressFn` is all that a long one
   knows about the interface.
+- [`app/src/ui/app.rs`](../../app/src/ui/app.rs) — the timer of the
+  automatic start (line 234) waits on the executor of GPUI, and `check_stale`
+  (line 289) calls `Data::start_if_stale`, which starts the use cases with
+  `backend::run`.
 - [`app/tests/sync.rs`](../../app/tests/sync.rs) — a use case with no window.
 
 ## 🔗 Related agreements

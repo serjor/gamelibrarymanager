@@ -26,9 +26,7 @@ use crate::view::filters::is_no_longer_in_store;
 ///
 /// The cover has an explicit height and the column has an explicit width:
 /// they are the same measurements with which the wall calculates which rows
-/// apply. 150×200 is the 3:4 ratio of the covers, and the shelves of "Today"
-/// use the same sizes: a tile with a different size on each screen would not
-/// be the same tile.
+/// apply. 150×200 is the 3:4 ratio of the covers.
 pub(super) const WIDTH: f32 = 150.;
 pub(super) const COVER_HEIGHT: f32 = 200.;
 /// The cover plus the label: two lines of title (31), the line of stores or

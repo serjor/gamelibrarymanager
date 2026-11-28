@@ -1,5 +1,6 @@
-//! What the screens show, with no window: the filters, the sorts, the shelves
-//! and the labels. The screens in `crate::ui` only draw what these give.
+//! What the screens show, with no window: the answer to "Do I have it?", the
+//! filters, the sorts, the groups of "On sale", the ages of the data and the
+//! labels. The screens in `crate::ui` only draw what these give.
 //!
 //! Nothing here knows GPUI. Each function takes the rows that the use cases
 //! give and returns positions in them or text, thus you can test each rule

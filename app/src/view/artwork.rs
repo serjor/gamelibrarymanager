@@ -36,7 +36,7 @@ pub enum ArtworkSurface {
     /// The 3:4 cover of IGDB: the wall and the game record.
     #[default]
     Portrait,
-    /// The wide header of the store: the backdrop of "Today".
+    /// The wide header of the store: the top of the record sheet.
     Wide,
 }
 
