@@ -32,6 +32,7 @@ use crate::ui::game::{family_mark, game_art, luna_mark};
 use crate::ui::kit::{
     Button, InputEvent, Select, SelectOption, TextInput, error_text, field_label, heading, hint,
 };
+use crate::ui::language::ActiveLanguage;
 use crate::ui::screens::ask::{headline, verdict_word};
 use crate::ui::screens::library::gone_badge;
 use crate::ui::theme::{E_1, E_2, E_3, E_5, T_L, T_M, T_XS, theme};
@@ -97,13 +98,16 @@ pub(crate) fn status_from_key(key: &str) -> Option<PlayStatus> {
 /// "Not marked" and then the four statuses: the choices of the record and of
 /// the bulk bar.
 pub(crate) fn status_options() -> Vec<SelectOption> {
-    std::iter::once(SelectOption::new(NOT_MARKED, "Not marked"))
-        .chain(
-            STATUSES
-                .into_iter()
-                .map(|status| SelectOption::new(status_key(status), status_label(status))),
-        )
-        .collect()
+    std::iter::once(SelectOption::new(
+        NOT_MARKED,
+        t!("record-status-not-marked"),
+    ))
+    .chain(
+        STATUSES
+            .into_iter()
+            .map(|status| SelectOption::new(status_key(status), status_label(status))),
+    )
+    .collect()
 }
 
 /// The device of a wish that the user wrote: the model, or the family when
@@ -124,37 +128,38 @@ pub(crate) fn wish_devices(row: &LibraryRow) -> String {
 
 /// The first line below the title: the year, the time played and the genres.
 fn facts_line(row: &LibraryRow) -> String {
-    let mut line = match row.release_year {
-        Some(year) => year.to_string(),
-        None => "year unknown".to_owned(),
-    };
-    line.push_str(" · ");
-    line.push_str(&hours(row.playtime_minutes));
+    let mut parts = vec![
+        match row.release_year {
+            Some(year) => year.to_string(),
+            None => t!("record-year-unknown"),
+        },
+        hours(row.playtime_minutes),
+    ];
     if !row.genres.is_empty() {
-        line.push_str(" · ");
-        line.push_str(&row.genres.join(", "));
+        parts.push(row.genres.join(", "));
     }
-    line
+    parts.join(" · ")
 }
 
 /// Where the user has the game and where they want it. A record that left
 /// every store does not use this line: it shows the mark "No longer in a
 /// store".
 fn stores_line(row: &LibraryRow) -> String {
-    let mut line = if row.owned_stores.is_empty() {
-        "You do not have it in a store".to_owned()
+    let mut parts = vec![if row.owned_stores.is_empty() {
+        t!("record-not-in-a-store")
     } else {
-        format!("Owned in: {}", row.owned_stores.join(", "))
-    };
+        t!("record-owned-in", stores = row.owned_stores.join(", "))
+    }];
     if !row.wishlist_stores.is_empty() {
-        line.push_str(" · Wished for in: ");
-        line.push_str(&row.wishlist_stores.join(", "));
+        parts.push(t!(
+            "record-wished-in",
+            stores = row.wishlist_stores.join(", ")
+        ));
     }
     if !row.manual_wishes.is_empty() {
-        line.push_str(" · Wanted for: ");
-        line.push_str(&wish_devices(row));
+        parts.push(t!("record-wanted-for", devices = wish_devices(row)));
     }
-    line
+    parts.join(" · ")
 }
 
 /// What a field of a rating can hold: digits, and no more than the two that
@@ -165,14 +170,14 @@ fn rating_digits(text: &str) -> String {
 
 /// The rating that the field holds. An empty field is "no rating"; a number
 /// out of the range from 1 to 10 is an error and is not saved.
-fn rating_from_text(text: &str) -> Result<Option<u8>, &'static str> {
+fn rating_from_text(text: &str) -> Result<Option<u8>, String> {
     let text = text.trim();
     if text.is_empty() {
         return Ok(None);
     }
     match text.parse::<u8>() {
         Ok(rating @ 1..=10) => Ok(Some(rating)),
-        _ => Err("The rating is a number from 1 to 10."),
+        _ => Err(t!("record-rating-out-of-range")),
     }
 }
 
@@ -244,6 +249,11 @@ impl GameDetail {
             // The record shows the row, and the row changes below it: a save,
             // or the answer of IGDB.
             cx.observe(&data, |_, _, cx| cx.notify()),
+            // The choices of the status are text kept in state.
+            cx.observe_global::<ActiveLanguage>(|this: &mut Self, cx| {
+                this.status
+                    .update(cx, |select, cx| select.set_options(status_options(), cx));
+            }),
             cx.subscribe(&rating, |_, rating, event, cx| {
                 if *event != InputEvent::Changed {
                     return;
@@ -337,7 +347,7 @@ impl GameDetail {
     }
 
     /// What the form holds, as the save writes it.
-    fn form(&self, cx: &gpui::App) -> Result<FormState, &'static str> {
+    fn form(&self, cx: &gpui::App) -> Result<FormState, String> {
         Ok(FormState {
             status: status_from_key(self.status.read(cx).value()),
             rating: rating_from_text(self.rating.read(cx).text())?,
@@ -352,7 +362,7 @@ impl GameDetail {
         let form = match self.form(cx) {
             Ok(form) => form,
             Err(reason) => {
-                self.error = Some(reason.to_owned());
+                self.error = Some(reason);
                 cx.notify();
                 return;
             }
@@ -401,7 +411,7 @@ impl GameDetail {
                         .debug_selector(|| "record-title".to_owned()),
                 )
                 .child(
-                    Button::new("close-record", "close")
+                    Button::new("close-record", t!("record-close"))
                         .link()
                         .on_click(cx.listener(|this, _, _, cx| this.close(cx))),
                 )
@@ -424,7 +434,7 @@ impl GameDetail {
                         record_facts(at, &sources, ages),
                     )
                 }
-                None => ("", String::new(), Vec::new()),
+                None => (Default::default(), String::new(), Vec::new()),
             }
         };
         if !word.is_empty() {
@@ -482,7 +492,7 @@ impl GameDetail {
         card.push(if is_no_longer_in_store(row) {
             div()
                 .flex()
-                .child(gone_badge("No longer in a store", cx))
+                .child(gone_badge(t!("record-gone"), cx))
                 .into_any_element()
         } else {
             hint(stores_line(row), cx).into_any_element()
@@ -536,11 +546,7 @@ impl GameDetail {
                         Presentation::Sheet => text.into_any_element(),
                     }
                 }
-                None => hint(
-                    "No summary: the record was made with the title of the store.",
-                    cx,
-                )
-                .into_any_element(),
+                None => hint(t!("record-no-summary"), cx).into_any_element(),
             },
         );
 
@@ -588,26 +594,21 @@ impl GameDetail {
                             .text_size(T_M)
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(colours.text)
-                            .child("Time to beat"),
+                            .child(t!("record-time-to-beat")),
                     )
                     .child(figures)
                     .child(hint(submissions_label(time), cx));
                 if let Some(reason) = &self.time_error {
-                    section = section.child(hint(
-                        format!("IGDB did not answer ({reason}): these are the last figures kept."),
-                        cx,
-                    ));
+                    section =
+                        section.child(hint(t!("record-time-to-beat-kept", reason = reason), cx));
                 }
                 card.push(section.into_any_element());
             }
             None => {
                 if let Some(reason) = &self.time_error {
                     card.push(
-                        hint(
-                            format!("No time to beat: IGDB did not answer ({reason})."),
-                            cx,
-                        )
-                        .into_any_element(),
+                        hint(t!("record-time-to-beat-failed", reason = reason), cx)
+                            .into_any_element(),
                     );
                 }
             }
@@ -631,39 +632,40 @@ impl GameDetail {
                     .text_size(T_M)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(colours.text)
-                    .child("Your part · optional"),
+                    .child(t!("record-your-part")),
             );
         if self.your_part_open {
             part = part
-                .child(hint(
-                    "The status, the rating and the notes are yours. They stay in the record \
-                     and in the export.",
-                    cx,
-                ))
-                .child(field_label("Status", cx))
+                .child(hint(t!("record-your-part-hint"), cx))
+                .child(field_label(t!("record-status"), cx))
                 .child(self.status.clone())
-                .child(field_label("Rating (1-10)", cx))
+                .child(field_label(t!("record-rating"), cx))
                 .child(self.rating.clone())
-                .child(field_label("Notes", cx))
+                .child(field_label(t!("record-notes"), cx))
                 .child(self.notes.clone());
             if let Some(error) = &self.error {
                 part = part.child(error_text(error.clone(), cx));
             }
             part = part.child(
-                Button::new("save-record", if self.busy { "Saving…" } else { "Save" })
-                    .disabled(self.busy)
-                    .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
+                Button::new(
+                    "save-record",
+                    if self.busy {
+                        t!("record-saving")
+                    } else {
+                        t!("record-save")
+                    },
+                )
+                .disabled(self.busy)
+                .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
             );
         } else {
-            part = part
-                .child(hint("You wrote nothing here. No screen needs it.", cx))
-                .child(
-                    div().flex().child(
-                        Button::new("open-your-part", "Open")
-                            .link()
-                            .on_click(cx.listener(|this, _, _, cx| this.open_your_part(cx))),
-                    ),
-                );
+            part = part.child(hint(t!("record-your-part-empty"), cx)).child(
+                div().flex().child(
+                    Button::new("open-your-part", t!("record-your-part-open"))
+                        .link()
+                        .on_click(cx.listener(|this, _, _, cx| this.open_your_part(cx))),
+                ),
+            );
         }
         card.push(part.into_any_element());
         card

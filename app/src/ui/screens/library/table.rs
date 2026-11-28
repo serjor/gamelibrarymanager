@@ -37,7 +37,6 @@ const TABLE_MAX: f32 = 1536.;
 
 struct Column {
     field: SortField,
-    label: &'static str,
     /// `None` for the title, which takes the space that stays.
     width: Option<f32>,
     numeric: bool,
@@ -46,53 +45,59 @@ struct Column {
 const COLUMNS: [Column; 8] = [
     Column {
         field: SortField::Title,
-        label: "Title",
         width: None,
         numeric: false,
     },
     Column {
         field: SortField::Year,
-        label: "Year",
         width: Some(72.),
         numeric: true,
     },
     Column {
         field: SortField::Genre,
-        label: "Genre",
         width: Some(112.),
         numeric: false,
     },
     Column {
         field: SortField::Stores,
-        label: "Stores",
         width: Some(104.),
         numeric: false,
     },
     Column {
         field: SortField::Hours,
-        label: "Hours",
         width: Some(80.),
         numeric: true,
     },
     Column {
         field: SortField::Last,
-        label: "Last",
         width: Some(80.),
         numeric: true,
     },
     Column {
         field: SortField::Status,
-        label: "Status",
         width: Some(104.),
         numeric: false,
     },
     Column {
         field: SortField::Rating,
-        label: "Rating",
         width: Some(64.),
         numeric: true,
     },
 ];
+
+/// The name of a column, as its header writes it.
+fn column_label(field: SortField) -> String {
+    match field {
+        SortField::Title => t!("library-column-title"),
+        SortField::Year => t!("library-column-year"),
+        SortField::Genre => t!("library-column-genre"),
+        SortField::Stores => t!("library-column-stores"),
+        SortField::Hours => t!("library-column-hours"),
+        SortField::Last => t!("library-column-last"),
+        SortField::Status => t!("library-column-status"),
+        SortField::Rating => t!("library-column-rating"),
+    }
+}
 
 /// The time played in a cell. Zero is a dash and not "not played": in a
 /// column of numbers a phrase stands out more than the numbers.
@@ -100,9 +105,9 @@ pub(super) fn table_hours(minutes: i64) -> String {
     if minutes <= 0 {
         "—".to_owned()
     } else if minutes < 60 {
-        format!("{minutes} min")
+        t!("library-table-minutes", minutes = minutes)
     } else {
-        format!("{} h", (minutes + 30) / 60)
+        t!("library-table-hours", hours = (minutes + 30) / 60)
     }
 }
 
@@ -219,10 +224,11 @@ impl LibraryScreen {
         for (index, column) in COLUMNS.iter().enumerate() {
             let field = column.field;
             let sorted = self.sort.field == field;
+            let label = column_label(field).to_uppercase();
             let text = match (sorted, self.sort.desc) {
-                (false, _) => column.label.to_uppercase(),
-                (true, true) => format!("{} ↓", column.label.to_uppercase()),
-                (true, false) => format!("{} ↑", column.label.to_uppercase()),
+                (false, _) => label,
+                (true, true) => format!("{label} ↓"),
+                (true, false) => format!("{label} ↑"),
             };
             header = header.child(
                 cell(Some(column))
@@ -286,7 +292,7 @@ impl LibraryScreen {
         } else {
             // "What I have" shows no record that is only wished: a record with
             // no owned copy here left every store.
-            gone_badge("Not in a store", cx).into_any_element()
+            gone_badge(t!("library-not-in-a-store"), cx).into_any_element()
         };
 
         let status: AnyElement = match row.status {

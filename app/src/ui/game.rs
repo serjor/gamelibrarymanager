@@ -84,12 +84,7 @@ fn mark(
             cx.stop_propagation();
             if !links::open(&url, cx) {
                 data.update(cx, |data, cx| {
-                    data.set_error(
-                        format!(
-                            "Could not open {url}: it is not a page that the application opens"
-                        ),
-                        cx,
-                    )
+                    data.set_error(t!("record-link-refused", url = &url), cx)
                 });
             }
         })
@@ -105,7 +100,13 @@ pub fn luna_mark(
     cx: &App,
 ) -> Option<AnyElement> {
     let luna = row.luna.as_ref()?;
-    Some(mark(id, "On Luna ↗".into(), luna.url.clone(), data, cx))
+    Some(mark(
+        id,
+        t!("record-on-luna").into(),
+        luna.url.clone(),
+        data,
+        cx,
+    ))
 }
 
 /// "Steam Family": a member of the family owns the game and can lend it, with
@@ -119,9 +120,9 @@ pub fn family_mark(
     let family = row.steam_family.as_ref()?;
     let owners = family.owners.join(", ");
     let label = if owners.is_empty() {
-        "Steam Family ↗".to_owned()
+        t!("record-steam-family")
     } else {
-        format!("Steam Family · {owners} ↗")
+        t!("record-steam-family-owners", owners = owners)
     };
     Some(mark(id, label.into(), family.url.clone(), data, cx))
 }
