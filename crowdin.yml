@@ -1,7 +1,11 @@
-# Crowdin reads this file from the GitHub integration. The source is English,
-# and each translation goes in a folder of its language tag, beside it. See
-# TRANSLATING.md.
+# Crowdin reads this file from the GitHub integration. See TRANSLATING.md.
 "preserve_hierarchy": true
 files:
+  # The application: English is the source, and each translation goes in a
+  # folder of its language tag, beside it.
   - source: /app/i18n/en/*.ftl
     translation: /app/i18n/%locale%/%original_file_name%
+  # The page of the project: each translation is a page beside the English
+  # one, thus its links to assets/ work as they are.
+  - source: /site/index.html
+    translation: /site/index.%two_letters_code%.html

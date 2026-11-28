@@ -2,7 +2,8 @@
 
 The interface is in English and in Spanish of Spain (`es-ES`). You can add a
 language, or correct one, with no Rust: each language is a folder of
-[Fluent](https://projectfluent.org/) files.
+[Fluent](https://projectfluent.org/) files. The page of the project is in the
+same two languages: see [The page of the project](#the-page-of-the-project).
 
 ```
 app/i18n/
@@ -22,6 +23,26 @@ app/i18n/
   `language-name` gives. No change to the code is necessary.
 - **The folder name is a language tag**: `fr`, `pt-BR`, `de`. Use a region only
   when the language differs between regions.
+
+## The page of the project
+
+The page on GitHub Pages is [`site/index.html`](site/index.html), in English.
+Each translation is a page beside it: `site/index.es.html`. Translate the
+text, and keep the markup as it is:
+
+- The room reads what each thing says from the list "The room, in words":
+  keep each `data-id`, `data-kind`, `data-verb`, `data-name` and `data-text`.
+  The words of a verb are the text of its button, and its `data-verb` is its
+  key: translate the text, not the key.
+- The downloads find the file of the latest release by `data-asset`. Do not
+  write a number of a version in the text: the page reads it from GitHub.
+- Add your language to the list `<ul class="langs">` of **each** page, with
+  its own name: `<li><a href="index.fr.html" hreflang="fr" lang="fr">Français</a></li>`.
+  Add a `<link rel="alternate" hreflang="fr">` in the `<head>` of each page too.
+
+`cargo test -p gamelibrarymanager --test site` examines the pages: a
+translation must keep the markup of the English page, and each page must
+offer each language.
 
 ## The rules of a message
 
@@ -75,7 +96,16 @@ they need.
    | Language code style | BCP style using hyphen as a separator |
    | Source language | English |
 
-4. Give the Weblate push user access to the repository, or let Weblate open
+4. For the page, make one more component:
+
+   | Setting | Value |
+   | --- | --- |
+   | File format | HTML file |
+   | File mask | `site/index.*.html` |
+   | Monolingual base language file | `site/index.html` |
+   | Template for new translations | `site/index.html` |
+
+5. Give the Weblate push user access to the repository, or let Weblate open
    pull requests.
 
 ### Crowdin (the "Open Source" license)
@@ -83,7 +113,7 @@ they need.
 1. Ask for the [open-source license](https://crowdin.com/page/open-source-project-setup-request).
 2. Connect the repository with the GitHub integration. It reads
    [`crowdin.yml`](crowdin.yml) at the root, which already names the source
-   files and where each translation goes.
+   files of the application and of the page, and where each translation goes.
 
 ## Glossary for Spanish of Spain
 

@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="es" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Library Manager: tres tiendas, una habitación</title>
+<meta name="description" content="Game Library Manager reúne en una biblioteca local los juegos que tienes en Steam, GOG y Epic. Local primero, sin cuentas y sin contraseñas de tiendas. Aplicación de escritorio para Windows, Linux y macOS. GPL-3.0-or-later.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231E2633'/%3E%3Crect x='5' y='9' width='14' height='14' rx='2' fill='%23E8B25A'/%3E%3Crect x='9' y='7' width='14' height='14' rx='2' fill='%233A5BD9'/%3E%3Crect x='13' y='11' width='14' height='14' rx='2' fill='%23E0703A'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Pixelify+Sans:wght@400;600&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<link rel="alternate" hreflang="en" href="https://serjor.github.io/gamelibrarymanager/">
+<link rel="alternate" hreflang="es" href="https://serjor.github.io/gamelibrarymanager/index.es.html">
+<link rel="alternate" hreflang="x-default" href="https://serjor.github.io/gamelibrarymanager/">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+
+<header class="title">
+  <div class="wrap row">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true" shape-rendering="crispEdges">
+      <rect width="32" height="32" rx="6" fill="#1E2633"/>
+      <rect x="5" y="9" width="14" height="14" rx="2" fill="#E8B25A"/>
+      <rect x="9" y="7" width="14" height="14" rx="2" fill="#3A5BD9"/>
+      <rect x="13" y="11" width="14" height="14" rx="2" fill="#E0703A"/>
+    </svg>
+    <div>
+      <h1>Game Library Manager</h1>
+      <p class="tag">Tres tiendas. Una biblioteca. Una habitación de noche. Los juegos que tienes en Steam, GOG y Epic, en un solo sitio y en tu propio ordenador.</p>
+    </div>
+  </div>
+  <div class="wrap">
+    <p class="cta">
+      <a class="btn" href="#downloads">Descarga la aplicación</a>
+      <a class="btn alt" href="#manual">Lee el libro de pistas</a>
+      <a class="btn alt" href="https://github.com/serjor/gamelibrarymanager">GitHub</a>
+    </p>
+    <ul class="langs" aria-label="Idioma">
+      <li><a href="index.html" hreflang="en" lang="en">English</a></li>
+      <li><a href="index.es.html" hreflang="es" lang="es" aria-current="page">Español</a></li>
+    </ul>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="game" aria-labelledby="room-title">
+    <h2 id="room-title" class="sr">La habitación</h2>
+    <p id="speech" class="speech speech-me" aria-live="polite">Elige un verbo y haz clic en algo de la habitación.</p>
+    <div class="scene" role="group" aria-label="La habitación de noche. Haz clic en las cosas que hay en ella.">
+      <img src="assets/room.svg" alt="" width="320" height="180">
+      <button type="button" class="hot" data-id="window" aria-label="ventana" style="left:5.625%;top:6.667%;width:25%;height:41.111%"></button>
+<button type="button" class="hot" data-id="shelf" aria-label="estantería" style="left:35.625%;top:11.111%;width:36.25%;height:31.111%"></button>
+<button type="button" class="hot" data-id="computer" aria-label="ordenador" style="left:55%;top:40%;width:15.625%;height:24.444%"></button>
+<button type="button" class="hot" data-id="notebook" aria-label="libreta" style="left:41.875%;top:55.556%;width:10%;height:13.333%"></button>
+<button type="button" class="hot" data-id="note" aria-label="pósit" style="left:66.563%;top:40.556%;width:7.5%;height:13.333%"></button>
+<button type="button" class="hot" data-id="lamp" aria-label="flexo" style="left:83.75%;top:45.556%;width:9.375%;height:18.889%"></button>
+<button type="button" class="hot" data-id="me" aria-label="yo" style="left:29.375%;top:48.889%;width:7.5%;height:34.444%"></button>
+<button type="button" class="hot" data-id="cat" aria-label="gato" style="left:76.25%;top:71.667%;width:9.375%;height:13.333%"></button>
+    </div>
+    <p id="sentence" class="sentence">Mirar ...</p>
+    <div class="panel">
+      <div class="verbs" role="group" aria-label="Verbos">
+        <button type="button" class="verb" data-verb="Give">Dar</button>
+        <button type="button" class="verb" data-verb="Open">Abrir</button>
+        <button type="button" class="verb" data-verb="Close">Cerrar</button>
+        <button type="button" class="verb" data-verb="Pick up">Coger</button>
+        <button type="button" class="verb" data-verb="Look at" aria-pressed="true">Mirar</button>
+        <button type="button" class="verb" data-verb="Talk to">Hablar con</button>
+        <button type="button" class="verb" data-verb="Use">Usar</button>
+        <button type="button" class="verb" data-verb="Push">Empujar</button>
+        <button type="button" class="verb" data-verb="Pull">Tirar de</button>
+      </div>
+      <div class="inv" role="group" aria-label="Inventario">
+        <button type="button" class="item" data-id="steam_key"><svg viewBox="0 0 10 10" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="#1fb5a8" d="M2 1h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM5 1h1v1h-1zM1 2h1v1h-1zM2 2h1v1h-1zM5 2h1v1h-1zM6 2h1v1h-1zM1 3h1v1h-1zM6 3h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM4 8h1v1h-1zM5 8h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1z"/></svg><span>Clave de Steam</span></button>
+<button type="button" class="item" data-id="gog_login"><svg viewBox="0 0 10 9" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="#d6399a" d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM7 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM0 1h1v1h-1zM9 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM5 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM9 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM7 3h1v1h-1zM9 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM7 4h1v1h-1zM9 4h1v1h-1zM0 5h1v1h-1zM2 5h1v1h-1zM7 5h1v1h-1zM9 5h1v1h-1zM0 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM9 6h1v1h-1zM0 7h1v1h-1zM9 7h1v1h-1zM0 8h1v1h-1zM1 8h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM9 8h1v1h-1z"/></svg><span>Acceso a GOG</span></button>
+<button type="button" class="item" data-id="epic_login"><svg viewBox="0 0 10 7" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="#ff9a2e" d="M2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM7 0h1v1h-1zM1 1h1v1h-1zM8 1h1v1h-1zM1 2h1v1h-1zM8 2h1v1h-1zM0 3h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM7 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM0 4h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM0 5h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM7 5h1v1h-1zM8 5h1v1h-1zM9 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM9 6h1v1h-1z"/></svg><span>Acceso a Epic</span></button>
+<button type="button" class="item" data-id="igdb_tome"><svg viewBox="0 0 10 7" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="#7f96ff" d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM7 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM0 1h1v1h-1zM2 1h1v1h-1zM9 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM4 2h1v1h-1zM5 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM9 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM9 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM9 4h1v1h-1zM0 5h1v1h-1zM2 5h1v1h-1zM9 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM9 6h1v1h-1z"/></svg><span>Tomo de IGDB</span></button>
+<button type="button" class="item" data-id="itad_ledger"><svg viewBox="0 0 10 7" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="#E8B25A" d="M3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM2 1h1v1h-1zM4 1h1v1h-1zM5 1h1v1h-1zM7 1h1v1h-1zM1 2h1v1h-1zM4 2h1v1h-1zM5 2h1v1h-1zM8 2h1v1h-1zM1 3h1v1h-1zM4 3h1v1h-1zM5 3h1v1h-1zM8 3h1v1h-1zM1 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM8 4h1v1h-1zM2 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM7 5h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1z"/></svg><span>Libro de cuentas de ITAD</span></button>
+<button type="button" class="item" data-id="luna_ticket"><svg viewBox="0 0 10 5" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="#ffc35a" d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM7 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM0 1h1v1h-1zM4 1h1v1h-1zM5 1h1v1h-1zM9 1h1v1h-1zM0 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM9 2h1v1h-1zM0 3h1v1h-1zM4 3h1v1h-1zM5 3h1v1h-1zM9 3h1v1h-1zM0 4h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1z"/></svg><span>Entrada de Luna</span></button>
+<button type="button" class="item" data-id="sqlite_file"><svg viewBox="0 0 10 7" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path fill="#7ef3e6" d="M2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM7 0h1v1h-1zM0 1h1v1h-1zM2 1h1v1h-1zM7 1h1v1h-1zM9 1h1v1h-1zM0 2h1v1h-1zM1 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM5 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM7 3h1v1h-1zM9 3h1v1h-1zM0 4h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM0 5h1v1h-1zM2 5h1v1h-1zM7 5h1v1h-1zM9 5h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1z"/></svg><span>Archivo SQLite</span></button>
+      </div>
+    </div>
+    <p class="howto">Ve a un verbo con Tab y pulsa Intro. Después ve con Tab a una cosa de la habitación. Al pasar el ratón se lee la línea de la frase.</p>
+  </section>
+
+  <section class="nojs" aria-labelledby="nojs-title">
+    <h2 id="nojs-title">La habitación, en palabras</h2>
+    <p>Los scripts están desactivados, así que no puedes hacer clic en la habitación. Aquí tienes lo mismo que dirían las cosas que hay en ella.</p>
+    <h3 class="sr">Cosas de la habitación</h3>
+<ul>
+<li data-id="window" data-kind="scene"><strong><span data-name>ventana</span>.</strong> <span data-text>Es de noche. La aplicación es local primero: todos los datos están en un archivo SQLite de este ordenador.</span><ul><li data-verb="Open"><em>Abrir:</em> <span data-text>Abierta. Ahí fuera no hay ningún servidor. Ni cuentas.</span></li><li data-verb="Close"><em>Cerrar:</em> <span data-text>Cerrada. Ninguna credencial de una tienda sale de este ordenador.</span></li><li data-verb="Talk to"><em>Hablar con:</em> <span data-text>Hola, luna. No eres una tienda, así que no te doy acceso.</span></li><li data-verb="Use"><em>Usar:</em> <span data-text>Aquí no hay nada que usar. La aplicación no tiene ningún servidor al que llamar.</span></li><li data-verb="Push"><em>Empujar:</em> <span data-text>No se mueve. Y por ella tampoco sale nada.</span></li><li data-verb="Pull"><em>Tirar de:</em> <span data-text>He corrido la cortina. Los datos siguen igual, en este ordenador.</span></li></ul></li>
+<li data-id="shelf" data-kind="scene"><strong><span data-name>estantería</span>.</strong> <span data-text>Juegos de Steam, GOG y Epic. ¿El mismo juego en dos baldas? Una sola ficha.</span><ul><li data-verb="Open"><em>Abrir:</em> <span data-text>Abro una caja. El juego no está dentro. La aplicación nunca descarga ni lanza juegos.</span></li><li data-verb="Pick up"><em>Coger:</em> <span data-text>Demasiadas cajas. La aplicación guarda una ficha por juego, no una por tienda.</span></li><li data-verb="Use"><em>Usar:</em> <span data-text>Antes de comprar, pregunta a la aplicación si ya lo tienes. Empieza por ahí, no por esta estantería.</span></li><li data-verb="Give"><em>Dar:</em> <span data-text>Aquí nadie quiere una caja. Ninguna credencial de una tienda sale de este ordenador.</span></li><li data-verb="Talk to"><em>Hablar con:</em> <span data-text>Hola, estantería. Tres tiendas, una lista.</span></li><li data-verb="Push"><em>Empujar:</em> <span data-text>No se mueve. No se descarga nada ni se lanza nada.</span></li><li data-verb="Pull"><em>Tirar de:</em> <span data-text>He sacado una caja. Una biblioteca, no un lanzador. Vuelve a la estantería.</span></li></ul></li>
+<li data-id="computer" data-kind="scene"><strong><span data-name>ordenador</span>.</strong> <span data-text>La biblioteca. Un muro de portadas o una tabla. Tema Claro, Oscuro o Sistema.</span><ul><li data-verb="Use"><em>Usar:</em> <span data-text>¿Lo tengo? Una pregunta, con la respuesta de las tiendas, la familia y Luna.</span></li><li data-verb="Open"><em>Abrir:</em> <span data-text>Exporta tus datos cuando quieras. La aplicación no guarda ninguna copia en un servidor.</span></li><li data-verb="Talk to"><em>Hablar con:</em> <span data-text>Hola, biblioteca. Sin cuenta y sin acceso. Solo una pantalla.</span></li><li data-verb="Pick up"><em>Coger:</em> <span data-text>Pesa demasiado. Y es la única pantalla que tengo.</span></li><li data-verb="Close"><em>Cerrar:</em> <span data-text>Cerrado. Mi biblioteca se queda en este ordenador.</span></li><li data-verb="Push"><em>Empujar:</em> <span data-text>Empujar una pantalla no cambia los datos.</span></li></ul></li>
+<li data-id="note" data-kind="scene"><strong><span data-name>pósit</span>.</strong> <span data-text>Un pósit. Dice: nunca escribas aquí la contraseña de una tienda. La aplicación nunca la pide.</span><ul><li data-verb="Pick up"><em>Coger:</em> <span data-text>La aplicación nunca pide la contraseña de una tienda.</span></li><li data-verb="Use"><em>Usar:</em> <span data-text>No hay ninguna contraseña que escribir. Inicias sesión en la propia página de la tienda.</span></li><li data-verb="Open"><em>Abrir:</em> <span data-text>Las mismas palabras, otra vez. La aplicación nunca pide la contraseña de una tienda.</span></li></ul></li>
+<li data-id="notebook" data-kind="scene"><strong><span data-name>libreta</span>.</strong> <span data-text>Mis notas y el estado de cada juego. Si desconecto una tienda, se quedan.</span><ul><li data-verb="Open"><em>Abrir:</em> <span data-text>Cada juego tiene mi estado y mis notas. Desconectar una tienda los conserva.</span></li><li data-verb="Pick up"><em>Coger:</em> <span data-text>Me llevo las notas. Desconectar una tienda conserva lo que escribí.</span></li><li data-verb="Use"><em>Usar:</em> <span data-text>Añado mi propio estado a cada juego. La aplicación lo guarda.</span></li><li data-verb="Give"><em>Dar:</em> <span data-text>¿Regalar mis notas? Se quedan en este ordenador.</span></li></ul></li>
+<li data-id="lamp" data-kind="scene"><strong><span data-name>flexo</span>.</strong> <span data-text>Un flexo. Claro, Oscuro o Sistema. Elige uno en Utilidades.</span><ul><li data-verb="Use"><em>Usar:</em> <span data-text>Luz encendida. La elección del tema se queda en este ordenador.</span></li><li data-verb="Close"><em>Cerrar:</em> <span data-text>Luz apagada. La elección del tema no va en la exportación.</span></li><li data-verb="Pull"><em>Tirar de:</em> <span data-text>He tirado del cordón. Claro, Oscuro o Sistema. La elección es local.</span></li><li data-verb="Push"><em>Empujar:</em> <span data-text>El flexo se tambalea. El tema se queda como lo dejé.</span></li></ul></li>
+<li data-id="cat" data-kind="scene"><strong><span data-name>gato</span>.</strong> <span data-text>Un gato sobre el teclado. No tiene acceso a ninguna tienda. Nada en esta habitación lo necesita.</span><ul><li data-verb="Talk to"><em>Hablar con:</em> <span data-text>El gato me ignora. No tiene ningún acceso a tiendas que compartir.</span></li><li data-verb="Push"><em>Empujar:</em> <span data-text>El gato se mueve un centímetro. De este ordenador tampoco sale nada.</span></li><li data-verb="Pick up"><em>Coger:</em> <span data-text>Pesa demasiado. Además, el gato no está en la biblioteca.</span></li><li data-verb="Pull"><em>Tirar de:</em> <span data-text>El gato protesta. Un gato no es un juego, así que no tiene ficha.</span></li></ul></li>
+<li data-id="me" data-kind="me"><strong><span data-name>yo</span>.</strong> <span data-text>Yo. Tres tiendas, una lista de pendientes, una ficha por juego.</span><ul><li data-verb="Pick up"><em>Coger:</em> <span data-text>Las manos quietas. Yo llevo mis notas. La aplicación también las guarda.</span></li><li data-verb="Talk to"><em>Hablar con:</em> <span data-text>Dos tiendas, una ficha. Buen plan, yo.</span></li><li data-verb="Use"><em>Usar:</em> <span data-text>Antes de comprar, pregunto a la aplicación si ya lo tengo. Buen plan.</span></li><li data-verb="Give"><em>Dar:</em> <span data-text>¿Darme un día libre? Los datos se actualizan solos.</span></li><li data-verb="Push"><em>Empujar:</em> <span data-text>Empujarme no sirve de nada. La pregunta sigue ahí.</span></li></ul></li>
+</ul>
+<h3 style="font:700 1rem/1.3 'Silkscreen',monospace;color:#ff7ad9;margin:1.2em 0 .3em;text-transform:uppercase">Inventario</h3>
+<ul>
+<li data-id="steam_key" data-kind="item"><strong><span data-name>Clave de Steam</span>.</strong> <span data-text>Steam tiene una API oficial. La clave es mía y se guarda en el llavero del sistema o en un archivo cifrado.</span><ul><li data-verb="Use"><em>Usar:</em> <span data-text>Steam usa su API oficial con mi clave. La clave se queda en este ordenador.</span></li><li data-verb="Give"><em>Dar:</em> <span data-text>Ninguna credencial de una tienda sale de mi ordenador. Ni siquiera hacia Steam.</span></li><li data-verb="Pick up"><em>Coger:</em> <span data-text>La cojo. La clave se queda en el llavero, no en mi bolsillo.</span></li></ul></li>
+<li data-id="gog_login" data-kind="item"><strong><span data-name>Acceso a GOG</span>.</strong> <span data-text>GOG no tiene una API pública. Inicio sesión en la propia página de GOG. La aplicación nunca pide la contraseña de una tienda.</span><ul><li data-verb="Use"><em>Usar:</em> <span data-text>Inicio sesión en la propia página de acceso de GOG. La aplicación nunca pide la contraseña.</span></li><li data-verb="Give"><em>Dar:</em> <span data-text>Ninguna credencial de una tienda sale de mi ordenador. Ni siquiera hacia GOG.</span></li></ul></li>
+<li data-id="epic_login" data-kind="item"><strong><span data-name>Acceso a Epic</span>.</strong> <span data-text>Epic no tiene una API pública. Usa la API privada de su lanzador, y puede dejar de funcionar cualquier día.</span><ul><li data-verb="Use"><em>Usar:</em> <span data-text>Puede dejar de funcionar cualquier día. Tiene su propio interruptor. Si falla, lo desactivo y conservo mis notas.</span></li><li data-verb="Give"><em>Dar:</em> <span data-text>Ninguna credencial de una tienda sale de mi ordenador. Ni siquiera hacia Epic.</span></li></ul></li>
+<li data-id="igdb_tome" data-kind="item"><strong><span data-name>Tomo de IGDB</span>.</strong> <span data-text>Opcional. Portadas, metadatos y duración, según lo que los jugadores informan a IGDB.</span><ul><li data-verb="Use"><em>Usar:</em> <span data-text>Sin IGDB, todo sigue funcionando. Los títulos vienen de la tienda, y la eliminación de duplicados también.</span></li></ul></li>
+<li data-id="itad_ledger" data-kind="item"><strong><span data-name>Libro de cuentas de ITAD</span>.</strong> <span data-text>Opcional. Precios de la lista de deseos de IsThereAnyDeal. Necesita una clave gratuita y tu país.</span><ul><li data-verb="Use"><em>Usar:</em> <span data-text>Precio actual, la tienda que lo vende y el mínimo histórico. «En oferta» pone cada deseo en un grupo: ya lo tienes, juega sin comprarlo, precio mínimo ahora o espera.</span></li></ul></li>
+<li data-id="luna_ticket" data-kind="item"><strong><span data-name>Entrada de Luna</span>.</strong> <span data-text>Opcional. No necesita credenciales. Un deseo que está en el catálogo de Luna de Prime dice «En Luna».</span><ul><li data-verb="Use"><em>Usar:</em> <span data-text>Juégalo hoy sin comprarlo, si está en el catálogo de Luna de Prime.</span></li></ul></li>
+<li data-id="sqlite_file" data-kind="item"><strong><span data-name>Archivo SQLite</span>.</strong> <span data-text>Toda mi biblioteca. Un archivo SQLite en este ordenador. Sin servidor y sin cuentas.</span><ul><li data-verb="Use"><em>Usar:</em> <span data-text>Exporta tus datos cuando quieras. Desconecta una tienda y lo que escribí se queda.</span></li><li data-verb="Give"><em>Dar:</em> <span data-text>Ninguna credencial de una tienda sale de este ordenador. Mi biblioteca también se queda aquí.</span></li></ul></li>
+</ul>
+  </section>
+
+  <article class="book" id="manual">
+    <p class="kicker">Libro de pistas &middot; Capítulo 1</p>
+    <h2>Qué es</h2>
+    <p class="lead">Game Library Manager reúne en una biblioteca los juegos que tienes en distintas tiendas. El mismo juego comprado en dos tiendas es una sola ficha. Tú añades a cada juego tu propio estado.</p>
+    <p>Es una aplicación de escritorio para Windows, Linux y macOS. Está hecha con Rust y GPUI. Habla inglés y castellano, y puedes traducirla a tu idioma. Nunca descarga ni lanza juegos. Es una biblioteca, no un lanzador.</p>
+    <p>La pantalla de inicio es una pregunta: <i>¿Lo tengo?</i> Responde antes de que compres, con tus tiendas, tu Familia de Steam, Luna y los precios, y los datos se actualizan solos cuando son antiguos. <i>Lo que tengo</i> tiene dos vistas: un muro de portadas y una tabla. El tema es Claro, Oscuro o Sistema, y puedes elegir uno de once aspectos o escribir el tuyo.</p>
+
+    <p class="kicker">Capítulo 2</p>
+    <h2>Las tres tiendas</h2>
+    <ul>
+      <li><b>Steam</b> usa su API oficial. Le das tu propia clave de API.</li>
+      <li><b>GOG</b> y <b>Epic</b> no tienen una API pública. Inicias sesión en sus propias páginas de acceso.</li>
+      <li>Epic usa la API privada de su lanzador. Puede dejar de funcionar cualquier día.</li>
+      <li>Cada tienda tiene su propio interruptor. Si una falla, la desactivas. Sus juegos se quedan en tu biblioteca con tus notas y tu estado. Solo tú decides desactivar una tienda.</li>
+    </ul>
+
+    <p class="kicker">Capítulo 3</p>
+    <h2>Local primero, y privado</h2>
+    <ul>
+      <li>Todos los datos están en un archivo SQLite de tu ordenador.</li>
+      <li>Sin servidor. Sin cuentas.</li>
+      <li>Ninguna credencial de una tienda sale de tu ordenador. Las credenciales están en el llavero del sistema, o en un archivo cifrado si no hay llavero.</li>
+      <li>La aplicación nunca pide la contraseña de una tienda. Inicias sesión en la propia página de la tienda.</li>
+      <li>Puedes exportar tus datos. Puedes desconectar una tienda y conservar lo que escribiste: las fichas, los enlaces y tu estado se quedan.</li>
+    </ul>
+
+    <p class="kicker">Capítulo 4</p>
+    <h2>Por qué una aplicación de escritorio y no una web</h2>
+    <p>El acceso a las tiendas solo se puede proteger en tu propio ordenador. Un servidor que guardara los tokens incumpliría las condiciones de las tiendas. Sería un objetivo de ataques. Un solo bloqueo de IP pararía a todo el mundo.</p>
+    <p>Playnite, Heroic y Lutris son aplicaciones de escritorio por la misma razón.</p>
+
+    <p class="kicker">Capítulo 5</p>
+    <h2>Extras opcionales</h2>
+    <ul>
+      <li><b>IGDB</b>: portadas, metadatos y duración (historia principal, historia con extras y completo), según lo que los jugadores informan a IGDB. Sin IGDB, todo sigue funcionando, también la eliminación de duplicados.</li>
+      <li><b>IsThereAnyDeal</b>: los precios de la lista de deseos. Necesitas una clave gratuita de ITAD y tu país. Ves el precio actual, la tienda que lo vende y el mínimo histórico. <i>En oferta</i> pone cada deseo en un grupo, y puedes buscar por título. También puedes añadir deseos a mano, uno por dispositivo.</li>
+      <li><b>Amazon Luna</b>: no necesita credenciales. Un deseo que está en el catálogo de Luna de Prime dice <i>En Luna</i>. Juégalo hoy sin comprarlo.</li>
+      <li><b>Familia de Steam</b>: un deseo de cualquier tienda, o uno añadido a mano, dice <i>Familia de Steam</i> con los nombres de los dueños cuando un miembro de tu Familia de Steam tiene el juego y puede prestártelo. Inicias sesión en la propia página de Steam. La sesión se queda en la aplicación.</li>
+    </ul>
+
+    <p class="kicker">Capítulo 6</p>
+    <h2>Diálogo</h2>
+    <p>Elige una pregunta. La respuesta se abre debajo.</p>
+    <ol class="choices">
+      <li><details><summary>1. ¿Lanza mis juegos?</summary><p>No. Nunca descarga ni lanza juegos. Es una biblioteca, no un lanzador.</p></details></li>
+      <li><details><summary>2. ¿Necesito una cuenta?</summary><p>No. No hay cuentas ni servidor.</p></details></li>
+      <li><details><summary>3. ¿Me pedirá la contraseña de Steam, GOG o Epic?</summary><p>No. La aplicación nunca pide la contraseña de una tienda. Steam usa su API oficial con tu propia clave. En GOG y Epic inicias sesión en sus propias páginas.</p></details></li>
+      <li><details><summary>4. ¿Qué pasa si una tienda deja de funcionar?</summary><p>Desactivas esa tienda con su propio interruptor. Las demás siguen funcionando. Sus juegos se quedan en tu biblioteca, con tus notas y tu estado.</p></details></li>
+      <li><details><summary>5. ¿Necesito IGDB o IsThereAnyDeal?</summary><p>No. Los dos son opcionales. Sin ellos, todo sigue funcionando, también la eliminación de duplicados.</p></details></li>
+      <li><details><summary>6. ¿Por qué no es una web?</summary><p>El acceso a las tiendas solo se puede proteger en tu propio ordenador. Mira el capítulo 4.</p></details></li>
+      <li><details><summary>7. ¿Dónde están mis datos?</summary><p>En un archivo SQLite de tu ordenador. Puedes exportarlo cuando quieras.</p></details></li>
+      <li><details><summary>8. ¿Con qué licencia se publica?</summary><p>GPL-3.0-or-later. Puedes leer el código, cambiarlo y compartirlo con esa licencia.</p></details></li>
+      <li><details><summary>9. ¿Puedo compilarla yo?</summary><p>Sí. Ejecuta <code>cargo run -p gamelibrarymanager</code>. El código fuente está en GitHub.</p></details></li>
+    </ol>
+
+    <p class="kicker">Capítulo 7</p>
+    <h2 id="downloads">Protección anticopia</h2>
+    <p>Gira la rueda de códigos hasta tu sistema. Cada enlace abre la última versión publicada.</p>
+    <p class="release" data-release hidden>Última versión: <b data-release-tag></b></p>
+    <div class="dial">
+      <svg class="wheel" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+  <circle cx="100" cy="100" r="95" fill="#e9d7ae" stroke="#3b2412" stroke-width="6"/>
+  <circle cx="100" cy="100" r="70" fill="none" stroke="#7a4a24" stroke-width="4"/>
+  <g stroke="#3b2412" stroke-width="5"><line x1="100" y1="6" x2="100" y2="24" transform="rotate(0 100 100)"/><line x1="100" y1="6" x2="100" y2="24" transform="rotate(30 100 100)"/><line x1="100" y1="6" x2="100" y2="24" transform="rotate(60 100 100)"/><line x1="100" y1="6" x2="100" y2="24" transform="rotate(90 100 100)"/><line x1="100" y1="6" x2="100" y2="24" transform="rotate(120 100 100)"/><line x1="100" y1="6" x2="100" y2="24" transform="rotate(150 100 100)"/><line x1="100" y1="6" x2="100" y2="24" transform="rotate(180 100 100)"/><line x1="100" y1="6" x2="100" y2="24" transform="rotate(210 100 100)"/><line x1="100" y1="6" x2="100" y2="24" transform="rotate(240 100 100)"/><line x1="100" y1="6" x2="100" y2="24" transform="rotate(270 100 100)"/><line x1="100" y1="6" x2="100" y2="24" transform="rotate(300 100 100)"/><line x1="100" y1="6" x2="100" y2="24" transform="rotate(330 100 100)"/></g>
+  <circle cx="100" cy="100" r="22" fill="#7a1f5c"/>
+  <circle cx="100" cy="100" r="6" fill="#e9d7ae"/>
+</svg>
+      <ul style="list-style:none;margin:0;padding:0">
+        <li><a class="osl" data-asset="_x64-setup.exe" href="https://github.com/serjor/gamelibrarymanager/releases/latest"><b>Windows</b><span><span data-asset-name>El archivo que termina en _x64-setup.exe</span><small>también .msi</small></span></a></li>
+        <li><a class="osl" data-asset=".AppImage" href="https://github.com/serjor/gamelibrarymanager/releases/latest"><b>Linux</b><span><span data-asset-name>El archivo que termina en .AppImage</span><small>también .deb</small></span></a></li>
+        <li><a class="osl" data-asset=".dmg" href="https://github.com/serjor/gamelibrarymanager/releases/latest"><b>macOS</b><span><span data-asset-name>El archivo que termina en .dmg</span><small>Apple silicon</small></span></a></li>
+        <li><a class="osl" href="https://github.com/serjor/gamelibrarymanager"><b>GitHub</b><span>Código fuente e incidencias</span></a></li>
+      </ul>
+    </div>
+    <p style="margin-top:1.2em">En Linux, ejecuta esto en un terminal:</p>
+<pre>chmod +x ./*.AppImage
+./*.AppImage</pre>
+    <p>Compila desde el código fuente: <code>cargo run -p gamelibrarymanager</code>.</p>
+  </article>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Game Library Manager. Con licencia GPL-3.0-or-later.</p>
+    <p><a href="https://github.com/serjor/gamelibrarymanager">github.com/serjor/gamelibrarymanager</a></p>
+    <p>Los nombres de las tiendas se usan solo para decir de dónde viene un juego.</p>
+  </div>
+</footer>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

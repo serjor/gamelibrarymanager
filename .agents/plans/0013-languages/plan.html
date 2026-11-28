@@ -208,6 +208,7 @@ footer{max-width:74rem;margin:1rem auto 0;color:var(--muted);font-size:.8rem;tex
 <li>A selector "Language" in Utilities: System, then each language by its own name.</li>
 <li>The form of numbers and prices of each language: <code>1,412</code> and <code>€15.99</code> in English, <code>1412</code>, <code>10.000</code> and <code>15,99&nbsp;€</code> in Spanish.</li>
 <li>Weblate and Crowdin: <a href="../../../crowdin.yml"><code>crowdin.yml</code></a>, and the settings of Weblate in <code>TRANSLATING.md</code>.</li>
+<li>The page of the project on GitHub Pages, in English and in Spanish, with a list of languages in its header. Its downloads name no version and always open the latest release.</li>
 </ul>
 <h3>Out</h3><ul class="out">
 <li>The errors of the other crates (<code>crates/*</code>): the window forwards them as they come. They are technical text of a different layer.</li>
@@ -240,6 +241,9 @@ footer{max-width:74rem;margin:1rem auto 0;color:var(--muted);font-size:.8rem;tex
 <tr><td>Who decides the form of a number?</td><td>The catalogue: <code>number-decimal-separator</code>, <code>number-group-separator</code>, <code>number-group-minimum</code>, <code>money-with-symbol</code> and <code>money-with-code</code>.</td><td>A translator knows how their language writes a price. Refused the locale of the system: two machines with the same language must write the same quantity in the same form (plan <code>0003</code>). Refused ICU: a large dependency for five values.</td></tr>
 <tr><td>And the login windows?</td><td>The main process gives the active tag to the login process as one more argument.</td><td>The login process reads no preferences (see <code>docs/shell/login-windows-run-in-their-own-process.md</code>). A language tag is not a secret.</td></tr>
 <tr><td>Which platforms?</td><td>Weblate (Hosted Weblate, "Libre" plan) and Crowdin ("Open Source" license).</td><td>Both are free for this project and both read Fluent. Crowdin reads its settings from <code>crowdin.yml</code>; Weblate keeps them in its own interface, and <code>TRANSLATING.md</code> lists them. The owner selects one when they ask for the plan or the license.</td></tr>
+<tr><td>How is the page of the project translated?</td><td>One page for each language beside the English one: <code>site/index.html</code> and <code>site/index.es.html</code>. The CSS, the script and the picture of the room move to <code>site/assets/</code>.</td><td>Weblate and Crowdin translate an HTML file and write a copy of it; a copy beside the source keeps its relative links. The script holds no text: the room reads what each thing says from the list "The room, in words", thus the translation of the page is the translation of its HTML. Refused a folder for each language (<code>es/index.html</code>): a copy that a platform makes would break the links to <code>assets/</code>. Refused text in JSON that a script puts in the page: with no script, a search engine and the list for a reader with no script would stay English. Refused a build step in <code>pages.yml</code>: the page needs none today.</td></tr>
+<tr><td>Which language does the page open in?</td><td>The language that the visitor selected before, then the first language of the browser if a page has it, then English.</td><td>The choice is kept in the browser (<code>localStorage</code>). Only the English page sends a visitor on, thus a link to the Spanish page stays Spanish.</td></tr>
+<tr><td>How do the downloads stay true at each release?</td><td>The page writes no number of a version. Each link opens the page of the latest release, and the text names the file by its end (<code>_x64-setup.exe</code>, <code>.AppImage</code>, <code>.dmg</code>). When the browser can ask the API of GitHub, the script puts the name of the real file, a link to it and the tag of the release.</td><td>The owner asked that the downloads always agree with the latest release. A number written in the page got old: it said 0.14.0 and <code>.rpm</code> at 0.16.0. Refused a step of <code>release.yml</code> that writes the page again: one more commit at each release, and the page is still old between the tag and the commit. A test refuses a version in the text.</td></tr>
 </tbody></table>
 </section>
 
@@ -255,6 +259,8 @@ footer{max-width:74rem;margin:1rem auto 0;color:var(--muted);font-size:.8rem;tex
 <tr><td><code>app/src/skin/preferences.rs</code>, <code>app/src/ui/app.rs</code></td><td>The field <code>language</code>, and the selector in "Appearance".</td></tr>
 <tr><td><code>TRANSLATING.md</code>, <code>crowdin.yml</code></td><td>How to translate, the glossary of Spanish, and the settings of the platforms.</td></tr>
 <tr><td><code>docs/ui/every-text-comes-from-the-catalogue.md</code></td><td>The convention.</td></tr>
+<tr><td><code>site/index.html</code>, <code>site/index.es.html</code>, <code>site/assets/</code></td><td>The page in two languages, its CSS, its script and the picture of the room.</td></tr>
+<tr><td><code>app/tests/site.rs</code></td><td>A translation of the page keeps the markup of the English page; each page offers each language; no page names a version.</td></tr>
 </tbody></table>
 </section>
 
@@ -263,12 +269,13 @@ footer{max-width:74rem;margin:1rem auto 0;color:var(--muted);font-size:.8rem;tex
 <h3>Known losses</h3><ul>
 <li><strong>A notice in the old language.</strong> A message that a use case gave before the change (a skin notice, the report of a pass) stays in its language until the next one replaces it.</li>
 <li><strong>Errors of the stores.</strong> An error that comes from a connector or from the storage is English in each language.</li>
+<li><strong>The downloads with no script.</strong> With no script, or when GitHub refuses the request, a link opens the page of the latest release, and the visitor selects the file there.</li>
 <li><strong>Longer text.</strong> Spanish is about a quarter longer than English. A button or a label that was at its limit in English can wrap in Spanish.</li>
 </ul>
 <h3>Not verified</h3><ul>
 <li><strong>The look of the window in Spanish.</strong> The window could not be seen in the sandbox where the change was made. The tests assert on the structure and on the text, not on the layout of longer labels.</li>
 <li><strong>"System" on Windows and macOS.</strong> <code>sys-locale</code> was examined only on Linux.</li>
-<li><strong>Weblate and Crowdin.</strong> No project was made on either platform: that needs the owner of the repository.</li>
+<li><strong>Weblate and Crowdin.</strong> No project was made on either platform: that needs the owner of the repository. How each platform writes the copy of the HTML page was not seen.</li>
 </ul>
 </section>
 </main>

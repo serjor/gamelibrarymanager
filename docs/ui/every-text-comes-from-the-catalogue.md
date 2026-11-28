@@ -38,12 +38,12 @@ if an English message is not used, or if Spanish of Spain is not complete.
 
 ```rust
 // app/src/view/answer.rs
-t!("ask-wishes", count = wishes)
+t!("ask-looked-in-wishlist", count = self.wishes)
 ```
 
 ```ftl
 # app/i18n/en/ask.ftl
-ask-wishes =
+ask-looked-in-wishlist =
     { $count ->
         [one] your wishlist (1 wish)
        *[other] your wishlist ({ $count } wishes)
@@ -52,7 +52,7 @@ ask-wishes =
 
 ```ftl
 # app/i18n/es-ES/ask.ftl
-ask-wishes =
+ask-looked-in-wishlist =
     { $count ->
         [one] tu lista de deseos (1 deseo)
        *[other] tu lista de deseos ({ $count } deseos)
@@ -82,6 +82,9 @@ variable of one message.
 
 ## 🧐 Real world examples
 
+- [`app/src/view/answer.rs`](../../app/src/view/answer.rs) line 201 writes
+  "where it looked" with `ask-looked-in-wishlist`, and the plural is in
+  [`app/i18n/en/ask.ftl`](../../app/i18n/en/ask.ftl).
 - [`app/src/i18n/mod.rs`](../../app/src/i18n/mod.rs) defines `t!`, the
   fallback to English and the active language.
 - [`app/src/i18n/tests.rs`](../../app/src/i18n/tests.rs) reads each `t!` of the

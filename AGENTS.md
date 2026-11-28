@@ -72,8 +72,9 @@ Before you write code, read also:
   fallback, Spanish of Spain complete, and a selector in Utilities. It reopens
   "Internationalisation" of the plan `0002` and the price format `en-GB` of
   the plan `0003`: the code stays English, and the money takes the form of the
-  language that the user reads. [`TRANSLATING.md`](TRANSLATING.md) is for the
-  translators.
+  language that the user reads. The page in `site/` has one page for each
+  language, and its downloads name no version. [`TRANSLATING.md`](TRANSLATING.md)
+  is for the translators.
 
 The plans up to `0013` are done. The decisions of all of them are closed.
 
