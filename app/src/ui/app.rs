@@ -35,6 +35,7 @@ use crate::ui::screens::wishlist::{WishlistEvent, WishlistScreen};
 use crate::ui::theme::{E_1, E_2, E_3, E_4, E_5, E_6, E_7, T_BASE, T_M, T_S, T_XS, Theme, theme};
 use crate::view::activity::{Activity, ActivityInput, ActivityState, WORKING, activity};
 use crate::view::family::family_label;
+use crate::view::filters::have_summary;
 use crate::view::format::date_time;
 use crate::view::luna::luna_catalogue_label;
 
@@ -51,27 +52,21 @@ const STORES: [(StoreId, SetupTarget); 3] = [
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
     Ask,
-    Library,
+    OnSale,
+    Have,
     Today,
-    Wishlist,
     Review,
 }
 
 impl Tab {
-    const ALL: [Tab; 5] = [
-        Tab::Ask,
-        Tab::Library,
-        Tab::Today,
-        Tab::Wishlist,
-        Tab::Review,
-    ];
+    const ALL: [Tab; 5] = [Tab::Ask, Tab::OnSale, Tab::Have, Tab::Today, Tab::Review];
 
     pub const fn label(self) -> &'static str {
         match self {
             Tab::Ask => "Do I have it?",
-            Tab::Library => "Library",
+            Tab::OnSale => "On sale",
+            Tab::Have => "What I have",
             Tab::Today => "Today",
-            Tab::Wishlist => "Wishlist",
             Tab::Review => "Review",
         }
     }
@@ -160,10 +155,20 @@ impl AppView {
             cx.subscribe(&unlock, |this, _, _: &UnlockEvent, cx| {
                 this.data.update(cx, |data, cx| data.load(cx));
             }),
-            cx.subscribe(&ask, |this, _, event: &AskEvent, cx| match event {
-                AskEvent::Review(_) => this.set_tab(Tab::Review, cx),
-                AskEvent::OnSale | AskEvent::AddWish(_) => this.set_tab(Tab::Wishlist, cx),
-            }),
+            cx.subscribe_in(
+                &ask,
+                window,
+                |this, _, event: &AskEvent, window, cx| match event {
+                    AskEvent::Review(_) => this.set_tab(Tab::Review, cx),
+                    AskEvent::OnSale => this.set_tab(Tab::OnSale, cx),
+                    AskEvent::AddWish(title) => {
+                        this.set_tab(Tab::OnSale, cx);
+                        this.wishlist.update(cx, |wishlist, cx| {
+                            wishlist.open_form_with(title, window, cx)
+                        });
+                    }
+                },
+            ),
             cx.subscribe_in(
                 &wishlist,
                 window,
@@ -252,7 +257,7 @@ impl AppView {
         }
         self.luna_country
             .update(cx, |select, cx| select.set_disabled(busy, cx));
-        if self.tab == Tab::Wishlist {
+        if self.tab == Tab::OnSale {
             self.refresh_stale_luna(cx);
         }
     }
@@ -265,7 +270,7 @@ impl AppView {
 
     fn set_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
         self.tab = tab;
-        if tab == Tab::Wishlist {
+        if tab == Tab::OnSale {
             self.refresh_stale_luna(cx);
         }
         cx.notify();
@@ -502,12 +507,16 @@ impl AppView {
         let colours = &theme.colours;
         let data = self.data.read(cx);
         let wished = data.wished_records();
+        // The same rule as the screen, so that the tab says what the screen
+        // shows: the owned records and the records that left every store.
+        let have = have_summary(&data.rows).shown();
         let to_review = data.queue.len();
 
         let mut navigation = div().flex().flex_col().gap(E_1);
         for tab in Tab::ALL {
             let count = match tab {
-                Tab::Wishlist => wished,
+                Tab::OnSale => wished,
+                Tab::Have => have,
                 Tab::Review => to_review,
                 _ => 0,
             };
@@ -812,9 +821,9 @@ impl AppView {
         let colours = theme(cx).colours.clone();
         let screen: AnyElement = match self.tab {
             Tab::Ask => self.ask.clone().into_any_element(),
-            Tab::Library => self.library.clone().into_any_element(),
+            Tab::Have => self.library.clone().into_any_element(),
             Tab::Today => self.today.clone().into_any_element(),
-            Tab::Wishlist => self.wishlist.clone().into_any_element(),
+            Tab::OnSale => self.wishlist.clone().into_any_element(),
             Tab::Review => self.review.clone().into_any_element(),
         };
         div()
@@ -1553,7 +1562,7 @@ impl Render for AppView {
                     .link()
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.local_start = true;
-                        this.set_tab(Tab::Wishlist, cx);
+                        this.set_tab(Tab::OnSale, cx);
                     })),
             );
             for (store, target) in STORES.into_iter().filter(|(s, _)| *s != StoreId::Steam) {
@@ -1643,10 +1652,10 @@ mod tests {
         // "Continue with a manual wishlist" is the way out with no store.
         view.update(cx, |view, cx| {
             view.local_start = true;
-            view.set_tab(Tab::Wishlist, cx);
+            view.set_tab(Tab::OnSale, cx);
         });
         draw(cx, window.into());
-        view.read_with(cx, |view, _| assert_eq!(view.tab, Tab::Wishlist));
+        view.read_with(cx, |view, _| assert_eq!(view.tab, Tab::OnSale));
     }
 
     #[gpui::test]
@@ -1747,7 +1756,7 @@ mod tests {
         });
         view.update(cx, |view, cx| {
             view.local_start = true;
-            view.set_tab(Tab::Wishlist, cx);
+            view.set_tab(Tab::OnSale, cx);
         });
         draw(cx, window.into());
         window

@@ -9,14 +9,11 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, Div, FontWeight, SharedString, div, prelude::*, px,
     uniform_list,
 };
-use storage::repositories::LibraryRow;
 use time::OffsetDateTime;
 
 use super::{LibraryScreen, empty_state, gone_badge, status_badge};
 use crate::ui::kit::{checkbox, hint};
-use crate::ui::screens::game_detail::wish_devices;
 use crate::ui::theme::{E_1, E_2, E_3, T_M, T_XS, theme};
-use crate::view::filters::is_no_longer_in_store;
 use crate::view::sort::SortField;
 
 /// A fixed row height: the virtual list is arithmetic, not measurement.
@@ -117,15 +114,6 @@ pub(super) fn last_year(epoch: Option<i64>) -> String {
         .map_or_else(|| "—".to_owned(), |moment| moment.year().to_string())
 }
 
-/// What the cell of the stores says of a game with no owned copy.
-pub(super) fn wished_text(row: &LibraryRow) -> String {
-    if row.manual_wishes.is_empty() {
-        "wished for".to_owned()
-    } else {
-        format!("wished for · {}", wish_devices(row))
-    }
-}
-
 /// A cell of the table, with its width.
 fn cell(column: Option<&Column>) -> Div {
     let cell = div()
@@ -175,8 +163,11 @@ impl LibraryScreen {
         region.style().restrict_scroll_to_axis = Some(true);
 
         if self.visible.is_empty() {
-            let total = self.data.read(cx).rows.len();
-            return region.child(empty_state(total, cx)).into_any_element();
+            let total = self.summary.shown();
+            let wishes = self.data.read(cx).wished_records();
+            return region
+                .child(empty_state(total, wishes, cx))
+                .into_any_element();
         }
 
         // The box of the columns has a minimum and no maximum: the rows set
@@ -292,10 +283,10 @@ impl LibraryScreen {
                         .child(store.clone())
                 }))
                 .into_any_element()
-        } else if is_no_longer_in_store(&row) {
-            gone_badge("Not in a store", cx).into_any_element()
         } else {
-            hint(wished_text(&row), cx).truncate().into_any_element()
+            // "What I have" shows no record that is only wished: a record with
+            // no owned copy here left every store.
+            gone_badge("Not in a store", cx).into_any_element()
         };
 
         let status: AnyElement = match row.status {

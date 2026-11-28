@@ -1,35 +1,31 @@
-//! The wished-for games, sorted by discount unless the user selects another
-//! column, and with filters of their own.
+//! "On sale": the wishlist, sorted by what to do with each wish.
+//!
+//! The wishes come in fixed groups, in a fixed order: first what not to buy
+//! (you own it in another store), then what is free to play (the Steam family
+//! or Luna gives it), then the two kinds of discount, then the rest, folded.
+//! The order is the decision. There is no filter to set and no column to sort:
+//! the old filter bar asked the user to set up a view each time. One search by
+//! title stays.
 //!
 //! It is the only screen that speaks not about what you have but about what it
-//! would cost to have it, and thus it is not a third view mode of the library:
-//! it does not read the library filters and it makes its own division, as
-//! "Today" does.
+//! would cost to have it, thus it is not a view mode of the library: it makes
+//! its own divisions (`docs/ui/one-state-for-the-two-view-modes.md`). The
+//! rules are in `crate::view::wishlist::sale_groups`.
 //!
-//! What it shows about each game is what is necessary to decide a purchase and
-//! nothing else: what it costs today, where, and whether that is really
-//! inexpensive. A −60 % tells you nothing alone; beside its all-time low, it
-//! does.
+//! A wished-only record is in no other list, thus a click on its title opens
+//! its record as a sheet: its status and its notes must stay reachable.
 //!
-//! The link goes to the page of the game in ITAD and not to the offer. That is
-//! not an unnecessary step: the offer points to a store that can be any store
-//! — Fanatical, Humble, any of them — and the window can open only the
-//! addresses that the allow-list has. The ITAD page lists all of them and it
-//! is one host.
-//!
-//! "On Luna" is the other half of the decision: a game that Prime already
-//! includes on Luna is a game that you do not need to buy to play. "Steam
-//! Family" is the same half: a member of your family owns it and can lend it.
-//! The marks come in the row from the storage, and this screen only shows
-//! them.
+//! The link goes to the page of the game in ITAD and not to the offer: the
+//! offer points to a store that can be any store, and the window opens only
+//! the addresses of the allow-list. The ITAD page lists all of them and it is
+//! one host.
 
 mod form;
 
-use domain::{ManualWish, ManualWishId, PlatformFamily};
+use domain::{GameId, ManualWish, ManualWishId, PlatformFamily};
 use gpui::{
-    AnyElement, App, Context, Div, Entity, EventEmitter, Focusable, FontWeight, Pixels,
-    ScrollStrategy, SharedString, Subscription, UniformListScrollHandle, Window, div, prelude::*,
-    px, uniform_list,
+    AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
+    ListAlignment, ListState, SharedString, Subscription, Window, div, list, prelude::*, px,
 };
 use storage::repositories::{LibraryRow, PriceRow};
 
@@ -39,21 +35,17 @@ use crate::commands::manual_wish::{remove_manual_wish, update_manual_wish};
 use crate::error::AppError;
 use crate::state::AppState;
 use crate::ui::app::Escape;
-use crate::ui::data::{Data, change_wish};
+use crate::ui::data::{Data, change_wish, seconds_now};
 use crate::ui::game::{family_mark, luna_mark};
 use crate::ui::kit::{
     Button, InputEvent, Select, SelectEvent, SelectOption, TextInput, error_text, hint, modal,
 };
 use crate::ui::links;
+use crate::ui::screens::game_detail::{DetailEvent, GameDetail, Presentation};
 use crate::ui::theme::{E_1, E_2, E_3, E_4, E_5, E_7, T_L, T_M, T_S, T_XS, theme};
-use crate::view::family::family_label;
-use crate::view::format::date_time;
-use crate::view::luna::luna_catalogue_label;
-use crate::view::prices::{Wish, at_all_time_low, money, wishes};
-use crate::view::wishlist::{
-    LunaFilter, PriceFilter, WishFilters, WishSort, WishSortField, apply_wish_filters,
-    apply_wish_sort, collect_wish_devices, collect_wish_stores, first_direction,
-};
+use crate::view::freshness::age_label;
+use crate::view::prices::{PriceVerdict, Wish, money, price_verdict, wishes};
+use crate::view::wishlist::{Group, SaleGroup, sale_groups};
 
 /// The base of the ITAD pages. It is written as a constant and the slug is
 /// added to it, because the allow-list of the links is examined against the
@@ -69,31 +61,14 @@ pub(crate) const FAMILIES: [(PlatformFamily, &str); 5] = [
     (PlatformFamily::Other, "Other"),
 ];
 
-/// The columns that sort, with their width. The game has no width: it takes
-/// what stays.
-const COLUMNS: [(WishSortField, &str, Option<f32>); 5] = [
-    (WishSortField::Title, "Game", None),
-    (WishSortField::Price, "Best price", Some(144.)),
-    (WishSortField::Discount, "Discount", Some(112.)),
-    (WishSortField::Low, "All-time low", Some(144.)),
-    (WishSortField::Year, "Low of the year", Some(128.)),
-];
+/// The maximum width of the list: the space at the side still answers the
+/// wheel, because the region that scrolls has no maximum.
+const LIST_MAX: f32 = 1152.;
 
-/// The width of the last column, which has the link to ITAD.
-const LINK_COLUMN: f32 = 128.;
+/// The width of the block of the price, at the right of a row.
+const PRICE_WIDTH: f32 = 240.;
 
-/// The maximum of the table: 96rem, as the table of the library. The table
-/// has it and the list that scrolls does not, so that the space at the side
-/// still answers the wheel.
-const TABLE_MAX: f32 = 1536.;
-
-/// The height of a row. All of the rows of a virtual list have one height:
-/// the game has two lines, and a third one for the devices when a game of the
-/// list has a wish that the user added by hand.
-const ROW_HEIGHT: f32 = 56.;
-const ROW_HEIGHT_WITH_DEVICES: f32 = 96.;
-
-/// What the wishlist asks the application to do.
+/// What "On sale" asks the application to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WishlistEvent {
     /// Open the setup screen of ITAD.
@@ -131,65 +106,68 @@ fn family_options() -> Vec<SelectOption> {
         .collect()
 }
 
-/// The numbers of the line above the list.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-struct Counts {
-    wished: usize,
-    with_price: usize,
-    on_luna: usize,
-    in_family: usize,
-    /// Whether a wish can get a price: a wish of a store, or a wish by hand
-    /// for a PC. The prices are prices of PC stores.
-    has_price_targets: bool,
-    /// When the prices were read. A price from one week ago is no longer a
-    /// price, and with no date there is no way to know whether what you see
-    /// still applies.
-    captured: i64,
-    /// Whether a game of the list has a wish that the user added by hand.
-    has_devices: bool,
+/// The title of a group and why its wishes are in it.
+pub(crate) fn group_title(group: SaleGroup) -> (&'static str, &'static str) {
+    match group {
+        SaleGroup::AlreadyYours => (
+            "You already have these",
+            "You own them in another store. Remove them from that wishlist in the store.",
+        ),
+        SaleGroup::WithoutBuying => (
+            "Play it without buying",
+            "Your Steam family can lend them, or Prime includes them on Luna. They can leave \
+             the list of what to buy.",
+        ),
+        SaleGroup::LowestNow => (
+            "At its lowest price now",
+            "No price that IsThereAnyDeal has seen was lower, and the price is of today.",
+        ),
+        SaleGroup::Discounted => (
+            "Discounted, but it was lower before",
+            "A sale, not the best one.",
+        ),
+        SaleGroup::FullPrice => (
+            "Full price",
+            "Sorted by the distance to their lowest price.",
+        ),
+        SaleGroup::NoPrice => (
+            "No price",
+            "A wish for a console only, a game that IsThereAnyDeal does not know, or no ITAD key.",
+        ),
+    }
 }
 
-impl Counts {
-    fn of(rows: &[LibraryRow], prices: &[PriceRow], list: &[Wish]) -> Self {
-        let games = || list.iter().map(|wish| wish.game(rows));
-        Self {
-            wished: list.len(),
-            with_price: list.iter().filter(|wish| wish.price.is_some()).count(),
-            on_luna: games().filter(|game| game.luna.is_some()).count(),
-            in_family: games().filter(|game| game.steam_family.is_some()).count(),
-            has_price_targets: games().any(|game| {
-                !game.wishlist_stores.is_empty()
-                    || game
-                        .manual_wishes
-                        .iter()
-                        .any(|wish| wish.family == PlatformFamily::Pc)
-            }),
-            captured: prices
-                .iter()
-                .map(|price| price.captured_at)
-                .fold(0, i64::max),
-            has_devices: games().any(|game| !game.manual_wishes.is_empty()),
-        }
-    }
+/// Whether a group starts folded: the two last ones, because they say "not
+/// now".
+pub(crate) fn starts_folded(group: SaleGroup) -> bool {
+    matches!(group, SaleGroup::FullPrice | SaleGroup::NoPrice)
+}
 
-    /// The line that says what the list has. `luna` and `family` say whether
-    /// each of the two is switched on: with it off its number says nothing.
-    fn line(&self, luna: bool, family: bool) -> String {
-        let mut line = format!("{} wished for", self.wished);
-        if self.with_price > 0 {
-            line.push_str(&format!(" · {} with a price", self.with_price));
-        }
-        if luna {
-            line.push_str(&format!(" · {} on Luna", self.on_luna));
-        }
-        if family {
-            line.push_str(&format!(" · {} in your Steam family", self.in_family));
-        }
-        if self.captured > 0 {
-            line.push_str(&format!(" · read on {}", date_time(self.captured)));
-        }
-        line
+/// The line at the top: how many wishes, and how old the prices, Luna and the
+/// family are.
+pub(crate) fn header_line(
+    wishes: usize,
+    prices: &[PriceRow],
+    luna: Option<Option<i64>>,
+    family: Option<Option<i64>>,
+    now: i64,
+) -> String {
+    let mut line = match wishes {
+        1 => "1 wish, sorted by what to do with it.".to_owned(),
+        n => format!("{n} wishes, sorted by what to do with them."),
+    };
+    let mut ages = Vec::new();
+    let newest = prices.iter().map(|price| price.captured_at).max();
+    ages.push(format!("Prices {}", age_label(newest, now)));
+    if let Some(luna) = luna {
+        ages.push(format!("Luna {}", age_label(luna, now)));
     }
+    if let Some(family) = family {
+        ages.push(format!("family {}", age_label(family, now)));
+    }
+    line.push(' ');
+    line.push_str(&ages.join(" · "));
+    line
 }
 
 /// The line under the title of a game: the stores that have it on a wishlist.
@@ -212,28 +190,6 @@ fn stores_line(game: &LibraryRow) -> String {
         ));
     }
     line
-}
-
-/// How many games the filters show, of how many.
-fn filter_count(shown: usize, total: usize) -> String {
-    if shown == total {
-        format!("{total} games")
-    } else {
-        format!("{shown} of {total}")
-    }
-}
-
-/// A click on the column that already sorts inverts the direction; a change
-/// of column starts in the direction that the column is read in.
-fn next_sort(current: WishSort, field: WishSortField) -> WishSort {
-    WishSort {
-        field,
-        desc: if current.field == field {
-            !current.desc
-        } else {
-            first_direction(field)
-        },
-    }
 }
 
 /// The title of the empty screen. The stores can give wished-for copies of
@@ -260,49 +216,16 @@ fn empty_text(copies: i64) -> String {
     }
 }
 
-/// The values of the list of the filter by price.
-const PRICE_FILTERS: [(PriceFilter, &str, &str); 4] = [
-    (PriceFilter::Priced, "priced", "With a price"),
-    (PriceFilter::Discounted, "discounted", "Discounted"),
-    (PriceFilter::Low, "low", "At its all-time low"),
-    (PriceFilter::NoPrice, "none", "No price"),
-];
-
-fn price_filter_from(value: &str) -> Option<PriceFilter> {
-    PRICE_FILTERS
-        .iter()
-        .find(|(_, name, _)| *name == value)
-        .map(|(filter, _, _)| *filter)
-}
-
-fn luna_filter_from(value: &str) -> Option<LunaFilter> {
-    match value {
-        "on" => Some(LunaFilter::On),
-        "off" => Some(LunaFilter::Off),
-        _ => None,
-    }
-}
-
-fn store_options(stores: &[String]) -> Vec<SelectOption> {
-    std::iter::once(SelectOption::new("", "All of the stores"))
-        .chain(
-            stores
-                .iter()
-                .map(|store| SelectOption::new(store.clone(), store.clone())),
-        )
-        .collect()
-}
-
-/// The families that a wish of the list has, in the order of [`FAMILIES`].
-fn device_options(devices: &[PlatformFamily]) -> Vec<SelectOption> {
-    std::iter::once(SelectOption::new("", "Any device"))
-        .chain(
-            FAMILIES
-                .iter()
-                .filter(|(family, _)| devices.contains(family))
-                .map(|(family, label)| SelectOption::new(family.as_str(), *label)),
-        )
-        .collect()
+/// One line of the list: the title of a group, or a wish.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Item {
+    Group {
+        group: SaleGroup,
+        count: usize,
+        folded: bool,
+    },
+    /// A position in [`WishlistScreen::visible`].
+    Wish(usize),
 }
 
 /// The wish that the user changes at this moment, and its two fields.
@@ -317,26 +240,28 @@ pub struct WishlistScreen {
     data: Entity<Data>,
     /// The revision of the data that the lists below were made from.
     seen_revision: Option<u64>,
-    /// All of the wishes, and the ones that the filters show, in order. They
-    /// are positions in the rows and the prices of `seen_revision`.
+    /// All of the wishes, in the order of `view::prices::wishes`.
     list: Vec<Wish>,
+    /// The groups for the search of this moment.
+    groups: Vec<Group>,
+    /// The wishes of the groups, in the order in which they are shown, folded
+    /// groups included. They are positions in the rows and the prices of
+    /// `seen_revision`.
     visible: Vec<Wish>,
-    stores: Vec<String>,
-    devices: Vec<PlatformFamily>,
-    counts: Counts,
-    filters: WishFilters,
-    sort: WishSort,
+    /// The groups that the user opened, of the two that start folded.
+    unfolded: Vec<SaleGroup>,
+    items: Vec<Item>,
     search: Entity<TextInput>,
-    store_select: Entity<Select>,
-    device_select: Entity<Select>,
-    price_select: Entity<Select>,
-    luna_select: Entity<Select>,
     error: Option<String>,
     form: Option<Entity<ManualWishForm>>,
     form_subscription: Option<Subscription>,
     editing: Option<Editing>,
     saving: bool,
-    scroll: UniformListScrollHandle,
+    /// The record of a wish, open as a sheet.
+    opened: Option<(GameId, Entity<GameDetail>)>,
+    _opened_subscription: Option<Subscription>,
+    focus: FocusHandle,
+    rows_state: ListState,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -344,62 +269,17 @@ impl EventEmitter<WishlistEvent> for WishlistScreen {}
 
 impl WishlistScreen {
     pub fn new(data: Entity<Data>, _window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| TextInput::new(cx).placeholder("Search in the wishlist"));
-        let store_select = cx.new(|_| Select::new(store_options(&[]), ""));
-        let device_select = cx.new(|_| Select::new(device_options(&[]), ""));
-        let price_select = cx.new(|_| {
-            Select::new(
-                std::iter::once(SelectOption::new("", "Any price"))
-                    .chain(
-                        PRICE_FILTERS
-                            .iter()
-                            .map(|(_, value, label)| SelectOption::new(*value, *label)),
-                    )
-                    .collect(),
-                "",
-            )
-        });
-        let luna_select = cx.new(|_| {
-            Select::new(
-                vec![
-                    SelectOption::new("", "With or without Luna"),
-                    SelectOption::new("on", "On Luna"),
-                    SelectOption::new("off", "Not on Luna"),
-                ],
-                "",
-            )
-        });
-
+        let search = cx.new(|cx| TextInput::new(cx).placeholder("Search by title"));
         let subscriptions = vec![
             cx.observe(&data, |this, _, cx| {
                 this.sync(cx);
                 cx.notify();
             }),
-            cx.subscribe(&search, |this, search, event: &InputEvent, cx| {
+            cx.subscribe(&search, |this, _, event: &InputEvent, cx| {
                 if *event == InputEvent::Changed {
-                    let text = search.read(cx).text().to_owned();
-                    this.change_filters(cx, |filters| filters.search = text);
+                    this.regroup(cx);
+                    cx.notify();
                 }
-            }),
-            cx.subscribe(&store_select, |this, _, event: &SelectEvent, cx| {
-                let SelectEvent::Changed(value) = event;
-                let store = (!value.is_empty()).then(|| value.to_string());
-                this.change_filters(cx, |filters| filters.store = store);
-            }),
-            cx.subscribe(&device_select, |this, _, event: &SelectEvent, cx| {
-                let SelectEvent::Changed(value) = event;
-                let device = (!value.is_empty()).then(|| family_from(value));
-                this.change_filters(cx, |filters| filters.device = device);
-            }),
-            cx.subscribe(&price_select, |this, _, event: &SelectEvent, cx| {
-                let SelectEvent::Changed(value) = event;
-                let price = price_filter_from(value);
-                this.change_filters(cx, |filters| filters.price = price);
-            }),
-            cx.subscribe(&luna_select, |this, _, event: &SelectEvent, cx| {
-                let SelectEvent::Changed(value) = event;
-                let luna = luna_filter_from(value);
-                this.change_filters(cx, |filters| filters.luna = luna);
             }),
         ];
 
@@ -407,23 +287,20 @@ impl WishlistScreen {
             data,
             seen_revision: None,
             list: Vec::new(),
+            groups: Vec::new(),
             visible: Vec::new(),
-            stores: Vec::new(),
-            devices: Vec::new(),
-            counts: Counts::default(),
-            filters: WishFilters::default(),
-            sort: WishSort::default(),
+            unfolded: Vec::new(),
+            items: Vec::new(),
             search,
-            store_select,
-            device_select,
-            price_select,
-            luna_select,
             error: None,
             form: None,
             form_subscription: None,
             editing: None,
             saving: false,
-            scroll: UniformListScrollHandle::new(),
+            opened: None,
+            _opened_subscription: None,
+            focus: cx.focus_handle(),
+            rows_state: ListState::new(0, ListAlignment::Top, px(480.)),
             _subscriptions: subscriptions,
         };
         this.sync(cx);
@@ -433,91 +310,68 @@ impl WishlistScreen {
     /// Makes the lists again if the rows or the prices changed. The lists
     /// hold positions, thus they are good for one revision only.
     fn sync(&mut self, cx: &mut Context<Self>) {
-        let (revision, luna_on) = {
-            let data = self.data.read(cx);
-            (data.revision, luna_settings(data).is_some())
-        };
-        // With Luna switched off no game has the mark, and its list of choices
-        // is not there: a filter that you cannot see must not stay.
-        let luna_went = !luna_on && self.filters.luna.is_some();
-        if self.seen_revision == Some(revision) && !luna_went {
+        let revision = self.data.read(cx).revision;
+        if self.seen_revision == Some(revision) {
             return;
         }
         self.seen_revision = Some(revision);
-
         {
             let data = self.data.read(cx);
             self.list = wishes(&data.rows, &data.prices);
-            self.stores = collect_wish_stores(&data.rows, &self.list);
-            self.devices = collect_wish_devices(&data.rows, &self.list);
-            self.counts = Counts::of(&data.rows, &data.prices, &self.list);
         }
-
-        // The same rule for a store and a device that the list no longer has.
-        if self
-            .filters
-            .store
-            .as_ref()
-            .is_some_and(|store| !self.stores.contains(store))
+        self.regroup(cx);
+        // A record that is no longer a wish has nothing to show here.
+        if let Some((game_id, _)) = &self.opened
+            && self.data.read(cx).row(*game_id).is_none()
         {
-            self.filters.store = None;
-            self.store_select
-                .update(cx, |select, cx| select.set_value("", cx));
+            self.close_record(cx);
         }
-        if self
-            .filters
-            .device
-            .is_some_and(|device| !self.devices.contains(&device))
-        {
-            self.filters.device = None;
-            self.device_select
-                .update(cx, |select, cx| select.set_value("", cx));
-        }
-        if luna_went {
-            self.filters.luna = None;
-            self.luna_select
-                .update(cx, |select, cx| select.set_value("", cx));
-        }
-        let stores = store_options(&self.stores);
-        self.store_select
-            .update(cx, |select, cx| select.set_options(stores, cx));
-        let devices = device_options(&self.devices);
-        self.device_select
-            .update(cx, |select, cx| select.set_options(devices, cx));
-
-        self.refresh_visible(cx);
     }
 
-    fn refresh_visible(&mut self, cx: &App) {
+    /// The groups again, for the search as it is now.
+    fn regroup(&mut self, cx: &App) {
+        let search = self.search.read(cx).text().to_owned();
         let data = self.data.read(cx);
-        let filtered = apply_wish_filters(&data.rows, &data.prices, &self.list, &self.filters);
-        self.visible = apply_wish_sort(&data.rows, &data.prices, &filtered, self.sort);
+        self.groups = sale_groups(&data.rows, &data.prices, &search, seconds_now());
+        self.visible = self
+            .groups
+            .iter()
+            .flat_map(|group| group.wishes.iter().copied())
+            .collect();
+        self.relayout();
     }
 
-    fn change_filters(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut WishFilters)) {
-        change(&mut self.filters);
-        self.refresh_visible(cx);
-        // A different list starts at its start.
-        self.scroll.scroll_to_item(0, ScrollStrategy::Top);
-        cx.notify();
-    }
-
-    fn clear_filters(&mut self, cx: &mut Context<Self>) {
-        self.search.update(cx, |search, cx| search.set_text("", cx));
-        for select in [
-            &self.store_select,
-            &self.device_select,
-            &self.price_select,
-            &self.luna_select,
-        ] {
-            select.update(cx, |select, cx| select.set_value("", cx));
+    /// The lines of the list, from the groups and the folds.
+    fn relayout(&mut self) {
+        let mut items = Vec::new();
+        let mut at = 0;
+        for group in &self.groups {
+            let folded = starts_folded(group.group) && !self.unfolded.contains(&group.group);
+            items.push(Item::Group {
+                group: group.group,
+                count: group.wishes.len(),
+                folded,
+            });
+            for _ in &group.wishes {
+                if !folded {
+                    items.push(Item::Wish(at));
+                }
+                at += 1;
+            }
         }
-        self.change_filters(cx, |filters| *filters = WishFilters::default());
+        self.items = items;
+        self.rows_state
+            .splice(0..self.rows_state.item_count(), self.items.len());
     }
 
-    fn sort_by(&mut self, field: WishSortField, cx: &mut Context<Self>) {
-        self.sort = next_sort(self.sort, field);
-        self.refresh_visible(cx);
+    /// "Show" and "Hide" of a group that starts folded.
+    pub(crate) fn toggle_group(&mut self, group: SaleGroup, cx: &mut Context<Self>) {
+        if let Some(at) = self.unfolded.iter().position(|g| *g == group) {
+            self.unfolded.remove(at);
+        } else {
+            self.unfolded.push(group);
+        }
+        self.relayout();
         cx.notify();
     }
 
@@ -533,9 +387,41 @@ impl WishlistScreen {
         cx.notify();
     }
 
+    /// The form of a wish by hand, with a title already in it: "Add a wish by
+    /// hand" of the home.
+    pub fn open_form_with(&mut self, title: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_form(window, cx);
+        if let Some(form) = &self.form {
+            form.update(cx, |form, cx| form.set_query(title, cx));
+        }
+    }
+
     fn close_form(&mut self, cx: &mut Context<Self>) {
         self.form = None;
         self.form_subscription = None;
+        cx.notify();
+    }
+
+    /// Opens the record of a wish as a sheet.
+    pub(crate) fn open_record(
+        &mut self,
+        game_id: GameId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let data = self.data.clone();
+        let detail = cx.new(|cx| GameDetail::new(game_id, Presentation::Sheet, data, window, cx));
+        self._opened_subscription = Some(cx.subscribe(&detail, |this, _, event, cx| match event {
+            DetailEvent::Closed => this.close_record(cx),
+        }));
+        self.opened = Some((game_id, detail));
+        window.focus(&self.focus);
+        cx.notify();
+    }
+
+    fn close_record(&mut self, cx: &mut Context<Self>) {
+        self.opened = None;
+        self._opened_subscription = None;
         cx.notify();
     }
 
@@ -641,14 +527,6 @@ impl WishlistScreen {
         });
     }
 
-    fn row_height(&self) -> Pixels {
-        px(if self.counts.has_devices {
-            ROW_HEIGHT_WITH_DEVICES
-        } else {
-            ROW_HEIGHT
-        })
-    }
-
     // ---- The pieces --------------------------------------------------------
 
     /// The bar is always shown, also with an empty list. It is where the only
@@ -657,49 +535,57 @@ impl WishlistScreen {
     /// it.
     fn render_bar(&self, cx: &Context<Self>) -> Div {
         let data = self.data.read(cx);
-        let luna = luna_settings(data);
-        let family = data.steam_family.as_ref().and_then(|v| v.settings.as_ref());
         let busy = data.busy.is_some();
+        let luna = luna_settings(data).map(|settings| settings.refreshed_at);
+        let family = data
+            .steam_family
+            .as_ref()
+            .and_then(|view| view.settings.as_ref())
+            .map(|settings| settings.refreshed_at);
+        let line = header_line(self.list.len(), &data.prices, luna, family, seconds_now());
 
         let summary = div()
             .flex()
             .flex_col()
             .flex_1()
             .min_w(px(256.))
-            .child(
-                hint(self.counts.line(luna.is_some(), family.is_some()), cx)
-                    .debug_selector(|| "wishlist-summary".to_owned()),
-            )
-            .children(luna.map(|luna| hint(luna_catalogue_label(luna), cx)))
-            // Why the automatic refresh of Luna failed. It is a hint and not
-            // an error: the marks of the last catalogue stay, and the list
-            // operates the same.
-            .children(data.luna_notice.clone().map(|notice| hint(notice, cx)))
-            .children(family.map(|family| hint(family_label(family), cx)));
+            .gap(E_1)
+            .child(hint(line, cx).debug_selector(|| "wishlist-summary".to_owned()))
+            // Why the automatic read of Luna failed. It is a hint and not an
+            // error: the marks of the last catalogue stay.
+            .children(data.luna_notice.clone().map(|notice| hint(notice, cx)));
 
-        let mut actions = div().flex().items_center().justify_end().gap(E_3).child(
-            Button::new(
-                "wishlist-add",
-                if self.form.is_some() {
-                    "Close form"
-                } else {
-                    "Add wanted game"
-                },
-            )
-            .disabled(busy || self.saving)
-            .on_click(cx.listener(|this, _, window, cx| {
-                if this.form.is_some() {
-                    this.close_form(cx);
-                } else {
-                    this.open_form(window, cx);
-                }
-            })),
-        );
+        let mut actions = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_end()
+            .gap(E_3)
+            .child(div().w(px(240.)).child(self.search.clone()))
+            .child(
+                Button::new(
+                    "wishlist-add",
+                    if self.form.is_some() {
+                        "Close form"
+                    } else {
+                        "Add wanted game"
+                    },
+                )
+                .disabled(busy || self.saving)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    if this.form.is_some() {
+                        this.close_form(cx);
+                    } else {
+                        this.open_form(window, cx);
+                    }
+                })),
+            );
         if data.has_itad {
-            // With an empty list there is nothing to ask about, thus the
-            // button does not appear: a button that can do nothing is a false
-            // promise.
-            if self.counts.has_price_targets {
+            let has_targets = self
+                .list
+                .iter()
+                .any(|wish| crate::view::prices::has_pc_price(wish.game(&data.rows)));
+            if has_targets {
                 actions = actions.child(
                     Button::new(
                         "wishlist-refresh",
@@ -717,8 +603,7 @@ impl WishlistScreen {
             }
         } else {
             // With no key the list operates in the same way, only with no
-            // prices. The interface says that, and not as an error: it is not
-            // an error, in the same way as no IGDB is not an error.
+            // prices. The interface says that, and not as an error.
             actions = actions.child(
                 div()
                     .flex()
@@ -746,131 +631,102 @@ impl WishlistScreen {
         toolbar(cx).child(summary).child(actions)
     }
 
-    /// The filters of the wishlist. They look as the library filters look, so
-    /// that the two bars are the same. A list that has nothing to choose does
-    /// not appear: with no manual wish there is no device to filter by, and
-    /// with Luna switched off no game has the mark.
-    fn render_filters(&self, cx: &Context<Self>) -> Div {
-        let luna_on = luna_settings(self.data.read(cx)).is_some();
-        let field = |label: &'static str, select: &Entity<Select>| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(E_1)
-                .child(filter_label(label, cx))
-                .child(select.clone())
-        };
+    fn render_item(&self, index: usize, cx: &Context<Self>) -> AnyElement {
+        match self.items.get(index) {
+            Some(Item::Group {
+                group,
+                count,
+                folded,
+            }) => self.render_group(*group, *count, *folded, cx),
+            Some(Item::Wish(at)) => self.render_row(*at, cx),
+            None => div().into_any_element(),
+        }
+    }
 
-        let mut set = div().flex().flex_wrap().items_end().gap(E_3);
-        if !self.stores.is_empty() {
-            set = set.child(field("Store", &self.store_select));
-        }
-        if !self.devices.is_empty() {
-            set = set.child(field("Device", &self.device_select));
-        }
-        set = set.child(field("Price", &self.price_select));
-        if luna_on {
-            set = set.child(field("Luna", &self.luna_select));
-        }
-
-        toolbar(cx)
+    fn render_group(
+        &self,
+        group: SaleGroup,
+        count: usize,
+        folded: bool,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let colours = &theme(cx).colours;
+        let (title, reason) = group_title(group);
+        let mut header = div()
+            .id(SharedString::from(format!("sale-group-{group:?}")))
+            .debug_selector(move || format!("sale-group-{group:?}"))
+            .flex()
+            .items_end()
+            .justify_between()
+            .gap(E_4)
+            .w_full()
+            .max_w(px(LIST_MAX))
+            .pt(E_5)
+            .pb(E_2)
+            .border_b_1()
+            .border_color(colours.border_strong)
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .flex_1()
-                    .min_w(px(240.))
-                    .gap(E_1)
-                    .child(filter_label("Search", cx))
-                    .child(self.search.clone()),
-            )
-            .child(set)
-            .child(
-                div()
-                    .flex_none()
-                    .py(E_2)
-                    .text_size(T_S)
-                    .text_color(theme(cx).colours.text_muted)
-                    .debug_selector(|| "wishlist-filter-count".to_owned())
-                    .child(filter_count(self.visible.len(), self.list.len())),
-            )
-    }
-
-    /// The headers are buttons that sort, as in the library table.
-    fn render_header(&self, cx: &Context<Self>) -> Div {
-        let theme = theme(cx);
-        let colours = &theme.colours;
-        let hover = colours.surface_accent;
-        let mut header = div()
-            .flex()
-            .flex_none()
-            .w_full()
-            .max_w(px(TABLE_MAX))
-            .bg(colours.surface_sunken)
-            .border_b_2()
-            .border_color(colours.border_strong)
-            .text_size(T_XS)
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(colours.text_muted);
-        for (index, (field, label, width)) in COLUMNS.into_iter().enumerate() {
-            let sorted = self.sort.field == field;
-            // The arrow says the direction, as the old header said it.
-            let text = match (sorted, self.sort.desc) {
-                (false, _) => label.to_uppercase(),
-                (true, true) => format!("{} ↓", label.to_uppercase()),
-                (true, false) => format!("{} ↑", label.to_uppercase()),
-            };
-            let cell = div()
-                .id(("wish-sort", index))
-                .debug_selector(move || format!("wish-sort-{index}"))
-                .flex()
-                .px(E_3)
-                .py(E_2)
-                .cursor_pointer()
-                .hover(move |style| style.bg(hover))
-                .when(sorted, |cell| cell.text_color(colours.text))
-                .child(text)
-                .on_click(cx.listener(move |this, _, _, cx| this.sort_by(field, cx)));
-            header = header.child(match width {
-                Some(width) => cell.flex_none().w(px(width)).justify_end(),
-                None => cell.flex_1().min_w_0(),
-            });
+                    .child(
+                        div()
+                            .text_size(T_L)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(colours.text)
+                            .child(format!("{title} · {count}")),
+                    )
+                    .child(hint(reason, cx)),
+            );
+        if starts_folded(group) {
+            header = header.child(
+                Button::new(
+                    SharedString::from(format!("sale-fold-{group:?}")),
+                    if folded { "Show" } else { "Hide" },
+                )
+                .link()
+                .on_click(cx.listener(move |this, _, _, cx| this.toggle_group(group, cx))),
+            );
         }
-        header.child(div().flex_none().w(px(LINK_COLUMN)))
+        header.into_any_element()
     }
 
-    fn render_row(&self, index: usize, cx: &Context<Self>) -> AnyElement {
+    fn render_row(&self, at: usize, cx: &Context<Self>) -> AnyElement {
         let theme = theme(cx);
         let colours = &theme.colours;
         let data = self.data.read(cx);
-        let height = self.row_height();
+        let now = seconds_now();
         let frame = div()
-            .id(("wish-row", index))
-            .debug_selector(move || format!("wish-row-{index}"))
+            .id(("wish-row", at))
+            .debug_selector(move || format!("wish-row-{at}"))
             .flex()
             .w_full()
-            .h(height);
-        // The lists are made before each draw, thus the positions are good.
-        // A row that is not there draws an empty row and does not stop the
-        // application.
-        let Some((game, price)) = self.visible.get(index).and_then(|wish| {
+            .max_w(px(LIST_MAX));
+        let Some((game, price)) = self.visible.get(at).and_then(|wish| {
             let game = data.rows.get(wish.game)?;
             Some((game, wish.price.and_then(|at| data.prices.get(at))))
         }) else {
             return frame.into_any_element();
         };
+        let game_id = game.game_id;
 
         let hover = colours.surface_accent;
-        let mut title_line = div().flex().items_center().gap(E_1).child(
+        let mut title_line = div().flex().flex_wrap().items_center().gap(E_2).child(
             div()
+                .id(("wish-title", at))
                 .min_w_0()
                 .truncate()
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(game.title.clone()),
+                .cursor_pointer()
+                .hover(move |style| style.bg(hover))
+                .child(game.title.clone())
+                .on_click(
+                    cx.listener(move |this, _, window, cx| this.open_record(game_id, window, cx)),
+                ),
         );
         title_line = title_line
-            .children(luna_mark(("wish-luna", index), game, &self.data, cx))
-            .children(family_mark(("wish-family", index), game, &self.data, cx));
+            .children(luna_mark(("wish-luna", at), game, &self.data, cx))
+            .children(family_mark(("wish-family", at), game, &self.data, cx));
 
         let mut game_cell = div()
             .flex()
@@ -879,96 +735,95 @@ impl WishlistScreen {
             .min_w_0()
             .p(E_3)
             .child(title_line)
-            .child(detail(stores_line(game), cx).truncate());
+            .child(detail(stores_line(game), cx));
         if !game.manual_wishes.is_empty() {
             game_cell = game_cell.child(self.render_devices(game, cx));
         }
 
-        let cells: [Div; 5] = match price {
-            None => [
-                number_cell(COLUMNS[1].2).child(detail("no price", cx)),
-                number_cell(COLUMNS[2].2).child(detail("—", cx)),
-                number_cell(COLUMNS[3].2).child(detail("—", cx)),
-                number_cell(COLUMNS[4].2).child(detail("—", cx)),
-                number_cell(Some(LINK_COLUMN)),
-            ],
+        let mut price_cell = div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .items_end()
+            .w(px(PRICE_WIDTH))
+            .p(E_3);
+        match price {
+            None => price_cell = price_cell.child(detail("no price", cx)),
             Some(price) => {
+                let mut amount = div().flex().items_center().gap(E_2).child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(money(price.amount, &price.currency)),
+                );
+                if price.cut > 0 {
+                    amount = amount.child(detail(
+                        format!(
+                            "−{}% of {}",
+                            price.cut,
+                            money(price.regular, &price.currency)
+                        ),
+                        cx,
+                    ));
+                }
                 let shop = if price.shops > 1 {
-                    format!("{} · {} stores", price.shop, price.shops)
+                    format!("at {} · {} shops", price.shop, price.shops)
                 } else {
-                    price.shop.clone()
+                    format!("at {}", price.shop)
                 };
-                let best = number_cell(COLUMNS[1].2)
-                    .child(
+                price_cell = price_cell.child(amount).child(detail(shop, cx));
+                if let Some(low) = price.low_all_time {
+                    price_cell = price_cell.child(detail(
+                        format!("lowest ever {}", money(low, &price.currency)),
+                        cx,
+                    ));
+                }
+                let word =
+                    match price_verdict(price.amount, price.low_all_time, price.captured_at, now) {
+                        PriceVerdict::Lowest => {
+                            Some(("Lowest price ever".to_owned(), colours.price_low))
+                        }
+                        PriceVerdict::Wait { was } => Some((
+                            format!("Wait · was {}", money(was, &price.currency)),
+                            colours.text_muted,
+                        )),
+                        PriceVerdict::OnlyPrice => None,
+                        PriceVerdict::Old { .. } => Some((
+                            format!("read {}", age_label(Some(price.captured_at), now)),
+                            colours.text_muted,
+                        )),
+                    };
+                if let Some((word, colour)) = word {
+                    price_cell = price_cell.child(
                         div()
+                            .text_size(T_XS)
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(money(price.amount, &price.currency)),
-                    )
-                    .child(detail(shop, cx).max_w_full().truncate());
-                // Each value with its detail below: the store below the
-                // price, the price with no discount below the discount. On
-                // the same line they do not fit and the block stops reading
-                // as a number.
-                let discount = if price.cut > 0 {
-                    number_cell(COLUMNS[2].2)
-                        .child(
-                            div()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(format!("−{}%", price.cut)),
-                        )
-                        .child(detail(money(price.regular, &price.currency), cx))
-                } else {
-                    number_cell(COLUMNS[2].2).child(detail("no discount", cx))
-                };
-                let low = match price.low_all_time {
-                    None => number_cell(COLUMNS[3].2).child(detail("never discounted", cx)),
-                    Some(low) => number_cell(COLUMNS[3].2)
-                        .child(money(low, &price.currency))
-                        // Whether the price today is equal to the all-time
-                        // low is the only question that a person who looks at
-                        // this screen really asks, thus it is the only value
-                        // in colour here.
-                        .when(at_all_time_low(price), |cell| {
-                            cell.child(
-                                div()
-                                    .text_size(T_XS)
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(colours.price_low)
-                                    .child("at its low"),
-                            )
-                        }),
-                };
-                let year = match price.low_year {
-                    None => number_cell(COLUMNS[4].2).child(detail("—", cx)),
-                    Some(low) => number_cell(COLUMNS[4].2).child(money(low, &price.currency)),
-                };
-                let link =
-                    number_cell(Some(LINK_COLUMN)).children(price.itad_slug.clone().map(|slug| {
-                        Button::new(("wish-itad", index), "See the prices ↗")
+                            .text_color(colour)
+                            .child(word),
+                    );
+                }
+                if let Some(slug) = price.itad_slug.clone() {
+                    price_cell = price_cell.child(
+                        Button::new(("wish-itad", at), "See the prices ↗")
                             .link()
-                            .on_click(cx.listener(move |this, _, _, cx| this.open_itad(&slug, cx)))
-                    }));
-                [best, discount, low, year, link]
+                            .on_click(cx.listener(move |this, _, _, cx| this.open_itad(&slug, cx))),
+                    );
+                }
             }
-        };
+        }
 
         frame
             .child(
                 div()
                     .flex()
                     .w_full()
-                    .max_w(px(TABLE_MAX))
-                    .h_full()
-                    .overflow_hidden()
                     .border_b_1()
                     .border_color(colours.border)
                     .bg(colours.surface_raised)
-                    .hover(move |style| style.bg(hover))
                     .text_size(T_M)
                     .line_height(px(20.))
                     .text_color(colours.text)
                     .child(game_cell)
-                    .children(cells),
+                    .child(price_cell),
             )
             .into_any_element()
     }
@@ -1049,15 +904,9 @@ impl WishlistScreen {
     }
 
     fn render_no_match(&self, cx: &Context<Self>) -> Div {
-        empty_state("No game matches the filters", cx)
+        empty_state("No wish has this title", cx)
             .debug_selector(|| "wishlist-no-match".to_owned())
-            .child(
-                div().flex().text_size(T_S).child(
-                    Button::new("wishlist-clear-filters", "Clear the filters")
-                        .link()
-                        .on_click(cx.listener(|this, _, _, cx| this.clear_filters(cx))),
-                ),
-            )
+            .child(hint("The search reads the titles only.", cx))
     }
 }
 
@@ -1084,15 +933,6 @@ fn toolbar(cx: &App) -> Div {
         .bg(theme.colours.surface_sunken)
 }
 
-/// The name of a filter, above its field.
-fn filter_label(text: &'static str, cx: &App) -> Div {
-    div()
-        .text_size(T_XS)
-        .font_weight(FontWeight::BOLD)
-        .text_color(theme(cx).colours.text_muted)
-        .child(text.to_uppercase())
-}
-
 /// The small text under a value of a row.
 fn detail(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
@@ -1100,21 +940,6 @@ fn detail(text: impl Into<SharedString>, cx: &App) -> Div {
         .line_height(px(16.))
         .text_color(theme(cx).colours.text_muted)
         .child(text.into())
-}
-
-/// A cell of numbers: at the right, and at the top of the row. The cell of
-/// the game has two lines and the cells of numbers can have one, and in the
-/// centre they would float at the middle height of the row.
-fn number_cell(width: Option<f32>) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .flex_none()
-        .items_end()
-        .w(px(width.unwrap_or(LINK_COLUMN)))
-        .p(E_3)
-        .whitespace_nowrap()
-        .overflow_hidden()
 }
 
 /// The card that says why there is no list, and what to do next.
@@ -1152,10 +977,13 @@ impl Render for WishlistScreen {
         let mut root = div()
             .id("wishlist")
             .key_context("Wishlist")
-            // Escape closes what is open in the row. With nothing open the
-            // key goes on to the window.
+            .track_focus(&self.focus)
+            // Escape closes what is open: the record, then the row. With
+            // nothing open the key goes on to the window.
             .on_action(cx.listener(|this, _: &Escape, _, cx| {
-                if this.editing.is_some() {
+                if this.opened.is_some() {
+                    this.close_record(cx);
+                } else if this.editing.is_some() {
                     this.editing = None;
                     cx.notify();
                 } else {
@@ -1176,49 +1004,41 @@ impl Render for WishlistScreen {
 
         if self.list.is_empty() {
             root = root.child(self.render_empty(cx));
+        } else if self.visible.is_empty() {
+            root = root.child(self.render_no_match(cx));
         } else {
-            root = root.child(self.render_filters(cx));
-            if self.visible.is_empty() {
-                root = root.child(self.render_no_match(cx));
-            } else {
-                // The one region that scrolls. The header is out of it, thus
-                // it stays in its place as a sticky header did.
-                root = root.child(
-                    div()
-                        .flex()
-                        .flex_col()
+            // The one region that scrolls: the groups and their wishes. The
+            // rows have different heights, thus it is a list and not a
+            // uniform list.
+            root = root.child(
+                div()
+                    .debug_selector(|| "wishlist-rows".to_owned())
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .child(
+                        list(
+                            self.rows_state.clone(),
+                            cx.processor(|this, index: usize, _, cx| this.render_item(index, cx)),
+                        )
                         .flex_1()
                         .min_h_0()
-                        .child(self.render_header(cx))
-                        .child(
-                            uniform_list(
-                                "wishlist-rows",
-                                self.visible.len(),
-                                cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
-                                    range
-                                        .map(|index| this.render_row(index, cx))
-                                        .collect::<Vec<_>>()
-                                }),
-                            )
-                            .track_scroll(self.scroll.clone())
-                            .flex_1()
-                            .min_h_0()
-                            .w_full(),
-                        ),
-                );
-            }
+                        .w_full(),
+                    ),
+            );
         }
 
         // The form goes on top of the list and does not push it: the list is
-        // the one region that scrolls, and a form above it would leave it no
-        // height in a low window.
+        // the one region that scrolls.
         if let Some(form) = self.form.clone() {
             let this = cx.entity().downgrade();
             root = root.child(modal("manual-wish-modal", form, cx, move |_, cx| {
                 let _ = this.update(cx, |this, cx| this.close_form(cx));
             }));
         }
-        root
+        root.children(self.opened.as_ref().map(|(_, detail)| detail.clone()))
     }
 }
 
