@@ -9,7 +9,7 @@ pub mod text_input;
 
 use gpui::{
     AnyElement, App, ClickEvent, Div, ElementId, FontWeight, MouseButton, SharedString, Stateful,
-    Window, deferred, div, prelude::*, px,
+    Window, div, prelude::*, px,
 };
 
 pub use select::{Select, SelectEvent, SelectOption};
@@ -87,8 +87,11 @@ impl RenderOnce for Button {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = theme(cx);
         let colours = &theme.colours;
+        // The tests find a button by its id.
+        let selector = self.id.to_string();
         let mut button = div()
             .id(self.id)
+            .debug_selector(move || selector)
             .flex()
             .flex_none()
             .items_center()
@@ -165,8 +168,11 @@ pub fn checkbox(
     let theme = theme(cx);
     let colours = &theme.colours;
     let label: SharedString = label.into();
+    let id: ElementId = id.into();
+    let selector = id.to_string();
     div()
-        .id(id.into())
+        .id(id)
+        .debug_selector(move || selector)
         .flex()
         .flex_none()
         .items_center()
@@ -300,6 +306,13 @@ pub fn card(cx: &App) -> Div {
 /// A click on the scrim runs `on_close`, and a click inside the content does
 /// not reach the scrim. The screen that opens a modal also closes it on
 /// Escape, with an action of its own.
+///
+/// The modal is **not** deferred: it is the last child of its screen, and the
+/// screen is the last thing that the window draws, thus it is already on top.
+/// A list of choices inside it (`Select`) is deferred, and GPUI 0.2.2 cannot
+/// defer a draw inside a deferred draw: it panics with "cannot call
+/// defer_draw during deferred drawing". See
+/// `docs/ui/only-a-list-that-opens-is-deferred.md`.
 pub fn modal(
     id: impl Into<ElementId>,
     content: impl IntoElement,
@@ -307,34 +320,31 @@ pub fn modal(
     on_close: impl Fn(&mut Window, &mut App) + 'static,
 ) -> AnyElement {
     let scrim = theme(cx).colours.scrim;
-    deferred(
-        div()
-            .id(id.into())
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .p(E_6)
-            .bg(scrim)
-            .occlude()
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                on_close(window, cx);
-            })
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .max_h_full()
-                    .occlude()
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .child(content),
-            ),
-    )
-    .with_priority(1)
-    .into_any_element()
+    div()
+        .id(id.into())
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .p(E_6)
+        .bg(scrim)
+        .occlude()
+        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+            on_close(window, cx);
+        })
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .max_h_full()
+                .occlude()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(content),
+        )
+        .into_any_element()
 }
 
 /// A row of controls with the standard gap.

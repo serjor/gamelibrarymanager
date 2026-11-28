@@ -20,7 +20,7 @@
 use domain::{GameId, PlayStatus};
 use gpui::{
     AnyElement, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, MouseButton,
-    SharedString, Subscription, Window, anchored, deferred, div, point, prelude::*, px, relative,
+    SharedString, Subscription, Window, anchored, div, point, prelude::*, px, relative,
 };
 use storage::repositories::LibraryRow;
 
@@ -231,9 +231,14 @@ impl GameDetail {
             ),
             None => (NOT_MARKED, String::new(), String::new()),
         };
-        let status = cx.new(|_| Select::new(status_options(), status));
-        let rating = cx.new(|cx| TextInput::new(cx).with_text(rating));
-        let notes = cx.new(|cx| TextInput::new(cx).multiline().with_text(notes));
+        let status = cx.new(|_| Select::new(status_options(), status).named("record-status"));
+        let rating = cx.new(|cx| TextInput::new(cx).with_text(rating).named("record-rating"));
+        let notes = cx.new(|cx| {
+            TextInput::new(cx)
+                .multiline()
+                .with_text(notes)
+                .named("record-notes")
+        });
 
         let subscriptions = vec![
             // The record shows the row, and the row changes below it: a save,
@@ -762,8 +767,12 @@ impl Render for GameDetail {
                             )))
                             .child(div().flex().flex_col().gap(E_2).p(E_5).children(card)),
                     );
-                deferred(anchored().position(point(px(0.), px(0.))).child(scrim))
-                    .with_priority(1)
+                // Not deferred: the screen puts the sheet as its last child,
+                // thus it is on top, and the list of the status inside it is
+                // deferred. GPUI cannot defer a draw inside a deferred draw.
+                anchored()
+                    .position(point(px(0.), px(0.)))
+                    .child(scrim)
                     .into_any_element()
             }
         }

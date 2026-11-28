@@ -30,7 +30,7 @@ pub(super) struct Bulk {
 impl Bulk {
     pub(super) fn new(cx: &mut Context<LibraryScreen>) -> Self {
         Self {
-            status: cx.new(|_| Select::new(status_options(), "")),
+            status: cx.new(|_| Select::new(status_options(), "").named("bulk-status")),
             busy: false,
             error: None,
         }

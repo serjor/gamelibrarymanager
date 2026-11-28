@@ -101,6 +101,8 @@ pub struct TextInput {
     last_bounds: Option<Bounds<Pixels>>,
     last_line_height: Pixels,
     is_selecting: bool,
+    /// The name that a test finds the field by.
+    name: &'static str,
 }
 
 impl EventEmitter<InputEvent> for TextInput {}
@@ -120,7 +122,14 @@ impl TextInput {
             last_bounds: None,
             last_line_height: px(20.),
             is_selecting: false,
+            name: "text-input",
         }
+    }
+
+    /// Names the field for the tests: it is found as `<name>`.
+    pub fn named(mut self, name: &'static str) -> Self {
+        self.name = name;
+        self
     }
 
     pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
@@ -891,7 +900,9 @@ impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = theme(cx).clone();
         let focused = self.focus_handle.is_focused(window);
+        let name = self.name;
         div()
+            .debug_selector(move || name.to_owned())
             .flex()
             .w_full()
             .key_context("TextInput")

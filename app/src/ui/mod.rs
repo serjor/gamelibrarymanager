@@ -4,6 +4,8 @@ pub mod app;
 pub mod artwork;
 pub mod backend;
 pub mod data;
+#[cfg(test)]
+mod e2e;
 pub mod fonts;
 pub mod game;
 pub mod kit;
@@ -37,6 +39,19 @@ pub fn data_dir() -> PathBuf {
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join(SERVICE)
+}
+
+/// The keys of the application. The end-to-end tests bind the same keys.
+pub(crate) fn bind_keys(cx: &mut App) {
+    kit::text_input::bind_keys(cx);
+    screens::library::bind_keys(cx);
+    screens::ask::bind_keys(cx);
+    cx.bind_keys([
+        KeyBinding::new("escape", Escape, None),
+        KeyBinding::new("secondary-l", FocusQuestion, None),
+        KeyBinding::new("tab", FocusNext, None),
+        KeyBinding::new("shift-tab", FocusPrevious, None),
+    ]);
 }
 
 /// Starts the application. The interface only controls the use cases: the
@@ -75,15 +90,7 @@ pub fn run() {
         if let Err(error) = fonts::register(cx) {
             eprintln!("the fonts of the application did not load: {error}");
         }
-        kit::text_input::bind_keys(cx);
-        screens::library::bind_keys(cx);
-        screens::ask::bind_keys(cx);
-        cx.bind_keys([
-            KeyBinding::new("escape", Escape, None),
-            KeyBinding::new("secondary-l", FocusQuestion, None),
-            KeyBinding::new("tab", FocusNext, None),
-            KeyBinding::new("shift-tab", FocusPrevious, None),
-        ]);
+        bind_keys(cx);
         cx.set_global(Backend::new(state, runtime));
         cx.set_global(artwork::ArtStore::new());
         cx.set_global(Theme::standard(Mode::Light));

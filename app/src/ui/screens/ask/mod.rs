@@ -134,7 +134,11 @@ impl EventEmitter<AskEvent> for AskScreen {}
 
 impl AskScreen {
     pub fn new(data: Entity<Data>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let field = cx.new(|cx| TextInput::new(cx).placeholder("Type the title of a game"));
+        let field = cx.new(|cx| {
+            TextInput::new(cx)
+                .placeholder("Type the title of a game")
+                .named("ask-input")
+        });
         let subscriptions = vec![
             cx.subscribe(&field, |this, _, event: &InputEvent, cx| match event {
                 InputEvent::Changed => this.text_changed(cx),
@@ -380,6 +384,9 @@ impl AskScreen {
             DetailEvent::Closed => this.close(cx),
         }));
         self.opened = Some((game_id, detail));
+        // The list of suggestions is deferred and the sheet is not: an open
+        // list would be drawn over the sheet.
+        self.list_open = false;
         window.focus(&self.focus);
         cx.notify();
     }
@@ -535,6 +542,7 @@ impl AskScreen {
             list = list.child(
                 div()
                     .id(("ask-suggestion", index))
+                    .debug_selector(move || format!("ask-suggestion-{index}"))
                     .flex()
                     .justify_between()
                     .gap(E_4)
@@ -658,6 +666,7 @@ impl AskScreen {
         let theme = theme(cx).clone();
         let colours = &theme.colours;
         let (surface, word, edge) = verdict_colours(found.verdict, colours);
+        let verdict = found.verdict;
         let text = |content: String| div().text_size(T_M).text_color(colours.text).child(content);
 
         let mut card = div()
@@ -688,11 +697,15 @@ impl AskScreen {
                 .bg(surface)
                 .child(
                     div()
-                        .debug_selector(|| "ask-verdict".into())
-                        .text_size(T_S)
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(word)
-                        .child(words.word.to_uppercase()),
+                        .debug_selector(move || format!("ask-verdict-{}", verdict_slug(verdict)))
+                        .child(
+                            div()
+                                .debug_selector(|| "ask-verdict".into())
+                                .text_size(T_S)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(word)
+                                .child(words.word.to_uppercase()),
+                        ),
                 )
                 .child(
                     div()
@@ -1034,6 +1047,13 @@ impl AskScreen {
     }
 }
 
+#[cfg(test)]
+impl AskScreen {
+    pub(crate) fn record_open(&self) -> bool {
+        self.opened.is_some()
+    }
+}
+
 impl Render for AskScreen {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (found, lately) = {
@@ -1096,6 +1116,20 @@ impl Render for AskScreen {
 }
 
 // ---- The words of the card -------------------------------------------------
+
+/// The name of a verdict in the selector that the tests read:
+/// `ask-verdict-<slug>`.
+fn verdict_slug(verdict: Verdict) -> &'static str {
+    match verdict {
+        Verdict::Check => "check",
+        Verdict::Owned => "owned",
+        Verdict::WasHere => "was-here",
+        Verdict::Borrow => "borrow",
+        Verdict::OnLuna => "on-luna",
+        Verdict::Wished => "wished",
+        Verdict::NotFound { .. } => "not-found",
+    }
+}
 
 /// The surface of the verdict, the colour of its word, and the colour of its
 /// edge. No new token: the archive for "you own it", the accent for what

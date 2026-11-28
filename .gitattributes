@@ -1,0 +1,7 @@
+# Each system checks out the text with LF. The tests read files with
+# `include_str!` (SKINS.md, the skins, the fixtures), and on Windows a CRLF
+# checkout changed the text that they read.
+* text=auto eol=lf
+
+# The licences of the fonts stay as their authors wrote them, with CRLF.
+app/assets/fonts/**/OFL.txt -text

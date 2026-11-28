@@ -269,7 +269,11 @@ impl EventEmitter<WishlistEvent> for WishlistScreen {}
 
 impl WishlistScreen {
     pub fn new(data: Entity<Data>, _window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| TextInput::new(cx).placeholder("Search by title"));
+        let search = cx.new(|cx| {
+            TextInput::new(cx)
+                .placeholder("Search by title")
+                .named("wishlist-search")
+        });
         let subscriptions = vec![
             cx.observe(&data, |this, _, cx| {
                 this.sync(cx);
@@ -436,7 +440,8 @@ impl WishlistScreen {
     }
 
     fn start_edit(&mut self, wish: &ManualWish, window: &mut Window, cx: &mut Context<Self>) {
-        let family = cx.new(|_| Select::new(family_options(), wish.family.as_str()));
+        let family = cx
+            .new(|_| Select::new(family_options(), wish.family.as_str()).named("wish-edit-family"));
         let text = wish.model.clone();
         let model = cx.new(|cx| TextInput::new(cx).with_text(text));
         let wish_id = wish.id;
@@ -714,6 +719,7 @@ impl WishlistScreen {
         let mut title_line = div().flex().flex_wrap().items_center().gap(E_2).child(
             div()
                 .id(("wish-title", at))
+                .debug_selector(move || format!("wish-title-{at}"))
                 .min_w_0()
                 .truncate()
                 .font_weight(FontWeight::SEMIBOLD)
@@ -966,6 +972,17 @@ fn empty_state(title: &'static str, cx: &App) -> Div {
                 .text_color(theme.colours.text)
                 .child(title),
         )
+}
+
+#[cfg(test)]
+impl WishlistScreen {
+    pub(crate) fn record_open(&self) -> bool {
+        self.opened.is_some()
+    }
+
+    pub(crate) fn form_open(&self) -> bool {
+        self.form.is_some()
+    }
 }
 
 impl Render for WishlistScreen {
