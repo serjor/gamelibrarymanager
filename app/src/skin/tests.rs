@@ -520,32 +520,6 @@ fn each_included_skin_gives_each_colour_in_the_two_modes() {
     }
 }
 
-#[test]
-fn each_included_skin_has_the_colours_of_its_format_1_file() {
-    // The files of `app/assets/skins/` are the files of `src/skins/`, written
-    // again. This holds while the old interface is in the repository.
-    let old_files = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/skins");
-    for skin in included_skins() {
-        let Ok(text) = std::fs::read_to_string(old_files.join(format!("{}.json", skin.id))) else {
-            continue;
-        };
-        let old: Value = serde_json::from_str(&text).unwrap();
-        for (mode, colours) in [("light", &skin.light), ("dark", &skin.dark)] {
-            for (token, value) in old[mode].as_object().unwrap() {
-                let Some(hex) = value.as_str().filter(|value| value.starts_with('#')) else {
-                    continue;
-                };
-                assert_eq!(
-                    colours.get(token),
-                    parse_colour(hex),
-                    "{} {mode}.{token}",
-                    skin.id
-                );
-            }
-        }
-    }
-}
-
 // ---- The skins folder ---------------------------------------------------------
 
 #[test]

@@ -30,9 +30,9 @@ use theme::{Mode, Theme};
 /// The directory that holds `library.db`, the encrypted store, the skins and
 /// the folder of the web view.
 ///
-/// It is the directory that the application used when Tauri drew it —
-/// the data folder of the system and the identifier of the application — so
-/// that a user who updates finds their library where it was.
+/// It is the directory that the application used until version 0.14.0 — the
+/// data folder of the system and the identifier of the application — so that
+/// a user who updates finds their library where it was.
 pub fn data_dir() -> PathBuf {
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
