@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Plan — Languages</title>
+<style>
+:root{
+  --bg:#f4f6f9;--surface:#fff;--surface-2:#f8fafc;--text:#172033;--muted:#667085;
+  --line:#dce2ea;--accent:#3157d5;--accent-solid:#3157d5;--on-accent:#fff;--accent-soft:#edf1ff;--good:#16734b;
+  --accent-strong:#233fa6;--good-soft:#e9f7f0;--warn:#9a6700;--warn-soft:#fff6d8;--danger:#b42318;
+  --danger-soft:#fff0ee;--code:#eef1f5;--shadow:0 12px 35px rgba(23,32,51,.08)
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#10141d;--surface:#171d28;--surface-2:#1d2532;--text:#edf1f7;--muted:#a6b0c0;
+    --line:#303a49;--accent:#91a7ff;--accent-strong:#bec9ff;--accent-soft:#222d57;--good:#70d6aa;
+    --good-soft:#15382c;--warn:#f0c46b;--warn-soft:#3c3015;--danger:#ff9b91;
+    --danger-soft:#49231f;--code:#242d3a;--shadow:0 14px 38px rgba(0,0,0,.22)
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.58 ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow-x:clip}
+main{width:100%;max-width:74rem;min-width:0;margin:0 auto;padding:2rem 1.25rem 5rem}
+a{color:var(--accent);text-decoration-thickness:.08em;text-underline-offset:.18em}
+a:hover{text-decoration-thickness:.14em}
+a:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:3px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+header,section,.phase{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow)}
+header{padding:2rem}
+section{padding:1.5rem;margin-top:1rem}
+.phase{padding:0;margin-top:1rem;overflow:hidden}
+.eyebrow{margin:0 0 .45rem;color:var(--accent);font-size:.76rem;font-weight:750;letter-spacing:.1em;text-transform:uppercase}
+h1{font-size:clamp(1.85rem,5vw,3.15rem);line-height:1.08;letter-spacing:-.035em;margin:.15rem 0 .8rem;max-width:18ch}
+h2{font-size:1.32rem;line-height:1.25;margin:0 0 .85rem;letter-spacing:-.015em}
+h3{font-size:1.03rem;line-height:1.3;margin:0 0 .45rem}
+h4{font-size:.92rem;line-height:1.35;margin:0 0 .35rem}
+p{margin:.4rem 0}
+ul,ol{margin:.55rem 0;padding-left:1.2rem}
+li{margin:.3rem 0}
+.lede{max-width:68ch;font-size:1.07rem;color:var(--muted);margin:0}
+.meta,.stat-grid,.decision-grid,.decision-facts,.option-grid,.impact-grid,.phase-facts,.triptych{display:grid;gap:.75rem}
+.meta{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:1.4rem}
+.meta div,.stat,.decision,.decision-fact,.option,.impact,.fact,.triptych article{background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:.8rem .9rem}
+dt,.label{color:var(--muted);font-size:.72rem;font-weight:750;letter-spacing:.06em;text-transform:uppercase}
+dd{margin:.18rem 0 0;font-weight:650}
+.status{display:inline-flex;align-items:center;gap:.35rem;border:1px solid currentColor;border-radius:999px;padding:.15rem .52rem;font-size:.75rem;font-weight:750;white-space:nowrap}
+.status::before{content:"";width:.42rem;height:.42rem;border-radius:50%;background:currentColor}
+.review{color:var(--warn);background:var(--warn-soft)}
+.planned{color:var(--accent);background:var(--accent-soft)}
+.active{color:var(--warn);background:var(--warn-soft)}
+.done{color:var(--good);background:var(--good-soft)}
+.blocked{color:var(--danger);background:var(--danger-soft)}
+nav{position:sticky;top:.7rem;z-index:2;max-width:74rem;margin:1rem auto;padding:.7rem .9rem;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+nav ul{display:flex;gap:.4rem .95rem;list-style:none;margin:0;padding:0;overflow-x:auto}
+nav li{margin:0;white-space:nowrap}
+nav a{color:var(--muted);font-size:.84rem;font-weight:650;text-decoration:none}
+nav a:hover{color:var(--accent)}
+.decision-grid{grid-template-columns:1.2fr .8fr;margin-top:1rem}
+.decision{padding:1rem}
+.decision.primary{background:var(--accent-soft);border-color:var(--accent)}
+.decision strong{display:block;font-size:1.18rem;margin:.15rem 0 .35rem}
+.decision p,.impact p{color:var(--muted)}
+.decision-request{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-top:1.15rem;padding:.9rem 1rem;border:2px solid var(--accent);border-radius:11px;background:var(--surface)}
+.decision-request strong{font-size:1.08rem}
+.decision-request a{white-space:nowrap;font-weight:750}
+.decision-facts{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:.75rem}
+.decision-fact strong{display:block;margin-top:.18rem}
+.confidence{display:flex;align-items:center;gap:.45rem}
+.confidence::before{content:"";width:.55rem;height:.55rem;border-radius:50%;background:var(--muted)}
+.confidence.high::before{background:var(--good)}
+.confidence.medium::before{background:var(--warn)}
+.confidence.low::before{background:var(--danger)}
+.callout{border-left:4px solid var(--accent);border-radius:8px;background:var(--accent-soft);padding:.85rem 1rem;margin-top:1rem}
+.callout.warning{border-color:var(--warn);background:var(--warn-soft)}
+.stat-grid{grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));margin:.8rem 0}
+.stat strong{display:block;font-size:1.08rem;margin-top:.2rem}
+.next-action{display:flex;gap:.7rem;align-items:flex-start;margin-top:.8rem}
+.next-action strong{white-space:nowrap}
+.impact-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.impact{padding:1rem}
+.impact h3{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.no-change{color:var(--good);font-size:.75rem;font-weight:750;text-transform:uppercase}
+.option-grid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+.option{position:relative;padding:1rem;display:flex;flex-direction:column}
+.option.recommended{border:2px solid var(--accent);background:var(--accent-soft)}
+.option-tag{align-self:flex-start;border-radius:999px;padding:.12rem .48rem;background:var(--accent-solid);color:var(--on-accent);font-size:.7rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.option h3{margin:.6rem 0 .25rem}
+.option>p{color:var(--muted)}
+.option dl{display:grid;grid-template-columns:5.6rem 1fr;gap:.35rem .6rem;margin:.7rem 0 1rem}
+.option dd{font-weight:600}
+.choose-when{margin-top:auto;padding-top:.65rem;border-top:1px solid var(--line);color:var(--text)!important}
+.scope-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.out{border-left:3px solid var(--danger);padding-left:1rem}
+.diagram-card{margin:1rem 0 0;padding:1rem;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.figure-heading{display:flex;justify-content:space-between;align-items:start;gap:1rem;margin-bottom:.75rem}
+.figure-heading p{color:var(--muted);max-width:68ch}
+.diagram{display:block;width:100%;height:auto;min-height:15rem;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.diagram .node-box{fill:var(--surface-2);stroke:var(--line);stroke-width:2}
+.diagram .node-box.focus{fill:var(--accent-soft);stroke:var(--accent);stroke-width:3}
+.diagram .node-title{fill:var(--text);font:700 16px ui-sans-serif,system-ui,sans-serif}
+.diagram .node-copy{fill:var(--muted);font:13px ui-sans-serif,system-ui,sans-serif}
+.diagram .edge{fill:none;stroke:var(--muted);stroke-width:2.5}
+.diagram .edge.risk{stroke:var(--danger);stroke-dasharray:7 6}
+.diagram .flow{stroke-dasharray:10 7;animation:flow 1.4s linear 2}
+.diagram-key{display:flex;flex-wrap:wrap;gap:.45rem 1rem;list-style:none;padding:0;margin:.7rem 0 0;color:var(--muted);font-size:.84rem}
+.diagram-key li{display:flex;align-items:center;gap:.35rem;margin:0}
+.key-line{width:1.7rem;border-top:3px solid var(--muted)}
+.key-line.risk{border-color:var(--danger);border-top-style:dashed}
+.timeline{display:flex;list-style:none;padding:0;margin:1rem 0;counter-reset:step}
+.timeline li{position:relative;flex:1;min-width:0;margin:0;padding:2.6rem .8rem .8rem;border:1px solid var(--line);background:var(--surface)}
+.timeline li:first-child{border-radius:10px 0 0 10px}
+.timeline li:last-child{border-radius:0 10px 10px 0}
+.timeline li::before{counter-increment:step;content:counter(step);position:absolute;top:.65rem;left:.8rem;width:1.45rem;height:1.45rem;display:grid;place-items:center;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-size:.75rem;font-weight:800}
+.timeline li+li{border-left:0}
+.timeline strong,.timeline span{display:block}
+.timeline span{color:var(--muted);font-size:.84rem;margin-top:.25rem}
+.timeline .critical{box-shadow:inset 0 3px 0 var(--warn)}
+figcaption{margin-top:.75rem;color:var(--text);font-weight:650}
+@keyframes flow{to{stroke-dashoffset:-34}}
+table{border-collapse:separate;border-spacing:0;width:100%;max-width:100%;display:block;overflow-x:auto;margin:.65rem 0}
+thead,tbody{display:table;width:100%;table-layout:fixed}
+th,td{border-bottom:1px solid var(--line);padding:.62rem .7rem;text-align:left;vertical-align:top}
+th{background:var(--surface-2);color:var(--muted);font-size:.73rem;letter-spacing:.05em;text-transform:uppercase}
+tr:last-child td{border-bottom:0}
+code{background:var(--code);border-radius:4px;padding:.1rem .32rem;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+pre{background:var(--code);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:.8rem 1rem;overflow-x:auto;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+pre code{background:none;padding:0}
+details{border-top:1px solid var(--line);margin-top:.9rem;padding-top:.8rem}
+summary{cursor:pointer;color:var(--accent);font-weight:700}
+summary::marker{color:var(--accent)}
+.phase-header{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;padding:1.25rem 1.4rem;background:var(--surface-2);border-bottom:1px solid var(--line)}
+.phase-number{color:var(--muted);font-size:.76rem;font-weight:750;letter-spacing:.07em;text-transform:uppercase}
+.phase-header h3{font-size:1.2rem;margin:.12rem 0 0}
+.phase-body{padding:1.3rem 1.4rem}
+.phase-facts{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:1rem}
+.fact{padding:.7rem .8rem}
+.fact strong{display:block;margin-top:.18rem}
+.plain-impact{font-size:1.02rem;margin:.85rem 0 1rem}
+.change-list td:first-child{width:30%}
+.gate{border:1px solid var(--good);background:var(--good-soft);border-radius:9px;padding:.85rem 1rem;margin:1rem 0}
+.gate h4{color:var(--good)}
+.triptych{grid-template-columns:repeat(3,minmax(0,1fr))}
+.triptych article{padding:.85rem}
+.execution-record{background:var(--surface-2);border-radius:9px;padding:0 .9rem .8rem}
+.execution-record dl{display:grid;grid-template-columns:9rem 1fr;gap:.45rem .8rem;margin:.75rem 0 0}
+.execution-record dd{font-weight:400;color:var(--muted)}
+.muted{color:var(--muted)}
+.risk-high{color:var(--danger);font-weight:750}
+.risk-med{color:var(--warn);font-weight:750}
+.checks{list-style:none;padding:0}
+.checks li{position:relative;padding-left:1.55rem}
+.checks li::before{content:"□";position:absolute;left:.1rem;color:var(--accent);font-weight:800}
+.guardrails{border-left:4px solid var(--danger)}
+footer{max-width:74rem;margin:1rem auto 0;color:var(--muted);font-size:.8rem;text-align:center}
+@media(max-width:760px){
+  main{padding:1rem .75rem 3rem}
+  header,section{padding:1.15rem}
+  .meta,.stat-grid,.decision-grid,.decision-facts,.option-grid,.impact-grid,.scope-grid,.phase-facts,.triptych{grid-template-columns:1fr}
+  .decision-request,.figure-heading{align-items:flex-start;flex-direction:column}
+  .diagram-card{overflow-x:auto}
+  .diagram{min-width:46rem}
+  .timeline{flex-direction:column}
+  .timeline li{width:100%;padding:1rem 1rem 1rem 3rem}
+  .timeline li:first-child{border-radius:10px 10px 0 0}
+  .timeline li:last-child{border-radius:0 0 10px 10px}
+  .timeline li+li{border-left:1px solid var(--line);border-top:0}
+  .timeline li::before{top:.9rem;left:.85rem}
+  nav{top:0;margin:.6rem .75rem;border-radius:9px}
+  .phase-header{padding:1rem;flex-direction:column}
+  .phase-body{padding:1rem}
+  .execution-record dl{grid-template-columns:1fr;gap:.1rem}
+  thead,tbody{min-width:42rem}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.diagram .flow{animation:none}}
+@media print{
+  :root{--bg:#fff;--surface:#fff;--surface-2:#f5f5f5;--text:#111;--muted:#555;--line:#ccc;--shadow:none}
+  body{font-size:10pt}
+  main{max-width:none;padding:0}
+  nav{display:none}
+  header,section,.phase{box-shadow:none;break-inside:avoid}
+  .phase{break-before:page}
+  details{display:block}
+  details>*{display:block}
+  summary{display:none}
+  a{color:inherit;text-decoration:none}
+  .diagram .flow{animation:none}
+}
+.pending{color:var(--muted);background:var(--surface-2)}
+</style>
+</head>
+<body>
+<main>
+<header id="summary"><p class="eyebrow">Change plan · Size L</p><h1>The interface in more than one language</h1><p class="lede">Each text of the window comes from a Fluent catalogue, and the user selects the language in Utilities. English is the source, and Spanish of Spain is complete. A translation platform adds a language with a folder of files and no change to the code.</p>
+<dl class="meta"><div><dt>Issue</dt><dd><a href="https://github.com/serjor/gamelibrarymanager/issues/30">serjor/gamelibrarymanager#30</a></dd></div><div><dt>Branch</dt><dd><code>claude/friendly-heisenberg-e5pd5b</code></dd></div><div><dt>Updated</dt><dd>2026-11-28</dd></div><div><dt>Status</dt><dd><span class="status review">Complete · first run on a real desktop to do</span></dd></div></dl>
+<div class="decision-grid"><article class="decision primary"><span class="label">Decision</span><strong>Fluent catalogues inside the binary, one folder for each language</strong><p><code>app/i18n/&lt;tag&gt;/&lt;area&gt;.ftl</code>. <code>build.rs</code> puts each folder inside the binary. The code names each message with <code>t!("id", variable = value)</code>, and a test examines each call against the English catalogue.</p></article><article class="decision"><span class="label">Main cost</span><strong>Each text is two lines and an identifier</strong><p>A new label is a message in <code>en</code> and in <code>es-ES</code>, not a literal. The tests of the catalogues make that cost visible at once: a message that is missing, or that is not used, fails <code>cargo test</code>.</p></article></div>
+<aside class="callout"><strong>Origin.</strong> The owner asked for it in <a href="https://github.com/serjor/gamelibrarymanager/issues/30">#30</a> on 2026-11-28: Spanish of Spain at least, and the free translation platforms of open-source projects. It reopens "Internationalisation. The project is in Spanish." of plan <code>0002</code>, which left it out of scope, and the price format <code>en-GB</code> of plan <code>0003</code>. See <a href="#reopens">What it reopens</a>.</aside>
+</header>
+<nav aria-label="Contents"><ul><li><a href="#scope">Scope</a></li><li><a href="#reopens">What it reopens</a></li><li><a href="#decisions">Decisions</a></li><li><a href="#change">What moves where</a></li><li><a href="#losses">Known losses</a></li></ul></nav>
+
+<section id="scope">
+<h2>Scope</h2>
+<h3>In</h3><ul>
+<li>Each text that the window shows: the labels, the buttons, the hints, the verdicts of "Do I have it?", the groups of "On sale", the ages of the data, the reports of the passes, the setup screens, the record, the notices of the skins, the errors of the application, and the store login windows.</li>
+<li>Spanish of Spain (<code>es-ES</code>), complete, with <em>tú</em> and the vocabulary of Spain. <a href="../../../TRANSLATING.md"><code>TRANSLATING.md</code></a> has the glossary.</li>
+<li>A selector "Language" in Utilities: System, then each language by its own name.</li>
+<li>The form of numbers and prices of each language: <code>1,412</code> and <code>€15.99</code> in English, <code>1412</code>, <code>10.000</code> and <code>15,99&nbsp;€</code> in Spanish.</li>
+<li>Weblate and Crowdin: <a href="../../../crowdin.yml"><code>crowdin.yml</code></a>, and the settings of Weblate in <code>TRANSLATING.md</code>.</li>
+</ul>
+<h3>Out</h3><ul class="out">
+<li>The errors of the other crates (<code>crates/*</code>): the window forwards them as they come. They are technical text of a different layer.</li>
+<li>The pages of the stores in the login windows: they are of the stores.</li>
+<li>The documentation of the repository. It stays in English with ASD-STE100 (plan <code>0003</code>).</li>
+<li>The form of the dates. It stays <code>2026-08-15 14:30</code>, in UTC, in each language (plan <code>0011</code>).</li>
+<li>Languages that are written from right to left. No catalogue needs it now, and Fluent marks of isolation are off.</li>
+</ul>
+</section>
+
+<section id="reopens">
+<h2>What it reopens</h2>
+<table><thead><tr><th>Plan</th><th>Decision</th><th>Now</th></tr></thead><tbody>
+<tr><td><code>0002</code></td><td>"Internationalisation. The project is in Spanish." (out of scope)</td><td>In scope. The source of the text is English, as plan <code>0003</code> made it, and Spanish is a translation of it.</td></tr>
+<tr><td><code>0003</code></td><td>"All of the project is in English … user-facing strings", and the money in <code>en-GB</code>.</td><td>The code, the identifiers, the comments and the English catalogue stay English. The user reads the language that they select. The money takes the form of that language, for the reason that <code>0003</code> gave: "an English interface that writes Spanish numbers is the defect". The same is true the other way.</td></tr>
+</tbody></table>
+<p>Nothing else is reopened. The sort of the titles, the dates, the data and the export do not change.</p>
+</section>
+
+<section id="decisions">
+<h2>Do not discuss them again</h2>
+<table><thead><tr><th>Question</th><th>Decision</th><th>Why / refused</th></tr></thead><tbody>
+<tr><td>Which format?</td><td>Fluent (<code>.ftl</code>), read with <code>fluent-bundle</code>.</td><td>Pure Rust, plural forms from CLDR, and a variable can select a variant. Weblate and Crowdin read and write it. Refused gettext: <code>gettext-rs</code> needs the C library <code>libintl</code> on Windows and macOS, and a <code>msgid</code> that is the English text changes its key when the English changes. Refused <code>rust-i18n</code> (YAML): its plurals are only two forms.</td></tr>
+<tr><td>Where do the catalogues live?</td><td>In <code>app/i18n/&lt;tag&gt;/</code>, and <code>build.rs</code> puts each folder inside the binary.</td><td>A language that a platform commits appears with no change to the code. Refused to read them from the disk at the start: each installer would need to carry the folder, and a missing folder would show identifiers. Refused a list of languages in the code: each new language would need a programmer.</td></tr>
+<tr><td>How does the code name a message?</td><td><code>t!("area-name", variable = value)</code>, with a literal identifier and a prefix for each area.</td><td>A test reads each <code>t!</code> of <code>app/src</code> and examines the identifier and the set of variables against <code>en</code>. Refused the English text as the key: a correction of the English would break each translation with no error. Refused <code>i18n-embed-fl</code>: its check at compile time wants one file for each crate, and seven files give a translator contexts of a usable size.</td></tr>
+<tr><td>What if a language does not have a message?</td><td>That message is English. The others stay translated.</td><td>A translation can be committed before it is complete. Refused to hide a language that is not complete: a user who reads 90 % of it in their language gains. Spanish of Spain must be complete: a test says so.</td></tr>
+<tr><td>Where is the choice kept?</td><td><code>preferences.json</code>, the field <code>language</code>: <code>"system"</code> or a tag. The export does not carry it.</td><td>It says how this installation reads, as the theme (plan <code>0006</code>). A tag that this binary has no catalogue for stays in the file and is negotiated: <code>es-AR</code> reads <code>es-ES</code>.</td></tr>
+<tr><td>What does "System" read?</td><td>The languages of the operating system, from <code>sys-locale</code>, negotiated with <code>fluent-langneg</code>. With no match, English.</td><td>The system writes its languages in more than one form (<code>es_ES.UTF-8</code>, <code>es-ES</code>): the negotiation reads each of them. In the unit tests the system asks for nothing, thus each test reads English on each machine.</td></tr>
+<tr><td>When does a change apply?</td><td>At once. The window draws again, and a screen that keeps text in its state (the choices of a <code>Select</code>) observes <code>ActiveLanguage</code> and writes it again.</td><td>A notice that a use case already gave stays in its language until the next one. Refused to ask for a restart: the change is one draw.</td></tr>
+<tr><td>Who decides the form of a number?</td><td>The catalogue: <code>number-decimal-separator</code>, <code>number-group-separator</code>, <code>number-group-minimum</code>, <code>money-with-symbol</code> and <code>money-with-code</code>.</td><td>A translator knows how their language writes a price. Refused the locale of the system: two machines with the same language must write the same quantity in the same form (plan <code>0003</code>). Refused ICU: a large dependency for five values.</td></tr>
+<tr><td>And the login windows?</td><td>The main process gives the active tag to the login process as one more argument.</td><td>The login process reads no preferences (see <code>docs/shell/login-windows-run-in-their-own-process.md</code>). A language tag is not a secret.</td></tr>
+<tr><td>Which platforms?</td><td>Weblate (Hosted Weblate, "Libre" plan) and Crowdin ("Open Source" license).</td><td>Both are free for this project and both read Fluent. Crowdin reads its settings from <code>crowdin.yml</code>; Weblate keeps them in its own interface, and <code>TRANSLATING.md</code> lists them. The owner selects one when they ask for the plan or the license.</td></tr>
+</tbody></table>
+</section>
+
+<section id="change">
+<h2>What moves where</h2>
+<table><thead><tr><th>Where</th><th>What</th></tr></thead><tbody>
+<tr><td><code>app/build.rs</code></td><td>Lists the folders and the <code>.ftl</code> files of <code>app/i18n/</code> in a fixed order, and writes <code>catalogues.rs</code> with an <code>include_str!</code> for each file.</td></tr>
+<tr><td><code>app/src/i18n/mod.rs</code></td><td>The catalogues, the <code>t!</code> macro, the active language, <code>LanguagePreference</code> and the negotiation. One language is active for the process; in the unit tests it is local to the thread of the test.</td></tr>
+<tr><td><code>app/src/i18n/tests.rs</code></td><td>Each file parses; no message is twice; each <code>t!</code> is in <code>en</code> with the same variables; each English message is used; a translation uses only the messages and the variables of <code>en</code>; <code>es-ES</code> is complete; the negotiation; the form of the numbers in Spanish.</td></tr>
+<tr><td><code>app/src/ui/language.rs</code></td><td><code>ActiveLanguage</code>, the global of GPUI that the screens observe, and <code>apply</code>.</td></tr>
+<tr><td><code>app/i18n/en/*.ftl</code>, <code>app/i18n/es-ES/*.ftl</code></td><td><code>common</code>, <code>shell</code>, <code>ask</code>, <code>library</code>, <code>wishlist</code>, <code>review</code>, <code>setup</code>.</td></tr>
+<tr><td><code>app/src/view/format.rs</code>, <code>app/src/view/prices.rs</code></td><td><code>grouped</code> and <code>money</code> read the style of the active catalogue.</td></tr>
+<tr><td><code>app/src/skin/preferences.rs</code>, <code>app/src/ui/app.rs</code></td><td>The field <code>language</code>, and the selector in "Appearance".</td></tr>
+<tr><td><code>TRANSLATING.md</code>, <code>crowdin.yml</code></td><td>How to translate, the glossary of Spanish, and the settings of the platforms.</td></tr>
+<tr><td><code>docs/ui/every-text-comes-from-the-catalogue.md</code></td><td>The convention.</td></tr>
+</tbody></table>
+</section>
+
+<section id="losses">
+<h2>Known losses and what was not verified</h2>
+<h3>Known losses</h3><ul>
+<li><strong>A notice in the old language.</strong> A message that a use case gave before the change (a skin notice, the report of a pass) stays in its language until the next one replaces it.</li>
+<li><strong>Errors of the stores.</strong> An error that comes from a connector or from the storage is English in each language.</li>
+<li><strong>Longer text.</strong> Spanish is about a quarter longer than English. A button or a label that was at its limit in English can wrap in Spanish.</li>
+</ul>
+<h3>Not verified</h3><ul>
+<li><strong>The look of the window in Spanish.</strong> The window could not be seen in the sandbox where the change was made. The tests assert on the structure and on the text, not on the layout of longer labels.</li>
+<li><strong>"System" on Windows and macOS.</strong> <code>sys-locale</code> was examined only on Linux.</li>
+<li><strong>Weblate and Crowdin.</strong> No project was made on either platform: that needs the owner of the repository.</li>
+</ul>
+</section>
+</main>
+</body>
+</html>

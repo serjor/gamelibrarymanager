@@ -111,6 +111,14 @@ family keeps the marks of its last read. A synchronisation that started by
 itself shows no window: it says "sign in again". The family is not a store here: it gives no copy, and a
 game whose owner leaves the family leaves the marks, not your library.
 
+The interface is in English and in Spanish of Spain. Utilities offers
+"Language": System, which reads the language of your operating system, or one
+language by its own name. The change applies at once, and the prices and the
+numbers take the form of that language: `€15.99` in English, `15,99 €` in
+Spanish. You can translate the application into your language with no Rust:
+[`TRANSLATING.md`](TRANSLATING.md) tells how, on Weblate, on Crowdin or with a
+pull request.
+
 You can change how the application looks. Utilities offers Light, Dark or
 System, and a skin: Default and ten included skins, each with a light and a
 dark mode. A skin changes the colours, the fonts and the corners, and never the
