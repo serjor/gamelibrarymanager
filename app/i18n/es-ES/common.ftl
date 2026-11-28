@@ -79,7 +79,11 @@ common-why-old-hours =
         [one] la biblioteca llevaba 1 hora sin sincronizarse
        *[other] la biblioteca llevaba { $hours } horas sin sincronizarse
     }
-common-why-old-days = la biblioteca llevaba { $days } días sin sincronizarse
+common-why-old-days =
+    { $days ->
+        [one] la biblioteca llevaba 1 día sin sincronizarse
+       *[other] la biblioteca llevaba { $days } días sin sincronizarse
+    }
 common-why-old-never-read = una tienda no se había leído nunca
 common-why-old = la biblioteca está desactualizada
 

@@ -33,6 +33,7 @@ use crate::ui::backend;
 use crate::ui::data::{Data, seconds_now, store_name};
 use crate::ui::game::game_art;
 use crate::ui::kit::{self, Button, InputEvent, TextInput};
+use crate::ui::language::ActiveLanguage;
 use crate::ui::links;
 use crate::ui::screens::game_detail::{DetailEvent, GameDetail, Presentation};
 use crate::ui::theme::{E_1, E_2, E_3, E_4, E_5, E_6, T_L, T_M, T_S, T_XS, theme};
@@ -144,6 +145,12 @@ impl AskScreen {
                 InputEvent::Submitted => this.submit(cx),
                 InputEvent::Up => this.move_highlight(-1, cx),
                 InputEvent::Down => this.move_highlight(1, cx),
+            }),
+            // The empty field speaks the new language.
+            cx.observe_global::<ActiveLanguage>(|this, cx| {
+                this.field.update(cx, |field, cx| {
+                    field.set_placeholder(t!("ask-field-placeholder"), cx)
+                });
             }),
             cx.observe(&data, |this, _, cx| {
                 if this.data.read(cx).revision != this.seen_revision {

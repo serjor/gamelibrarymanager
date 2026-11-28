@@ -1659,6 +1659,16 @@ impl AppView {
         &self.preferences
     }
 
+    /// The text of the choices of the theme selector, as the window draws it.
+    pub(crate) fn theme_labels(&self, cx: &App) -> Vec<SharedString> {
+        self.theme_select.read(cx).labels()
+    }
+
+    /// The text of the tab, as the window draws it.
+    pub(crate) fn tab_label(&self) -> String {
+        self.tab.label()
+    }
+
     /// Whether a screen shows a record now, as a sheet or as an inspector.
     pub(crate) fn record_open(&self, cx: &App) -> bool {
         self.ask.read(cx).record_open()

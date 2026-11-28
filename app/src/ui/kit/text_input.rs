@@ -137,6 +137,17 @@ impl TextInput {
         self
     }
 
+    /// Changes the text that the empty field shows, and keeps what the user
+    /// wrote: for a change of language.
+    pub fn set_placeholder(
+        &mut self,
+        placeholder: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        self.placeholder = placeholder.into();
+        cx.notify();
+    }
+
     /// Shows a mark in place of each character: for a key or a passphrase.
     pub fn masked(mut self) -> Self {
         self.masked = true;

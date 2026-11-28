@@ -25,9 +25,23 @@ shell-data-of-family = Family
 
 shell-header-kicker = Collection workspace
 # The counts of the library, at the right of the header.
-shell-header-summary = { $games } records · { $owned } owned copies · { $wishlist } wished for
+shell-header-summary =
+    { $games ->
+        [one] 1 record
+       *[other] { $games } records
+    } · { $owned ->
+        [one] 1 owned copy
+       *[other] { $owned } owned copies
+    } · { $wishlist } wished for
 # The same counts, when copies wait in the review queue.
-shell-header-summary-review = { $games } records · { $owned } owned copies · { $wishlist } wished for · { $review } to review
+shell-header-summary-review =
+    { $games ->
+        [one] 1 record
+       *[other] { $games } records
+    } · { $owned ->
+        [one] 1 owned copy
+       *[other] { $owned } owned copies
+    } · { $wishlist } wished for · { $review } to review
 
 ## The activity strip
 
@@ -99,7 +113,11 @@ utilities-preferences-not-saved = The choice is applied, but it could not be kep
 
 utilities-operations-kicker = Collection upkeep
 utilities-operations = Operations
-utilities-records = { $count } records
+utilities-records =
+    { $count ->
+        [one] 1 record
+       *[other] { $count } records
+    }
 utilities-sync = Synchronise
 utilities-sync-running = Synchronising…
 utilities-match = Match

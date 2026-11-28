@@ -254,7 +254,7 @@ pub struct WishlistScreen {
     search: Entity<TextInput>,
     /// The search field is made again when the language changes, and the
     /// subscription of the old field goes with it.
-    search_subscription: Subscription,
+    _search_subscription: Subscription,
     error: Option<String>,
     form: Option<Entity<ManualWishForm>>,
     form_subscription: Option<Subscription>,
@@ -290,7 +290,7 @@ impl WishlistScreen {
             unfolded: Vec::new(),
             items: Vec::new(),
             search,
-            search_subscription,
+            _search_subscription: search_subscription,
             error: None,
             form: None,
             form_subscription: None,
@@ -329,10 +329,9 @@ impl WishlistScreen {
     /// the placeholder of the search and the families of the wish that the
     /// user changes.
     fn relabel(&mut self, cx: &mut Context<Self>) {
-        let text = self.search.read(cx).text().to_owned();
-        let (search, subscription) = Self::search_field(&text, cx);
-        self.search = search;
-        self.search_subscription = subscription;
+        self.search.update(cx, |search, cx| {
+            search.set_placeholder(t!("wishlist-search-placeholder"), cx)
+        });
         if let Some(editing) = &self.editing {
             editing
                 .family

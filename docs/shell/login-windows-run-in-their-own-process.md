@@ -11,8 +11,9 @@ view lives in **a process of its own**: this same program started again with
 Five rules give the process its limits:
 
 1. **The process gets a request, and it knows nothing more.** The arguments
-   are the kind of the request, the folder of the web view and, for GOG and
-   Epic, the client identifier. The client identifier is public. No secret
+   are the language of the interface (`--language=es-ES`, first), the kind of
+   the request, the folder of the web view and, for GOG and Epic, the client
+   identifier. The language and the client identifier are public. No secret
    travels as an argument, because the system shows the arguments of a process
    to other programs.
 2. **The process has no library and no store of secrets.** It does not open

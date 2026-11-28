@@ -158,7 +158,7 @@ ask-price-no-shop = IsThereAnyDeal knows “{ $title }”, and no shop sells it 
 ask-price-today-at = { $price } today at { $shop }
 ask-price-shops =
     { $count ->
-        [one] 1 shop sell it
+        [one] 1 shop sells it
        *[other] { $count } shops sell it
     }
 ask-price-itad-names = IsThereAnyDeal names it “{ $title }”
@@ -172,7 +172,7 @@ ask-price-verdict-old = no word on an old price
 ## What the network did not answer
 
 ask-note-igdb-not-asked = IGDB was not asked: no key
-ask-note-prices-not-asked = the prices was not asked: no key
+ask-note-prices-not-asked = the prices were not asked: no key
 ask-note-both-not-asked = IGDB and the prices were not asked: no key
 ask-note-asking-igdb = Asking IGDB…
 # $error is the message of the error.
@@ -190,7 +190,7 @@ ask-found-nothing = Nothing to do.
 ask-found-lowest =
     { $count ->
         [one] One wish is at its lowest price ever
-       *[other] { $count } wishes are at its lowest price ever
+       *[other] { $count } wishes are at their lowest price ever
     }
 ask-found-without-buying =
     { $count ->

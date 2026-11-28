@@ -13,6 +13,7 @@ use domain::{EntryKind, PlayStatus, StoreEntry, StoreEntryId, StoreId};
 use gpui::TestAppContext;
 use storage::repositories::{LibraryRepository, StoreEntryRepository, UserStateRepository};
 
+use crate::i18n::LanguagePreference;
 use crate::skin::ThemePreference;
 use crate::ui::app::Tab;
 use harness::{E2e, owned, steam_account, steam_library, wished};
@@ -388,4 +389,44 @@ fn disconnecting_steam_keeps_the_records_and_the_status(cx: &mut TestAppContext)
         .expect("the library");
     assert!(rows.iter().any(|row| row.title == "Celeste"));
     assert_eq!(status_of(&e2e, game), Some(PlayStatus::Playing));
+}
+
+#[gpui::test]
+fn the_language_changes_at_once_and_is_kept(cx: &mut TestAppContext) {
+    let mut e2e = E2e::start(cx, |_| async {});
+    start_local(&mut e2e);
+    assert_eq!(crate::i18n::current(), "en");
+    assert_eq!(e2e.app(|view, _| view.tab_label()), "On sale");
+
+    e2e.click("open-utilities");
+    e2e.choose("language-trigger", "language-option-es-ES");
+
+    assert_eq!(
+        e2e.app(|view, _| view.preferences().language.clone()),
+        LanguagePreference::Fixed("es-ES".to_owned())
+    );
+    assert_eq!(crate::i18n::current(), "es-ES");
+    // The text of each draw, and the choices that a selector keeps.
+    assert_eq!(e2e.app(|view, _| view.tab_label()), "En oferta");
+    assert_eq!(
+        e2e.app(|view, cx| view.theme_labels(cx)),
+        ["Claro", "Oscuro", "Sistema"]
+    );
+    // The element names do not change with the language.
+    e2e.click("close-utilities");
+    e2e.click("nav-What I have");
+    assert_eq!(e2e.app(|view, _| view.tab()), Tab::Have);
+
+    // System reads English here: a test asks the system for no language.
+    e2e.click("open-utilities");
+    e2e.choose("language-trigger", "language-option-system");
+    assert_eq!(
+        e2e.app(|view, _| view.preferences().language.clone()),
+        LanguagePreference::System
+    );
+    assert_eq!(crate::i18n::current(), "en");
+    assert_eq!(
+        e2e.app(|view, cx| view.theme_labels(cx)),
+        ["Light", "Dark", "System"]
+    );
 }

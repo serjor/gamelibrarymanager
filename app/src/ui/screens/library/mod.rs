@@ -341,6 +341,9 @@ impl LibraryScreen {
 
     /// Writes the choices of the selects again in the active language.
     fn relabel(&mut self, cx: &mut Context<Self>) {
+        self.search.update(cx, |search, cx| {
+            search.set_placeholder(t!("library-search-placeholder"), cx)
+        });
         self.status_select.update(cx, |select, cx| {
             select.set_options(status_filter_options(), cx)
         });

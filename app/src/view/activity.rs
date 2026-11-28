@@ -469,7 +469,7 @@ mod tests {
         assert!(!line.warnings);
         assert_eq!(
             line.summary,
-            "Synchronised 4 owned copies and 2 wished-for copies; removed 1 copies."
+            "Synchronised 4 owned copies and 2 wished-for copies; removed 1 copy."
         );
     }
 

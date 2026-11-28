@@ -97,9 +97,17 @@ common-date-store-never-read = { $store } never read · the last read failed
 
 ## Why a synchronisation started by itself. It follows "Started by itself: ".
 
-common-why-old-hours = the library was { $hours } hours old
+common-why-old-hours =
+    { $hours ->
+        [one] the library was 1 hour old
+       *[other] the library was { $hours } hours old
+    }
 # Two days or more.
-common-why-old-days = the library was { $days } days old
+common-why-old-days =
+    { $days ->
+        [one] the library was 1 day old
+       *[other] the library was { $days } days old
+    }
 common-why-old-never-read = a store was never read
 common-why-old = the library is old
 
@@ -129,6 +137,7 @@ common-activity-progress = { $stage } · { $done } of { $total } ({ $percent }%)
 common-activity-sync-summary =
     Synchronised { $owned } owned copies and { $wishlist } wished-for copies{ $removed ->
         [0] {""}
+        [one] ; removed 1 copy
        *[other] ; removed { $removed } copies
     }{ $family ->
         [lends] ; your Steam family can lend { $games } games
