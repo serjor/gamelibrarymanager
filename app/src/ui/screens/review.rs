@@ -177,12 +177,9 @@ fn decisions(queue: &[ReviewItem], touched: &Touched) -> Vec<(String, i64)> {
 /// The words of the batch button.
 fn confirm_label(count: usize, confirming: bool) -> String {
     if confirming {
-        "Confirming…".to_owned()
+        t!("review-confirming")
     } else {
-        format!(
-            "Confirm {count} match{}",
-            if count == 1 { "" } else { "es" }
-        )
+        t!("review-confirm", count = count)
     }
 }
 
@@ -451,9 +448,7 @@ impl ReviewScreen {
 
     fn open(&mut self, url: &str, cx: &mut Context<Self>) {
         if !links::open(url, cx) {
-            self.error = Some(format!(
-                "Could not open {url}: it is not a page that the application opens"
-            ));
+            self.error = Some(t!("review-link-refused", url = url));
             cx.notify();
         }
     }
@@ -476,21 +471,16 @@ impl ReviewScreen {
         let singles = queue.len() - ties;
         let (title, guidance) = match group {
             Group::Ties => (
-                Some(format!("Equal scores ({ties})")),
-                "The best candidates have the same score. Almost always they are the same \
-                 record repeated in IGDB or editions of the same game, but not always: two \
-                 different games can have the same name, and thus the application does not \
-                 decide alone. The cover and the year tell them apart.",
+                Some(t!("review-group-ties-title", count = ties)),
+                t!("review-group-ties-guidance"),
             ),
             // Say what will occur at a click on the batch button. A
             // preselection with no words is the way to let somebody confirm
             // one hundred and fifty matches while they think that they confirm
             // only the matches that they touched.
             Group::Singles => (
-                (ties > 0).then(|| format!("The remainder ({singles})")),
-                "Here one candidate wins clearly, thus it comes already selected. Examine \
-                 the \"will match with\" column and change what is not correct: nothing is \
-                 written until you confirm.",
+                (ties > 0).then(|| t!("review-group-singles-title", count = singles)),
+                t!("review-group-singles-guidance"),
             ),
         };
         let selector = match group {
@@ -581,7 +571,7 @@ impl ReviewScreen {
 
         let will_match = cell().w(px(CHOSEN_COLUMN)).child(match &selected {
             Some(candidate) => self.render_candidate(entry, candidate, true, true, 0, cx),
-            None => kit::hint("not chosen", cx)
+            None => kit::hint(t!("review-not-chosen"), cx)
                 .text_size(T_M)
                 .debug_selector(move || format!("review-not-chosen-{entry}"))
                 .into_any_element(),
@@ -602,8 +592,7 @@ impl ReviewScreen {
 
         let mut other_cell = cell().w(px(OTHERS_COLUMN)).gap(E_2);
         if item.candidates.is_empty() {
-            other_cell =
-                other_cell.child(kit::hint("IGDB does not know this game.", cx).text_size(T_M));
+            other_cell = other_cell.child(kit::hint(t!("review-no-candidates"), cx).text_size(T_M));
         } else {
             // One below the other and not in a row: two do not fit beside
             // each other in this column, and in a column the covers align,
@@ -622,15 +611,12 @@ impl ReviewScreen {
         let entry_id = item.store_entry_id.clone();
         other_cell = other_cell.child(
             div().flex().child(
-                Button::new(
-                    "without-metadata",
-                    "None: make a record with the title of the store",
-                )
-                .link()
-                .disabled(busy)
-                .on_click(
-                    cx.listener(move |this, _, _, cx| this.without_metadata(entry_id.clone(), cx)),
-                ),
+                Button::new("without-metadata", t!("review-without-metadata"))
+                    .link()
+                    .disabled(busy)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.without_metadata(entry_id.clone(), cx)
+                    })),
             ),
         );
 
@@ -776,15 +762,11 @@ impl ReviewScreen {
                 .flex()
                 .flex_col()
                 .gap(E_3)
-                .child(kit::heading("Every copy is for later", cx))
-                .child(kit::hint(
-                    "They count as yours in every answer until you check them. They come back \
-                     when you open Review again.",
-                    cx,
-                ))
+                .child(kit::heading(t!("review-all-later-title"), cx))
+                .child(kit::hint(t!("review-all-later-text"), cx))
                 .child(
                     div().flex().child(
-                        Button::new("review-start-again", "Start again")
+                        Button::new("review-start-again", t!("review-start-again"))
                             .link()
                             .on_click(cx.listener(|this, _, _, cx| this.reopened(cx))),
                     ),
@@ -818,38 +800,44 @@ impl ReviewScreen {
                 )
                 .child(kit::hint(detail, cx))
         };
+        let store = crate::ui::data::store_name(item.store);
         let store_side = side(
-            format!("Your {} library", crate::ui::data::store_name(item.store)),
+            t!("review-one-store-kicker", store = &store),
             item.title.clone(),
-            format!("Copy on {}", crate::ui::data::store_name(item.store)),
+            t!("review-one-store-detail", store = &store),
             item.cover_url.clone(),
         );
         let igdb_side = match &best {
             Some(best) => side(
-                format!("IGDB · best of {}", item.candidates.len()),
+                t!("review-one-igdb-kicker", count = item.candidates.len()),
                 best.name.clone(),
                 {
-                    let mut detail = best
+                    // A year is not a quantity: it goes as text, with no
+                    // separator of groups.
+                    let year = best
                         .release_year
-                        .map_or_else(|| "year unknown".to_owned(), |year| year.to_string());
-                    if let Some(second) = &second {
-                        detail.push_str(&format!(
-                            " · the other candidate is {}{}",
-                            second.name,
-                            second
-                                .release_year
-                                .map(|year| format!(" ({year})"))
-                                .unwrap_or_default()
-                        ));
+                        .map_or_else(|| t!("review-one-year-unknown"), |year| year.to_string());
+                    match &second {
+                        Some(second) => {
+                            let other = match second.release_year {
+                                Some(other_year) => t!(
+                                    "review-one-other-candidate-year",
+                                    name = &second.name,
+                                    year = other_year.to_string()
+                                ),
+                                None => t!("review-one-other-candidate", name = &second.name),
+                            };
+                            [year, other].join(" · ")
+                        }
+                        None => year,
                     }
-                    detail
                 },
                 best.cover_url.clone(),
             ),
             None => side(
                 "IGDB".to_owned(),
-                "IGDB does not know this game".to_owned(),
-                "\"Neither\" makes a record with the title of the store.".to_owned(),
+                t!("review-one-igdb-unknown"),
+                t!("review-one-neither-detail"),
                 None,
             ),
         };
@@ -859,7 +847,7 @@ impl ReviewScreen {
             let (entry, igdb) = (id.clone(), best.igdb_id);
             answers =
                 answers.child(
-                    Button::new("review-one-yes", "Yes, the same")
+                    Button::new("review-one-yes", t!("review-one-yes"))
                         .primary()
                         .disabled(busy)
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -871,7 +859,7 @@ impl ReviewScreen {
             let (entry, igdb) = (id.clone(), second.igdb_id);
             answers =
                 answers.child(
-                    Button::new("review-one-other", "It is the other one")
+                    Button::new("review-one-other", t!("review-one-other"))
                         .disabled(busy)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.confirm_one(entry.clone(), igdb, cx)
@@ -881,14 +869,14 @@ impl ReviewScreen {
         let entry = id.clone();
         answers = answers
             .child(
-                Button::new("review-one-neither", "Neither")
+                Button::new("review-one-neither", t!("review-one-neither"))
                     .disabled(busy)
                     .on_click(
                         cx.listener(move |this, _, _, cx| this.without_metadata(entry.clone(), cx)),
                     ),
             )
             .child(
-                Button::new("review-one-later", "Later — it still counts as yours")
+                Button::new("review-one-later", t!("review-one-later"))
                     .link()
                     .disabled(busy)
                     .on_click(cx.listener(|this, _, _, cx| this.later(cx))),
@@ -905,8 +893,11 @@ impl ReviewScreen {
                 div()
                     .flex()
                     .justify_between()
-                    .child(kit::heading("Is this the same game?", cx))
-                    .child(kit::hint(format!("{position} of {total}"), cx)),
+                    .child(kit::heading(t!("review-one-heading"), cx))
+                    .child(kit::hint(
+                        t!("review-one-position", position = position, total = total),
+                        cx,
+                    )),
             )
             .child(
                 div()
@@ -924,11 +915,7 @@ impl ReviewScreen {
                     .child(igdb_side),
             )
             .child(answers)
-            .child(kit::hint(
-                "The two first buttons write a link, as the review does now. \"Neither\" \
-                 makes a record with the title of the store. \"Later\" writes nothing.",
-                cx,
-            ))
+            .child(kit::hint(t!("review-one-explanation"), cx))
             .into_any_element()
     }
 
@@ -936,12 +923,12 @@ impl ReviewScreen {
     fn render_modes(&self, cx: &mut Context<Self>) -> Div {
         kit::row()
             .child(
-                Button::new("review-mode-one", "One at a time")
+                Button::new("review-mode-one", t!("review-mode-one"))
                     .toggle(self.mode == Mode::OneAtATime)
                     .on_click(cx.listener(|this, _, _, cx| this.set_mode(Mode::OneAtATime, cx))),
             )
             .child(
-                Button::new("review-mode-all", "All")
+                Button::new("review-mode-all", t!("review-mode-all"))
                     .toggle(self.mode == Mode::All)
                     .on_click(cx.listener(|this, _, _, cx| this.set_mode(Mode::All, cx))),
             )
@@ -969,17 +956,14 @@ impl ReviewScreen {
                     .text_size(T_L)
                     .font_weight(FontWeight::BOLD)
                     .text_color(theme.colours.text)
-                    .child("Review queue is clear"),
+                    .child(t!("review-empty-title")),
             )
             .child(
                 div()
                     .text_size(T_M)
                     .line_height(relative(1.5))
                     .text_color(theme.colours.text_muted)
-                    .child(
-                        "There is nothing to review. Synchronise a store or run Match when you \
-                         have new records.",
-                    ),
+                    .child(t!("review-empty-text")),
             )
             .into_any_element()
     }
@@ -1011,7 +995,7 @@ impl ReviewScreen {
                 .on_click(cx.listener(|this, _, _, cx| this.confirm_batch(cx))),
             )
             .child(
-                Button::new("review-clear", "clear selection")
+                Button::new("review-clear", t!("review-clear-selection"))
                     .link()
                     .on_click(cx.listener(|this, _, _, cx| this.clear_selection(cx))),
             )
@@ -1039,15 +1023,8 @@ impl Render for ReviewScreen {
         }
 
         let mut root = root
-            .child(kit::title(format!("To review ({count})"), cx).flex_none())
-            .child(kit::hint(
-                format!(
-                    "{count} {} not joined to a game. They count as yours in every answer \
-                     until you check them.",
-                    if count == 1 { "copy is" } else { "copies are" }
-                ),
-                cx,
-            ))
+            .child(kit::title(t!("review-title", count = count), cx).flex_none())
+            .child(kit::hint(t!("review-summary", count = count), cx))
             .child(self.render_modes(cx).flex_none());
         if let Some(error) = self.error.clone() {
             root = root.child(
@@ -1141,24 +1118,36 @@ fn column_header(cx: &App) -> Div {
         .text_size(T_XS)
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(colours.text_muted)
-        .child(name("In the store").flex_1().min_w_0())
-        .child(name("Store").flex_none().w(px(STORE_COLUMN)))
-        .child(name("Will match with").flex_none().w(px(CHOSEN_COLUMN)))
+        .child(name(&t!("review-column-in-the-store")).flex_1().min_w_0())
         .child(
-            name("Year")
+            name(&t!("review-column-store"))
+                .flex_none()
+                .w(px(STORE_COLUMN)),
+        )
+        .child(
+            name(&t!("review-column-will-match-with"))
+                .flex_none()
+                .w(px(CHOSEN_COLUMN)),
+        )
+        .child(
+            name(&t!("review-column-year"))
                 .flex()
                 .justify_end()
                 .flex_none()
                 .w(px(YEAR_COLUMN)),
         )
         .child(
-            name("Similarity")
+            name(&t!("review-column-similarity"))
                 .flex()
                 .justify_end()
                 .flex_none()
                 .w(px(SIMILARITY_COLUMN)),
         )
-        .child(name("Other IGDB records").flex_none().w(px(OTHERS_COLUMN)))
+        .child(
+            name(&t!("review-column-other-records"))
+                .flex_none()
+                .w(px(OTHERS_COLUMN)),
+        )
 }
 
 /// A cell of a row, at the top of the row.
