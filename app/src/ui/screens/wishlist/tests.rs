@@ -24,7 +24,7 @@ fn a_device_is_named_by_its_model_and_else_by_its_family() {
 
 #[test]
 fn each_family_value_goes_back_to_its_family() {
-    for (family, _) in FAMILIES {
+    for family in FAMILIES {
         assert_eq!(family_from(family.as_str()), family);
     }
     assert_eq!(family_from("a toaster"), PlatformFamily::Pc);
@@ -86,7 +86,7 @@ fn the_input_of_the_use_case_reads_each_target() {
             title: "Celeste".to_owned(),
         },
     ] {
-        for (family, _) in FAMILIES {
+        for family in FAMILIES {
             assert!(wish_input(&target, family, "a model").is_ok());
         }
     }

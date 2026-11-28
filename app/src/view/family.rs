@@ -11,21 +11,17 @@ use super::format::date_time;
 /// did not: the marks are the marks of that date, and the user must know it.
 pub fn family_label(settings: &SteamFamilySettings) -> String {
     let Some(refreshed_at) = settings.refreshed_at else {
-        return "Steam Family not read yet".to_owned();
+        return t!("wishlist-family-not-read");
     };
     let when = date_time(refreshed_at);
     let read = if settings.family_groupid.is_none() {
-        format!("Steam says that you are in no family (read on {when})")
+        t!("wishlist-family-none", when = when)
     } else {
-        let games = if settings.games == 1 { "game" } else { "games" };
-        format!(
-            "{} {games} that your family can lend, read on {when}",
-            settings.games
-        )
+        t!("wishlist-family-games", count = settings.games, when = when)
     };
     match &settings.last_error {
         None => read,
-        Some(error) => format!("{read}. The last synchronisation did not read it: {error}"),
+        Some(error) => t!("wishlist-family-read-failed", read = read, error = error),
     }
 }
 

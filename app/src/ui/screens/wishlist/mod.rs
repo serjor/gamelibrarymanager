@@ -40,6 +40,7 @@ use crate::ui::game::{family_mark, luna_mark};
 use crate::ui::kit::{
     Button, InputEvent, Select, SelectEvent, SelectOption, TextInput, error_text, hint, modal,
 };
+use crate::ui::language::ActiveLanguage;
 use crate::ui::links;
 use crate::ui::screens::game_detail::{DetailEvent, GameDetail, Presentation};
 use crate::ui::theme::{E_1, E_2, E_3, E_4, E_5, E_7, T_L, T_M, T_S, T_XS, theme};
@@ -53,13 +54,25 @@ use crate::view::wishlist::{Group, SaleGroup, sale_groups};
 const ITAD_GAME_URL: &str = "https://isthereanydeal.com/game/";
 
 /// The families of devices, in the order in which a list shows them.
-pub(crate) const FAMILIES: [(PlatformFamily, &str); 5] = [
-    (PlatformFamily::Pc, "PC"),
-    (PlatformFamily::Playstation, "PlayStation"),
-    (PlatformFamily::Xbox, "Xbox"),
-    (PlatformFamily::Nintendo, "Nintendo"),
-    (PlatformFamily::Other, "Other"),
+pub(crate) const FAMILIES: [PlatformFamily; 5] = [
+    PlatformFamily::Pc,
+    PlatformFamily::Playstation,
+    PlatformFamily::Xbox,
+    PlatformFamily::Nintendo,
+    PlatformFamily::Other,
 ];
+
+/// The name of a family of devices. The names of the brands stay as they are;
+/// only "Other" is translated.
+fn family_label(family: PlatformFamily) -> String {
+    match family {
+        PlatformFamily::Pc => "PC".to_owned(),
+        PlatformFamily::Playstation => "PlayStation".to_owned(),
+        PlatformFamily::Xbox => "Xbox".to_owned(),
+        PlatformFamily::Nintendo => "Nintendo".to_owned(),
+        PlatformFamily::Other => t!("wishlist-family-other"),
+    }
+}
 
 /// The maximum width of the list: the space at the side still answers the
 /// wheel, because the region that scrolls has no maximum.
@@ -81,11 +94,7 @@ pub fn device_label(family: PlatformFamily, model: &str) -> String {
     if !model.is_empty() {
         return model.to_owned();
     }
-    FAMILIES
-        .iter()
-        .find(|(item, _)| *item == family)
-        .map_or(family.as_str(), |(_, label)| label)
-        .to_owned()
+    family_label(family)
 }
 
 /// The family that a value of a list names. A value that names none is "PC",
@@ -93,46 +102,45 @@ pub fn device_label(family: PlatformFamily, model: &str) -> String {
 fn family_from(value: &str) -> PlatformFamily {
     FAMILIES
         .iter()
-        .map(|(family, _)| *family)
+        .copied()
         .find(|family| family.as_str() == value)
         .unwrap_or(PlatformFamily::Pc)
 }
 
-/// The families as the choices of a list.
+/// The families as the choices of a list, in the active language.
 fn family_options() -> Vec<SelectOption> {
     FAMILIES
         .iter()
-        .map(|(family, label)| SelectOption::new(family.as_str(), *label))
+        .map(|family| SelectOption::new(family.as_str(), family_label(*family)))
         .collect()
 }
 
 /// The title of a group and why its wishes are in it.
-pub(crate) fn group_title(group: SaleGroup) -> (&'static str, &'static str) {
+pub(crate) fn group_title(group: SaleGroup) -> (String, String) {
     match group {
         SaleGroup::AlreadyYours => (
-            "You already have these",
-            "You own them in another store. Remove them from that wishlist in the store.",
+            t!("wishlist-group-already-yours"),
+            t!("wishlist-group-already-yours-reason"),
         ),
         SaleGroup::WithoutBuying => (
-            "Play it without buying",
-            "Your Steam family can lend them, or Prime includes them on Luna. They can leave \
-             the list of what to buy.",
+            t!("wishlist-group-without-buying"),
+            t!("wishlist-group-without-buying-reason"),
         ),
         SaleGroup::LowestNow => (
-            "At its lowest price now",
-            "No price that IsThereAnyDeal has seen was lower, and the price is of today.",
+            t!("wishlist-group-lowest-now"),
+            t!("wishlist-group-lowest-now-reason"),
         ),
         SaleGroup::Discounted => (
-            "Discounted, but it was lower before",
-            "A sale, not the best one.",
+            t!("wishlist-group-discounted"),
+            t!("wishlist-group-discounted-reason"),
         ),
         SaleGroup::FullPrice => (
-            "Full price",
-            "Sorted by the distance to their lowest price.",
+            t!("wishlist-group-full-price"),
+            t!("wishlist-group-full-price-reason"),
         ),
         SaleGroup::NoPrice => (
-            "No price",
-            "A wish for a console only, a game that IsThereAnyDeal does not know, or no ITAD key.",
+            t!("wishlist-group-no-price"),
+            t!("wishlist-group-no-price-reason"),
         ),
     }
 }
@@ -152,18 +160,15 @@ pub(crate) fn header_line(
     family: Option<Option<i64>>,
     now: i64,
 ) -> String {
-    let mut line = match wishes {
-        1 => "1 wish, sorted by what to do with it.".to_owned(),
-        n => format!("{n} wishes, sorted by what to do with them."),
-    };
+    let mut line = t!("wishlist-summary-wishes", count = wishes);
     let mut ages = Vec::new();
     let newest = prices.iter().map(|price| price.captured_at).max();
-    ages.push(format!("Prices {}", age_label(newest, now)));
+    ages.push(t!("wishlist-age-prices", age = age_label(newest, now)));
     if let Some(luna) = luna {
-        ages.push(format!("Luna {}", age_label(luna, now)));
+        ages.push(t!("wishlist-age-luna", age = age_label(luna, now)));
     }
     if let Some(family) = family {
-        ages.push(format!("family {}", age_label(family, now)));
+        ages.push(t!("wishlist-age-family", age = age_label(family, now)));
     }
     line.push(' ');
     line.push_str(&ages.join(" · "));
@@ -178,15 +183,16 @@ pub(crate) fn header_line(
 fn stores_line(game: &LibraryRow) -> String {
     let mut line = String::new();
     if !game.wishlist_stores.is_empty() {
-        line.push_str(&format!(
-            "Store wishlist: {}",
-            game.wishlist_stores.join(" · ")
+        line.push_str(&t!(
+            "wishlist-store-wishlist",
+            stores = game.wishlist_stores.join(" · ")
         ));
     }
     if !game.owned_stores.is_empty() {
-        line.push_str(&format!(
-            " · you already have it in {}",
-            game.owned_stores.join(", ")
+        line.push_str(" · ");
+        line.push_str(&t!(
+            "wishlist-already-have-in",
+            stores = game.owned_stores.join(", ")
         ));
     }
     line
@@ -194,25 +200,19 @@ fn stores_line(game: &LibraryRow) -> String {
 
 /// The title of the empty screen. The stores can give wished-for copies of
 /// which none has a record yet, and that is not an empty wishlist.
-fn empty_title(copies: i64) -> &'static str {
+fn empty_title(copies: i64) -> String {
     if copies > 0 {
-        "Records need matching"
+        t!("wishlist-empty-needs-matching")
     } else {
-        "Wishlist is empty"
+        t!("wishlist-empty-title")
     }
 }
 
 fn empty_text(copies: i64) -> String {
     if copies > 0 {
-        format!(
-            "The stores gave {copies} wished-for copies, but none of them has a record yet: \
-             this screen shows records, thus it is empty. Click \"Match\" and let it finish; \
-             then come back here."
-        )
+        t!("wishlist-empty-needs-matching-text", copies = copies)
     } else {
-        "There is no game in your wishlist. Add a wanted game for a device, or synchronise a \
-         store."
-            .to_owned()
+        t!("wishlist-empty-text")
     }
 }
 
@@ -252,6 +252,9 @@ pub struct WishlistScreen {
     unfolded: Vec<SaleGroup>,
     items: Vec<Item>,
     search: Entity<TextInput>,
+    /// The search field is made again when the language changes, and the
+    /// subscription of the old field goes with it.
+    search_subscription: Subscription,
     error: Option<String>,
     form: Option<Entity<ManualWishForm>>,
     form_subscription: Option<Subscription>,
@@ -269,22 +272,13 @@ impl EventEmitter<WishlistEvent> for WishlistScreen {}
 
 impl WishlistScreen {
     pub fn new(data: Entity<Data>, _window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| {
-            TextInput::new(cx)
-                .placeholder("Search by title")
-                .named("wishlist-search")
-        });
+        let (search, search_subscription) = Self::search_field("", cx);
         let subscriptions = vec![
             cx.observe(&data, |this, _, cx| {
                 this.sync(cx);
                 cx.notify();
             }),
-            cx.subscribe(&search, |this, _, event: &InputEvent, cx| {
-                if *event == InputEvent::Changed {
-                    this.regroup(cx);
-                    cx.notify();
-                }
-            }),
+            cx.observe_global::<ActiveLanguage>(|this, cx| this.relabel(cx)),
         ];
 
         let mut this = Self {
@@ -296,6 +290,7 @@ impl WishlistScreen {
             unfolded: Vec::new(),
             items: Vec::new(),
             search,
+            search_subscription,
             error: None,
             form: None,
             form_subscription: None,
@@ -309,6 +304,41 @@ impl WishlistScreen {
         };
         this.sync(cx);
         this
+    }
+
+    /// The search field, with `text` in it. A field cannot change its
+    /// placeholder, thus a new language needs a new field.
+    fn search_field(text: &str, cx: &mut Context<Self>) -> (Entity<TextInput>, Subscription) {
+        let text = text.to_owned();
+        let search = cx.new(|cx| {
+            TextInput::new(cx)
+                .placeholder(t!("wishlist-search-placeholder"))
+                .with_text(text)
+                .named("wishlist-search")
+        });
+        let subscription = cx.subscribe(&search, |this, _, event: &InputEvent, cx| {
+            if *event == InputEvent::Changed {
+                this.regroup(cx);
+                cx.notify();
+            }
+        });
+        (search, subscription)
+    }
+
+    /// The text that the screen keeps in its state, in the active language:
+    /// the placeholder of the search and the families of the wish that the
+    /// user changes.
+    fn relabel(&mut self, cx: &mut Context<Self>) {
+        let text = self.search.read(cx).text().to_owned();
+        let (search, subscription) = Self::search_field(&text, cx);
+        self.search = search;
+        self.search_subscription = subscription;
+        if let Some(editing) = &self.editing {
+            editing
+                .family
+                .update(cx, |select, cx| select.set_options(family_options(), cx));
+        }
+        cx.notify();
     }
 
     /// Makes the lists again if the rows or the prices changed. The lists
@@ -432,9 +462,7 @@ impl WishlistScreen {
     fn open_itad(&mut self, slug: &str, cx: &mut Context<Self>) {
         let url = format!("{ITAD_GAME_URL}{slug}/info/");
         if !links::open(&url, cx) {
-            self.error = Some(format!(
-                "Could not open {url}: it is not a page that the application opens"
-            ));
+            self.error = Some(t!("wishlist-link-refused", url = url));
             cx.notify();
         }
     }
@@ -571,9 +599,9 @@ impl WishlistScreen {
                 Button::new(
                     "wishlist-add",
                     if self.form.is_some() {
-                        "Close form"
+                        t!("wishlist-close-form")
                     } else {
-                        "Add wanted game"
+                        t!("wishlist-add-wanted-game")
                     },
                 )
                 .disabled(busy || self.saving)
@@ -595,9 +623,9 @@ impl WishlistScreen {
                     Button::new(
                         "wishlist-refresh",
                         if busy {
-                            "Reading prices…"
+                            t!("wishlist-reading-prices")
                         } else {
-                            "Update the prices"
+                            t!("wishlist-update-prices")
                         },
                     )
                     .disabled(busy)
@@ -614,16 +642,13 @@ impl WishlistScreen {
                     .flex()
                     .items_center()
                     .gap(E_1)
-                    .child(hint(
-                        "No prices: an ITAD key is necessary, and it is free.",
-                        cx,
-                    ))
+                    .child(hint(t!("wishlist-no-itad-key"), cx))
                     .child(
                         div()
                             .text_size(T_S)
                             .debug_selector(|| "wishlist-setup-itad".to_owned())
                             .child(
-                                Button::new("wishlist-setup-itad", "Configure ITAD")
+                                Button::new("wishlist-setup-itad", t!("wishlist-configure-itad"))
                                     .link()
                                     .on_click(cx.listener(|_, _, _, cx| {
                                         cx.emit(WishlistEvent::SetupItad);
@@ -687,7 +712,11 @@ impl WishlistScreen {
             header = header.child(
                 Button::new(
                     SharedString::from(format!("sale-fold-{group:?}")),
-                    if folded { "Show" } else { "Hide" },
+                    if folded {
+                        t!("wishlist-group-show")
+                    } else {
+                        t!("wishlist-group-hide")
+                    },
                 )
                 .link()
                 .on_click(cx.listener(move |this, _, _, cx| this.toggle_group(group, cx))),
@@ -754,7 +783,7 @@ impl WishlistScreen {
             .w(px(PRICE_WIDTH))
             .p(E_3);
         match price {
-            None => price_cell = price_cell.child(detail("no price", cx)),
+            None => price_cell = price_cell.child(detail(t!("wishlist-price-none"), cx)),
             Some(price) => {
                 let mut amount = div().flex().items_center().gap(E_2).child(
                     div()
@@ -763,38 +792,45 @@ impl WishlistScreen {
                 );
                 if price.cut > 0 {
                     amount = amount.child(detail(
-                        format!(
-                            "−{}% of {}",
-                            price.cut,
-                            money(price.regular, &price.currency)
+                        t!(
+                            "wishlist-price-cut",
+                            cut = price.cut,
+                            regular = money(price.regular, &price.currency)
                         ),
                         cx,
                     ));
                 }
                 let shop = if price.shops > 1 {
-                    format!("at {} · {} shops", price.shop, price.shops)
+                    t!(
+                        "wishlist-price-shops",
+                        shop = &price.shop,
+                        shops = price.shops
+                    )
                 } else {
-                    format!("at {}", price.shop)
+                    t!("wishlist-price-shop", shop = &price.shop)
                 };
                 price_cell = price_cell.child(amount).child(detail(shop, cx));
                 if let Some(low) = price.low_all_time {
                     price_cell = price_cell.child(detail(
-                        format!("lowest ever {}", money(low, &price.currency)),
+                        t!("wishlist-price-lowest-ever", low = money(low, &price.currency)),
                         cx,
                     ));
                 }
                 let word =
                     match price_verdict(price.amount, price.low_all_time, price.captured_at, now) {
                         PriceVerdict::Lowest => {
-                            Some(("Lowest price ever".to_owned(), colours.price_low))
+                            Some((t!("wishlist-verdict-lowest"), colours.price_low))
                         }
                         PriceVerdict::Wait { was } => Some((
-                            format!("Wait · was {}", money(was, &price.currency)),
+                            t!("wishlist-verdict-wait", was = money(was, &price.currency)),
                             colours.text_muted,
                         )),
                         PriceVerdict::OnlyPrice => None,
                         PriceVerdict::Old { .. } => Some((
-                            format!("read {}", age_label(Some(price.captured_at), now)),
+                            t!(
+                                "wishlist-verdict-old",
+                                age = age_label(Some(price.captured_at), now)
+                            ),
                             colours.text_muted,
                         )),
                     };
@@ -809,7 +845,7 @@ impl WishlistScreen {
                 }
                 if let Some(slug) = price.itad_slug.clone() {
                     price_cell = price_cell.child(
-                        Button::new(("wish-itad", at), "See the prices ↗")
+                        Button::new(("wish-itad", at), t!("wishlist-see-prices"))
                             .link()
                             .on_click(cx.listener(move |this, _, _, cx| this.open_itad(&slug, cx))),
                     );
@@ -857,14 +893,14 @@ impl WishlistScreen {
                     .child(editing.family.clone())
                     .child(div().w(px(112.)).child(editing.model.clone()))
                     .child(
-                        Button::new(id("save"), "Save")
+                        Button::new(id("save"), t!("wishlist-device-save"))
                             .disabled(self.saving || incomplete)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.save_edit(wish_id, cx);
                             })),
                     )
                     .child(
-                        Button::new(id("cancel"), "Cancel")
+                        Button::new(id("cancel"), t!("wishlist-device-cancel"))
                             .link()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.editing = None;
@@ -876,7 +912,7 @@ impl WishlistScreen {
                 device = device
                     .child(device_label(wish.family, &wish.model))
                     .child(
-                        Button::new(id("edit"), "Edit")
+                        Button::new(id("edit"), t!("wishlist-device-edit"))
                             .link()
                             .disabled(self.saving)
                             .on_click(cx.listener(move |this, _, window, cx| {
@@ -884,7 +920,7 @@ impl WishlistScreen {
                             })),
                     )
                     .child(
-                        Button::new(id("remove"), "Remove")
+                        Button::new(id("remove"), t!("wishlist-device-remove"))
                             .link()
                             .disabled(self.saving)
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -910,9 +946,9 @@ impl WishlistScreen {
     }
 
     fn render_no_match(&self, cx: &Context<Self>) -> Div {
-        empty_state("No wish has this title", cx)
+        empty_state(t!("wishlist-no-match-title"), cx)
             .debug_selector(|| "wishlist-no-match".to_owned())
-            .child(hint("The search reads the titles only.", cx))
+            .child(hint(t!("wishlist-no-match-text"), cx))
     }
 }
 
@@ -949,7 +985,7 @@ fn detail(text: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 /// The card that says why there is no list, and what to do next.
-fn empty_state(title: &'static str, cx: &App) -> Div {
+fn empty_state(title: impl Into<SharedString>, cx: &App) -> Div {
     let theme = theme(cx);
     div()
         .flex()
@@ -970,7 +1006,7 @@ fn empty_state(title: &'static str, cx: &App) -> Div {
                 .text_size(T_L)
                 .font_weight(FontWeight::BOLD)
                 .text_color(theme.colours.text)
-                .child(title),
+                .child(title.into()),
         )
 }
 
