@@ -1,0 +1,1001 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The backlog as a board</title>
+<style>
+:root {
+  --background: #f5f1e8;
+  --surface: #fffdf8;
+  --surface-raised: #ffffff;
+  --surface-sunken: #e8e3d9;
+  --surface-accent: #edf1ff;
+  --surface-selected: #e1e8ff;
+  --surface-backlog: #fbf0d8;
+  --surface-error: #fcebea;
+  --placeholder: #e6e1d7;
+  --border: #d1d6df;
+  --border-strong: #9da6b5;
+  --text: #182230;
+  --text-muted: #536074;
+  --accent: #3157d5;
+  --accent-hover: #2444b5;
+  --on-accent: #ffffff;
+  --command-accent: #3157d5;
+  --command-accent-hover: #2444b5;
+  --archive-accent: #b9532f;
+  --archive-accent-strong: #923e24;
+  --archive-surface: #f9e7dd;
+  --focus: #b84f31;
+  --error: #b42318;
+  --scrim: #0c131e94;
+  --icon-frame: #182230;
+  --icon-card-a: #d86f45;
+  --icon-card-b: #3157d5;
+  --icon-card-c: #e4ab57;
+  --art-pattern-a: #e8b18f;
+  --art-pattern-b: #9eafea;
+  --art-pattern-c: #9bc8b5;
+  --art-pattern-d: #c3a5d7;
+  --status-backlog: #8b5e00;
+  --status-playing: #075b7a;
+  --status-finished: #166b4f;
+  --status-abandoned: #9f3c32;
+  --price-low: #08734c;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+  --background: #0f141d;
+  --surface: #171f2c;
+  --surface-raised: #202a3a;
+  --surface-sunken: #0b1018;
+  --surface-accent: #222f5b;
+  --surface-selected: #293965;
+  --surface-backlog: #3a2d1a;
+  --surface-error: #4b2523;
+  --placeholder: #273243;
+  --border: #344154;
+  --border-strong: #55657d;
+  --text: #edf2f7;
+  --text-muted: #a8b4c7;
+  --accent: #91a7ff;
+  --accent-hover: #b0beff;
+  --on-accent: #101622;
+  --command-accent: #91a7ff;
+  --command-accent-hover: #b0beff;
+  --archive-accent: #f1946d;
+  --archive-accent-strong: #ffb093;
+  --archive-surface: #4a2a25;
+  --focus: #ffb093;
+  --error: #ff9c91;
+  --scrim: #000000ad;
+  --icon-frame: #edf2f7;
+  --icon-card-a: #f1946d;
+  --icon-card-b: #91a7ff;
+  --icon-card-c: #f2c56f;
+  --art-pattern-a: #6f4638;
+  --art-pattern-b: #3e4c83;
+  --art-pattern-c: #2e6254;
+  --art-pattern-d: #614778;
+  --status-backlog: #e7b762;
+  --status-playing: #83d0ed;
+  --status-finished: #72d3ab;
+  --status-abandoned: #f09a91;
+  --price-low: #70d5a9;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --background: #0f141d;
+  --surface: #171f2c;
+  --surface-raised: #202a3a;
+  --surface-sunken: #0b1018;
+  --surface-accent: #222f5b;
+  --surface-selected: #293965;
+  --surface-backlog: #3a2d1a;
+  --surface-error: #4b2523;
+  --placeholder: #273243;
+  --border: #344154;
+  --border-strong: #55657d;
+  --text: #edf2f7;
+  --text-muted: #a8b4c7;
+  --accent: #91a7ff;
+  --accent-hover: #b0beff;
+  --on-accent: #101622;
+  --command-accent: #91a7ff;
+  --command-accent-hover: #b0beff;
+  --archive-accent: #f1946d;
+  --archive-accent-strong: #ffb093;
+  --archive-surface: #4a2a25;
+  --focus: #ffb093;
+  --error: #ff9c91;
+  --scrim: #000000ad;
+  --icon-frame: #edf2f7;
+  --icon-card-a: #f1946d;
+  --icon-card-b: #91a7ff;
+  --icon-card-c: #f2c56f;
+  --art-pattern-a: #6f4638;
+  --art-pattern-b: #3e4c83;
+  --art-pattern-c: #2e6254;
+  --art-pattern-d: #614778;
+  --status-backlog: #e7b762;
+  --status-playing: #83d0ed;
+  --status-finished: #72d3ab;
+  --status-abandoned: #f09a91;
+  --price-low: #70d5a9;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { background: var(--background); }
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font-family: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+code { font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.86em;
+  background: var(--surface-sunken); padding: 0.05em 0.3em; border-radius: 3px; }
+kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; line-height: 1;
+  display: inline-block; padding: 3px 5px; border: 1px solid var(--border-strong); border-bottom-width: 2px;
+  border-radius: 4px; background: var(--surface-raised); color: var(--text); margin: 0 1px; vertical-align: 1px; }
+.page { max-width: 1380px; margin: 0 auto; padding: 56px 20px 96px; display: flex; flex-direction: column; gap: 72px; }
+
+/* ── Page header ─────────────────────────────── */
+.eyebrow { font-family: ui-monospace, Menlo, monospace; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--archive-accent-strong); }
+h1 { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; font-weight: 400; font-size: 64px; line-height: 1; letter-spacing: -0.02em; margin: 14px 0 22px; }
+h1 em { font-style: italic; color: var(--archive-accent); }
+.deck { max-width: 74ch; font-size: 18px; line-height: 1.6; margin: 0 0 14px; }
+.deck.small { font-size: 15px; color: var(--text-muted); }
+.deck b { font-weight: 600; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin: 26px 0 30px; }
+.toggle { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 6px; overflow: hidden; }
+.toggle button { appearance: none; border: 0; background: var(--surface); color: var(--text-muted); font: inherit; font-size: 13px; padding: 7px 16px; cursor: pointer; }
+.toggle button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.toc { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; }
+.toc a { color: var(--text-muted); text-decoration: none; border-bottom: 1px solid var(--border); }
+.toc a:hover { color: var(--text); border-color: var(--text); }
+.rules { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border-top: 2px solid var(--text); }
+.rules > div { padding: 14px 18px 4px 0; font-size: 14px; line-height: 1.5; color: var(--text-muted); }
+.rules > div + div { padding-left: 18px; border-left: 1px solid var(--border); }
+.rules b { display: block; color: var(--text); font-family: "Iowan Old Style", Palatino, Georgia, serif; font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+
+/* ── Exhibits ─────────────────────────────────── */
+.exhibit { display: flex; flex-direction: column; gap: 18px; }
+.ex-head { display: flex; gap: 22px; align-items: flex-start; }
+.ex-num { font-family: "Iowan Old Style", Palatino, Georgia, serif; font-size: 48px; line-height: 0.9; color: var(--archive-accent); min-width: 56px; }
+h2 { font-family: "Iowan Old Style", Palatino, Georgia, serif; font-weight: 500; font-size: 32px; line-height: 1.1; margin: 0 0 6px; letter-spacing: -0.01em; }
+h3 { font-family: "Iowan Old Style", Palatino, Georgia, serif; font-weight: 600; font-size: 21px; margin: 30px 0 8px; }
+.lede { margin: 0; max-width: 80ch; color: var(--text-muted); }
+.frame { display: flex; justify-content: center; padding: 18px; background: var(--surface-sunken); border-radius: 10px; border: 1px solid var(--border); overflow: hidden; }
+.frame.small { display: flex; justify-content: center; }
+.notes { margin: 0; padding: 0 0 0 78px; columns: 2; column-gap: 40px; font-size: 14px; color: var(--text-muted); }
+.notes li { break-inside: avoid; margin: 0 0 10px; }
+.notes b { color: var(--text); }
+
+/* ── The window ───────────────────────────────── */
+.win { position: relative; width: 1280px; height: 800px; display: grid; grid-template-columns: 220px 1fr; overflow: hidden;
+  border: 1px solid var(--border-strong); border-radius: 8px; background: var(--background); font-size: 14px; line-height: 1.4;
+  box-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.45); }
+.rail { display: flex; flex-direction: column; gap: 24px; padding: 12px; background: var(--surface); border-right: 1px solid var(--border); }
+.brand { display: flex; align-items: center; gap: 8px; }
+.mark { position: relative; width: 34px; height: 34px; border-radius: 6px; border: 2px solid var(--icon-frame); flex: none; }
+.mark i { position: absolute; width: 12px; height: 17px; border-radius: 2px; top: 7px; }
+.mark i:nth-child(1) { left: 3px; background: var(--icon-card-a); transform: rotate(-8deg); }
+.mark i:nth-child(2) { left: 10px; background: var(--icon-card-b); top: 6px; }
+.mark i:nth-child(3) { left: 16px; background: var(--icon-card-c); transform: rotate(8deg); }
+.brand-name { font-weight: 700; font-size: 16px; }
+.hint { color: var(--text-muted); font-size: 13px; }
+.rail nav { display: flex; flex-direction: column; gap: 4px; }
+.nav { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-radius: 6px; font-size: 16px; }
+.nav.on { background: var(--surface-selected); font-weight: 600; }
+.count { padding: 0 6px; border-radius: 3px; background: var(--archive-surface); color: var(--archive-accent-strong); font-size: 12px; }
+.grow { flex: 1; }
+.btn { display: inline-flex; align-items: center; justify-content: center; padding: 8px 14px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface-raised); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.btn.sm { padding: 4px 10px; font-size: 12px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+
+.ws { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--background); }
+.strip { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 8px 24px; border-bottom: 1px solid var(--border); border-left: 4px solid var(--command-accent); background: var(--surface-accent); font-size: 14px; }
+.strip.success { border-left-color: var(--price-low); background: var(--surface); }
+.strip .line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bar { width: 160px; height: 6px; border-radius: 3px; background: var(--surface-sunken); overflow: hidden; }
+.bar span { display: block; height: 100%; background: var(--command-accent); border-radius: 3px; }
+.ws-inner { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px 24px 0; }
+.ws-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex: none; }
+.kicker { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--archive-accent-strong); }
+.title { font-size: 28px; font-weight: 700; line-height: 1.15; }
+
+.toolbar { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-sunken); }
+.f { display: flex; flex-direction: column; gap: 3px; width: 118px; }
+.f.search { width: 196px; }
+.fl { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+.in { height: 32px; display: flex; align-items: center; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-raised); font-size: 13px; white-space: nowrap; overflow: hidden; }
+.in.ph { color: var(--text-muted); }
+.in.sel::after { content: "▾"; margin-left: auto; padding-left: 8px; color: var(--text-muted); font-size: 11px; }
+.in.sm { height: 30px; width: 210px; }
+.in.area { height: 64px; align-items: flex-start; padding: 8px 10px; white-space: normal; line-height: 1.45; }
+.cnt { margin-left: auto; align-self: center; padding-top: 16px; font-size: 13px; color: var(--text-muted); white-space: nowrap; }
+.segs { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--surface); }
+.seg { padding: 0 12px; height: 34px; display: flex; align-items: center; font-size: 13px; color: var(--text-muted); }
+.seg.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+
+/* ── Board ─────────────────────────────────── */
+.board { position: relative; flex: 1; min-height: 0; display: flex; border: 1px solid var(--border); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--surface); overflow: hidden; }
+.col { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--border); }
+.col:first-child { border-left: 0; }
+.col.wide { flex: 1.2; }
+.col.slim { flex: 1; background: var(--background); }
+.col.wcol { flex: 1; }
+.colhead { flex: none; padding: 10px 12px 9px; border-bottom: 1px solid var(--border); border-top: 3px solid var(--c); background: var(--surface); }
+.col.slim .colhead { background: var(--background); }
+.chl { display: flex; align-items: center; gap: 7px; font-size: 14px; }
+.chl .n { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text-muted); font-size: 13px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
+.s-unset { --c: var(--border-strong); }
+.s-backlog { --c: var(--status-backlog); }
+.s-playing { --c: var(--status-playing); }
+.s-finished { --c: var(--status-finished); }
+.s-abandoned { --c: var(--status-abandoned); }
+.s-low { --c: var(--price-low); }
+.s-wait { --c: var(--accent); }
+.s-free { --c: var(--archive-accent); }
+.colsub { margin-top: 3px; font-size: 12px; color: var(--text-muted); line-height: 1.35; }
+.wip { margin-top: 7px; padding: 6px 8px; border-radius: 4px; background: var(--surface-backlog); border-left: 3px solid var(--status-backlog); font-size: 12px; line-height: 1.4; color: var(--text); }
+.wip-q { display: block; color: var(--text-muted); margin-top: 2px; }
+.cards { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px; overflow: hidden; }
+
+.cv { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 48px; border-radius: 3px; font-weight: 700; font-size: 13px; letter-spacing: 0.02em; color: var(--text); }
+.cv.xs { width: 18px; height: 24px; font-size: 8px; border-radius: 2px; }
+.cv.sm { width: 30px; height: 40px; font-size: 11px; }
+.cv.md { width: 42px; height: 56px; font-size: 15px; }
+.cv.tile { width: 72px; height: 96px; font-size: 22px; border-radius: 4px; }
+.art-a { background: var(--art-pattern-a); } .art-b { background: var(--art-pattern-b); }
+.art-c { background: var(--art-pattern-c); } .art-d { background: var(--art-pattern-d); }
+
+.card { flex: none; display: flex; gap: 9px; height: 70px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-raised); }
+.card.focused { outline: 2px solid var(--focus); outline-offset: 1px; }
+.card.stale { border-color: var(--status-backlog); }
+.cbody { min-width: 0; flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
+.ct { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cm { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.ttb { color: var(--text-muted); }
+.ttb.none { font-style: italic; }
+.cnote { display: none; }
+.col .card .cnote { display: none; }
+.gone { margin-left: 6px; padding: 0 4px; border: 1px solid var(--border-strong); border-radius: 3px; font-size: 11px; color: var(--text-muted); }
+.mini { flex: none; display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 4px; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+.mini .mt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini .mr { color: var(--text-muted); font-size: 12px; }
+.col.slim .cards { gap: 0; padding: 4px 8px; }
+
+.menu { position: absolute; z-index: 5; width: 232px; padding: 6px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface-raised); box-shadow: 0 14px 32px -10px rgb(0 0 0 / 0.45); font-size: 13px; }
+.mh { padding: 4px 8px 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+.mi { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 4px; }
+.mi kbd { margin-left: auto; }
+.mi.cur { color: var(--text-muted); }
+.mi .here { font-size: 11px; font-style: italic; }
+.mi.hov { background: var(--surface-selected); }
+.msep { height: 1px; background: var(--border); margin: 5px 2px; }
+.toast { position: absolute; right: 24px; bottom: 18px; z-index: 6; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 8px; background: var(--text); color: var(--background); font-size: 13px; box-shadow: 0 12px 28px -10px rgb(0 0 0 / 0.5); }
+.toast .link { color: var(--background); }
+.toast kbd { background: transparent; color: var(--background); border-color: var(--background); }
+
+/* ── Drag detail ─────────────────────────────── */
+.detail { display: flex; width: 880px; height: 360px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: visible; font-size: 14px; line-height: 1.4; }
+.dcol { position: relative; flex: 1; border-left: 1px solid var(--border); }
+.dcol:first-child { border-left: 0; }
+.dcol .cards { overflow: visible; }
+.dcol.over { background: var(--surface-selected); box-shadow: inset 0 0 0 2px var(--command-accent); }
+.dcol.over .colhead { background: transparent; }
+.dcol.dim { opacity: 0.6; }
+.slot { height: 70px; border: 2px dashed var(--border-strong); border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--text-muted); }
+.dropline { margin-top: 6px; height: 28px; display: flex; align-items: center; justify-content: center; border-radius: 6px; background: var(--command-accent); color: var(--on-accent); font-size: 12px; font-weight: 600; }
+.ghost { position: absolute; left: 40px; top: 236px; width: 250px; transform: rotate(-3deg); box-shadow: 0 18px 34px -10px rgb(0 0 0 / 0.5); border-radius: 6px; opacity: 0.96; }
+.ghost .card { border-color: var(--command-accent); }
+
+/* ── Today ─────────────────────────────────── */
+.plan { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.15fr 1fr 0.85fr; grid-template-rows: 1fr auto; gap: 14px; padding-bottom: 16px; }
+.lane { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.lh { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.lk { font-family: "Iowan Old Style", Palatino, Georgia, serif; font-size: 21px; font-weight: 600; }
+.lh .push { margin-left: auto; font-size: 13px; }
+.lfoot { margin-top: auto; font-size: 12px; color: var(--text-muted); line-height: 1.5; }
+.l-play { border-top: 3px solid var(--status-playing); }
+.l-next { border-top: 3px solid var(--archive-accent); background: var(--surface-raised); }
+.l-short { border-top: 3px solid var(--status-backlog); }
+.l-some { grid-column: 1 / -1; border-top: 3px solid var(--border-strong); }
+.prow { display: flex; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+.prow:last-of-type { border-bottom: 0; }
+.prow.stale .cs { color: var(--status-backlog); }
+.pbody { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.pt { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.pbar { width: 120px; height: 6px; border-radius: 3px; background: var(--surface-sunken); overflow: hidden; flex: none; }
+.pbar span { display: block; height: 100%; background: var(--status-playing); }
+.pbar.none { background: repeating-linear-gradient(90deg, var(--border) 0 4px, transparent 4px 8px); }
+.pv { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.qrow { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 6px; border: 1px solid transparent; }
+.qrow.qsel { border-color: var(--focus); background: var(--archive-surface); }
+.qn { width: 26px; text-align: right; font-family: "Iowan Old Style", Palatino, Georgia, serif; font-size: 26px; line-height: 1; color: var(--archive-accent); font-variant-numeric: lining-nums; }
+.qb { flex: 1; min-width: 0; }
+.grip { color: var(--text-muted); letter-spacing: -2px; font-size: 13px; }
+.srow { display: flex; align-items: center; gap: 9px; height: 38px; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+.srow .mt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.sv { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--status-backlog); }
+.srail { display: flex; gap: 14px; overflow: hidden; }
+.stile { width: 86px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.stt { font-size: 11.5px; text-align: center; line-height: 1.25; color: var(--text-muted); width: 86px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── Record side sheet ───────────────────────── */
+.scrim { position: absolute; left: 220px; right: 0; top: 37px; bottom: 0; background: var(--scrim); z-index: 4; }
+.sheet { position: absolute; right: 0; top: 37px; bottom: 0; width: 432px; z-index: 5; display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--border-strong); box-shadow: -20px 0 40px -20px rgb(0 0 0 / 0.5); font-size: 14px; line-height: 1.4; }
+.sh-top { display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--border); }
+.x { font-size: 13px; color: var(--text-muted); }
+.sh-scroll { flex: 1; min-height: 0; overflow: hidden; padding: 14px 20px; display: flex; flex-direction: column; gap: 2px; }
+.sh-sec { padding: 8px 0 !important; }
+.hero { height: 76px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 40px; font-weight: 700; color: var(--text); flex: none; }
+.sh-title { font-size: 24px; font-weight: 700; margin-top: 8px; line-height: 1.15; }
+.sh-sec { padding: 10px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+.sh-sec.queue { flex-direction: row; justify-content: space-between; align-items: center; }
+.qa { display: flex; gap: 6px; }
+.sseg-row { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.sseg { flex: 1; text-align: center; padding: 6px 2px; font-size: 12px; border-left: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
+.sseg:first-child { border-left: 0; }
+.sseg.on { background: var(--c); color: var(--surface); font-weight: 700; }
+.dirty { font-size: 12px; color: var(--status-backlog); }
+.ttb3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ttb3 div { padding: 6px 8px; border-radius: 4px; background: var(--surface-sunken); display: flex; flex-direction: column; }
+.ttb3 b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.ttb3 span { font-size: 11.5px; color: var(--text-muted); }
+.storerow { display: flex; gap: 10px; align-items: baseline; font-size: 13px; }
+.storerow .link { margin-left: auto; }
+.sh-sec.two .in { width: 140px; }
+.sh-foot { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); background: var(--surface-sunken); }
+.sh-foot .hint { margin-right: auto; color: var(--status-backlog); }
+
+/* ── Wishlist ─────────────────────────────── */
+.card.wc { height: auto; min-height: 70px; }
+.wp { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.amt { font-size: 15px; font-weight: 700; }
+.cut { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.lowmark { font-size: 11px; font-weight: 700; padding: 0 5px; border-radius: 3px; border: 1px solid var(--price-low); color: var(--price-low); }
+.s-low .chl b { color: var(--price-low); }
+.col.wcol:first-child .amt { color: var(--price-low); }
+.wm { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 4px; }
+.wmark { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 3px; background: var(--archive-surface); color: var(--archive-accent-strong); }
+.wn { font-size: 12px; color: var(--text-muted); margin-top: 3px; line-height: 1.35; }
+.wnote { position: absolute; left: 24px; right: 24px; bottom: 0; padding: 7px 12px; background: var(--surface-sunken); border: 1px solid var(--border); border-bottom: 0; border-radius: 6px 6px 0 0; font-size: 12px; color: var(--text-muted); }
+
+/* ── Table ─────────────────────────────────── */
+.table { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--surface); overflow: hidden; }
+.th, .tr { display: grid; grid-template-columns: 28px 26px 1.6fr 1fr 1.5fr 0.6fr 0.8fr 0.5fr; gap: 10px; align-items: center; padding: 0 14px; }
+.th { height: 36px; flex: none; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); border-bottom: 1px solid var(--border-strong); background: var(--surface-sunken); }
+.tr { height: 36px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.tr.sel { background: var(--surface-selected); }
+.tt { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.chk { width: 16px; height: 16px; border: 1px solid var(--border-strong); border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; background: var(--surface-raised); }
+.tr.sel .chk { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.badge { padding: 0 4px; border: 1px solid var(--c); color: var(--c); border-radius: 3px; font-size: 12px; font-weight: 600; }
+.tbody { overflow: hidden; }
+.bulk { position: absolute; left: 24px; right: 24px; bottom: 0; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--surface-raised); border: 1px solid var(--border-strong); border-bottom: 0; border-radius: 8px 8px 0 0; font-size: 13px; box-shadow: 0 -10px 24px -16px rgb(0 0 0 / 0.4); }
+.bulk .hint { flex: 1; font-size: 12px; }
+
+/* ── Text sections ───────────────────────────── */
+.text { max-width: 1100px; }
+.text p { max-width: 82ch; }
+.vs { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin: 22px 0; border-top: 2px solid var(--text); }
+.v { padding: 16px 24px 8px 0; font-size: 14.5px; }
+.v + .v { padding-left: 24px; padding-right: 0; border-left: 1px solid var(--border); }
+.vh h3 { margin: 6px 0 6px; }
+.tag { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 7px; border-radius: 3px; }
+.tag.ok { background: var(--surface-accent); color: var(--status-finished); border: 1px solid var(--status-finished); }
+.tag.warn { background: var(--surface-backlog); color: var(--status-backlog); border: 1px solid var(--status-backlog); }
+.pro, .con { list-style: none; padding: 0; margin: 10px 0; }
+.pro li, .con li { padding-left: 22px; position: relative; margin-bottom: 4px; }
+.pro li::before { content: "+"; position: absolute; left: 4px; font-weight: 700; color: var(--status-finished); }
+.con li::before { content: "−"; position: absolute; left: 4px; font-weight: 700; color: var(--status-abandoned); }
+.verdict { padding: 14px 18px; border-left: 4px solid var(--archive-accent); background: var(--archive-surface); border-radius: 0 6px 6px 0; max-width: none !important; }
+table.map, table.risk { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 12px; }
+.map th, .risk th { text-align: left; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); padding: 8px 12px 8px 0; border-bottom: 2px solid var(--text); }
+.map td, .risk td { vertical-align: top; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--border); }
+.map td:first-child { width: 270px; }
+.map td:last-child { width: 56px; text-align: center; font-weight: 700; font-family: ui-monospace, Menlo, monospace; }
+.map td:first-child code { word-break: break-all; }
+.risk td:first-child { width: 80px; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+.risk .hi { color: var(--status-abandoned); }
+.risk .med { color: var(--status-backlog); }
+.risk .low { color: var(--status-finished); }
+.facts { padding-left: 20px; }
+.facts li { margin-bottom: 8px; max-width: 90ch; }
+.src { color: var(--text-muted); font-size: 13px; margin: 0 0 4px; }
+.size { font-size: 16px; }
+
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="top">
+  <div class="eyebrow">Interface proposal C · November 2026 · for review</div>
+  <h1>The backlog <em>as a board</em></h1>
+  <p class="deck">The library stops being an archive that you search and becomes a plan that you move. Each status
+  is a column, and a game is a card: you move the card, and the status changes. A short, ordered
+  <b>Up next</b> queue says what you will play after the current games. “Today” becomes a planning view with four lanes,
+  and the wishlist becomes a second board that sorts each wish by what to do with it.</p>
+  <p class="deck small">The patterns come from planning tools outside games: the column boards of Trello and
+  GitHub Projects (a card per item, one column per state, a limit on work in progress), the
+  “Today – Upcoming – Someday” lists of Things and Todoist, and the ordered queue of a reading-list application.
+  Only the patterns are borrowed. No name, mark or look of those products is in the mockups.</p>
+  <div class="controls">
+    <div class="toggle" role="group" aria-label="Colour mode">
+      <button type="button" data-mode="light">Light</button><button type="button" data-mode="dark">Dark</button>
+    </div>
+    <nav class="toc"><a href="#board">1 Board</a><a href="#drag">1b Drag</a><a href="#today">2 Today</a><a href="#record">3 Record</a>
+      <a href="#wish">4 Wishlist</a><a href="#table">5 Table</a><a href="#queue">Up next: two versions</a><a href="#changes">What changes</a><a href="#costs">Costs</a><a href="#same">What stays</a></nav>
+  </div>
+  <div class="rules">
+    <div><b>A column is a status.</b> Five columns, the five values that <code>user_state.status</code> already has (no value is “Not marked”).</div>
+    <div><b>A move is a save.</b> One drop, one menu choice or one key writes one status, through the same command as the bulk bar. Undo is there for ten seconds.</div>
+    <div><b>Never drag only.</b> Each move has a menu and a key: <kbd>1</kbd>–<kbd>5</kbd>, and <kbd>←</kbd><kbd>→</kbd> between columns.</div>
+    <div><b>Same state, three modes.</b> Board, table and covers show the same filtered list and the same selection.</div>
+  </div>
+</header>
+
+
+<section class="exhibit" id="board">
+  <div class="ex-head"><span class="ex-num">1</span><div><h2>The library as a board</h2><p class="lede">The main view. Five columns, one for each status. The three active columns are wide; the two that record a decision already made are slim.</p></div></div>
+  <div class="frame">
+<div class="win">
+  
+<aside class="rail">
+  <div class="brand"><span class="mark"><i></i><i></i><i></i></span>
+    <div><div class="brand-name">Game library</div><div class="hint">Personal archive</div></div></div>
+  <nav><div class="nav on"><span>Library</span></div><div class="nav"><span>Today</span></div><div class="nav"><span>Wishlist</span><span class="count">86</span></div><div class="nav"><span>Review</span><span class="count">12</span></div></nav>
+  <div class="grow"></div>
+  <div class="btn">Utilities</div>
+</aside>
+  <section class="ws">
+    
+<div class="strip progress">
+  <div class="line"><b>Steam synchronisation</b><span class="hint">In progress</span>
+    <span class="bar"><span style="width:46%"></span></span><span>Steam: 552 of 1,204 games</span>
+    <span class="link">Cancel</span></div>
+</div>
+    <div class="ws-inner">
+<div class="ws-head"><div><div class="kicker">Collection workspace</div><div class="title">Library</div></div>
+  <div class="hint">1,204 records · 1,318 owned copies · 86 wished for · 12 to review</div></div>
+<div class="toolbar">
+  <div class="f search"><div class="fl">Search</div><div class="in ph">Search in the library</div></div>
+  <div class="f"><div class="fl">Store</div><div class="in sel">All of the stores</div></div>
+  <div class="f"><div class="fl">Availability</div><div class="in sel">All games</div></div>
+  <div class="f"><div class="fl">Status</div><div class="in sel">Any status</div></div>
+  <div class="f"><div class="fl">Genre</div><div class="in sel">Any genre</div></div>
+  <div class="cnt">1,204 games</div>
+  <div class="segs"><span class="seg on">Board</span><span class="seg">Table</span><span class="seg">Covers</span></div>
+</div>
+<div class="board">
+  <div class="col wide"><div class="colhead s-unset"><div class="chl"><span class="dot"></span><b>Not marked</b>
+  <span class="n">612</span></div><div class="colsub"><span class="link">12 copies wait in Review</span>: they get a column after you decide.</div></div><div class="cards"><div class="card"><span class="cv art-a" aria-hidden="true">VS</span><div class="cbody">
+  <div class="ct">Vesper Station</div>
+  <div class="cs">Epic</div>
+  <div class="cm"><span>0 h</span><span class="ttb">Main 14 h</span></div></div></div><div class="card"><span class="cv art-b" aria-hidden="true">HH</span><div class="cbody">
+  <div class="ct">Halftone Heist</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>0.4 h</span><span class="ttb">Main 6 h</span></div></div></div><div class="card"><span class="cv art-c" aria-hidden="true">CS</span><div class="cbody">
+  <div class="ct">Copper Saints</div>
+  <div class="cs">GOG</div>
+  <div class="cm"><span>no hours</span><span class="ttb">Main 22 h</span></div></div></div><div class="card"><span class="cv art-a" aria-hidden="true">NF</span><div class="cbody">
+  <div class="ct">Northbound Ferry</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.1 h</span><span class="ttb">Main 3 h</span></div></div></div><div class="card"><span class="cv art-a" aria-hidden="true">KQ</span><div class="cbody">
+  <div class="ct">Kettle Quest</div>
+  <div class="cs">Epic</div>
+  <div class="cm"><span>0 h</span><span class="ttb none">no time</span></div></div></div><div class="card"><span class="cv art-a" aria-hidden="true">FF</span><div class="cbody">
+  <div class="ct">Fathom Five</div>
+  <div class="cs">Steam · GOG</div>
+  <div class="cm"><span>2.7 h</span><span class="ttb">Main 9 h</span></div></div></div><div class="card"><span class="cv art-d" aria-hidden="true">SP</span><div class="cbody">
+  <div class="ct">Starling Post</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>0 h</span><span class="ttb">Main 5 h</span></div></div></div><div class="card"><span class="cv art-b" aria-hidden="true">MR</span><div class="cbody">
+  <div class="ct">Marigold Run</div>
+  <div class="cs">Epic</div>
+  <div class="cm"><span>0 h</span><span class="ttb">Main 4 h</span></div></div></div></div></div>
+  <div class="col wide"><div class="colhead s-backlog"><div class="chl"><span class="dot"></span><b>Backlog</b>
+  <span class="n">221</span></div><div class="colsub">Newest from the stores first</div></div><div class="cards"><div class="card"><span class="cv art-d" aria-hidden="true">SC</span><div class="cbody">
+  <div class="ct">Saltmarsh Courier</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>3.2 h</span><span class="ttb">Main 11 h</span></div></div></div><div class="card focused"><span class="cv art-c" aria-hidden="true">GO</span><div class="cbody">
+  <div class="ct">Glass Orchard</div>
+  <div class="cs">GOG</div>
+  <div class="cm"><span>no hours</span><span class="ttb">Main 8 h</span></div></div></div><div class="card"><span class="cv art-d" aria-hidden="true">IT</span><div class="cbody">
+  <div class="ct">Ironbloom Tactics</div>
+  <div class="cs">Steam · Epic</div>
+  <div class="cm"><span>0.8 h</span><span class="ttb">Main 31 h</span></div></div></div><div class="card"><span class="cv art-b" aria-hidden="true">LL</span><div class="cbody">
+  <div class="ct">Little Lighthouse</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>0 h</span><span class="ttb">Main 2 h</span></div></div></div><div class="card"><span class="cv art-c" aria-hidden="true">RR</span><div class="cbody">
+  <div class="ct">Rook &amp; Ruin</div>
+  <div class="cs">Epic</div>
+  <div class="cm"><span>0 h</span><span class="ttb">Main 19 h</span></div></div></div><div class="card"><span class="cv art-c" aria-hidden="true">EC</span><div class="cbody">
+  <div class="ct">Ember County</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>5.0 h</span><span class="ttb">Main 27 h</span></div></div></div><div class="card"><span class="cv art-d" aria-hidden="true">PG</span><div class="cbody">
+  <div class="ct">Pocket Galaxy</div>
+  <div class="cs">GOG</div>
+  <div class="cm"><span>no hours</span><span class="ttb">Main 6 h</span></div></div></div></div></div>
+  <div class="col wide"><div class="colhead s-playing"><div class="chl"><span class="dot"></span><b>Playing</b>
+  <span class="n">4</span></div><div class="wip"><b>4 games in progress.</b> The oldest, Ninefold Orbit, is untouched for 7 months.
+      <span class="wip-q">Dates come from Steam only: 3 of 4 have one.</span></div></div><div class="cards"><div class="card"><span class="cv art-c" aria-hidden="true">HL</span><div class="cbody">
+  <div class="ct">Hollow Lantern</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>18.6 h</span><span class="ttb">Main 24 h</span></div><div class="cnote">last played 2 days ago</div></div></div><div class="card"><span class="cv art-c" aria-hidden="true">MK</span><div class="cbody">
+  <div class="ct">Moss Knight</div>
+  <div class="cs">Steam · GOG</div>
+  <div class="cm"><span>7.1 h</span><span class="ttb">Main 12 h</span></div><div class="cnote">last played 3 weeks ago</div></div></div><div class="card"><span class="cv art-b" aria-hidden="true">TS</span><div class="cbody">
+  <div class="ct">Tundra Signal</div>
+  <div class="cs">GOG</div>
+  <div class="cm"><span>no hours</span><span class="ttb">Main 15 h</span></div><div class="cnote">GOG gives no date</div></div></div><div class="card stale"><span class="cv art-c" aria-hidden="true">NO</span><div class="cbody">
+  <div class="ct">Ninefold Orbit</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>41.0 h</span><span class="ttb">Main 60 h</span></div><div class="cnote">last played 7 months ago</div></div></div></div></div>
+  <div class="col slim"><div class="colhead s-finished"><div class="chl"><span class="dot"></span><b>Finished</b>
+  <span class="n">318</span></div><div class="colsub">Most recent first</div></div><div class="cards"><div class="mini"><span class="cv xs art-b" aria-hidden="true">PM</span><span class="mt">Paper Moth</span><span class="mr">today</span></div><div class="mini"><span class="cv xs art-b" aria-hidden="true">BL</span><span class="mt">Brass Lullaby</span><span class="mr">Oct</span></div><div class="mini"><span class="cv xs art-d" aria-hidden="true">CK</span><span class="mt">Cinder &amp; Kite</span><span class="mr">Sep</span></div><div class="mini"><span class="cv xs art-a" aria-hidden="true">TT</span><span class="mt">The Quiet Tide</span><span class="mr">Aug</span></div><div class="mini"><span class="cv xs art-c" aria-hidden="true">DA</span><span class="mt">Drift Archive</span><span class="mr">Jul</span></div><div class="mini"><span class="cv xs art-a" aria-hidden="true">SC</span><span class="mt">Sunken Choir</span><span class="mr">Jun</span></div><div class="mini"><span class="cv xs art-a" aria-hidden="true">WY</span><span class="mt">Wyrmlight</span><span class="mr">May</span></div><div class="mini"><span class="cv xs art-c" aria-hidden="true">L2</span><span class="mt">Lowland Rally 2</span><span class="mr">Apr</span></div><div class="mini"><span class="cv xs art-d" aria-hidden="true">OF</span><span class="mt">Overcast Freight</span><span class="mr">Mar</span></div></div></div>
+  <div class="col slim"><div class="colhead s-abandoned"><div class="chl"><span class="dot"></span><b>Abandoned</b>
+  <span class="n">49</span></div><div class="colsub">Most recent first</div></div><div class="cards"><div class="mini"><span class="cv xs art-c" aria-hidden="true">AG</span><span class="mt">Ashen Gardens</span><span class="mr">Nov</span></div><div class="mini"><span class="cv xs art-c" aria-hidden="true">VC</span><span class="mt">Velvet Circuit</span><span class="mr">Sep</span></div><div class="mini"><span class="cv xs art-a" aria-hidden="true">GD</span><span class="mt">Glimmer Docks</span><span class="mr">Jun</span></div><div class="mini"><span class="cv xs art-c" aria-hidden="true">RT</span><span class="mt">Raft of Ten</span><span class="mr">Mar</span></div></div></div>
+  <div class="menu" style="top:132px;left:452px">
+  <div class="mh">Move “Glass Orchard” to</div>
+  <div class="mi"><span class="dot s-unset"></span>Not marked<kbd>1</kbd></div>
+  <div class="mi cur"><span class="dot s-backlog"></span>Backlog<span class="here">here</span><kbd>2</kbd></div>
+  <div class="mi hov"><span class="dot s-playing"></span>Playing<kbd>3</kbd></div>
+  <div class="mi"><span class="dot s-finished"></span>Finished<kbd>4</kbd></div>
+  <div class="mi"><span class="dot s-abandoned"></span>Abandoned<kbd>5</kbd></div>
+  <div class="msep"></div>
+  <div class="mi">Add to Up next<kbd>N</kbd></div>
+  <div class="mi">Open the record<kbd>Enter</kbd></div>
+</div>
+</div>
+<div class="toast"><b>Saved.</b> Paper Moth is now Finished. <span class="link">Undo</span><kbd>Ctrl Z</kbd></div></div>
+  </section>
+  
+</div></div>
+  <ol class="notes"><li>The <b>activity strip</b> stays where it is today, above the workspace. A long synchronisation does not block the board: new copies go into “Not marked” when the pass saves its batch.</li><li><b>Not marked</b> is the inbox. With 612 cards it is the longest column, and it is a virtual list. Its header links to the <b>review queue</b>: a copy with an ambiguous match is not a card until you decide, as today it is not a row.</li><li>The <b>work-in-progress hint</b> on “Playing” counts the games and names the oldest one by the last date that Steam publishes. It says how many games have a date, because GOG and Epic give none. It is a hint, not a limit: nothing stops a fifth game.</li><li>The <b>move menu</b> (here open on “Glass Orchard”, which has the keyboard cursor) is the way that does not need the pointer: <kbd>M</kbd> or a right click opens it, and <kbd>1</kbd>–<kbd>5</kbd> act with no menu at all.</li><li>The <b>toast</b> confirms each move and keeps an undo. A move writes only the status; the rating and the notes go back unchanged, as the bulk bar does already.</li><li>Finished and Abandoned show one line per game with the month. They are the history, not work to do.</li></ol>
+</section>
+
+<section class="exhibit" id="drag">
+  <div class="ex-head"><span class="ex-num">1b</span><div><h2>A drag in progress</h2><p class="lede">A detail of the board at full size. GPUI 0.2 has the primitives for it: <code>on_drag</code>, <code>drag_over</code>, <code>can_drop</code> and <code>on_drop</code> on a <code>div</code>.</p></div></div>
+  <div class="frame small">
+<div class="detail">
+  <div class="dcol">
+    <div class="colhead s-backlog"><div class="chl"><span class="dot"></span><b>Backlog</b>
+  <span class="n">221</span></div></div>
+    <div class="cards"><div class="card"><span class="cv art-d" aria-hidden="true">SC</span><div class="cbody">
+  <div class="ct">Saltmarsh Courier</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>3.2 h</span><span class="ttb">Main 11 h</span></div></div></div>
+    <div class="slot">Glass Orchard was here</div>
+    <div class="card"><span class="cv art-d" aria-hidden="true">IT</span><div class="cbody">
+  <div class="ct">Ironbloom Tactics</div>
+  <div class="cs">Steam · Epic</div>
+  <div class="cm"><span>0.8 h</span><span class="ttb">Main 31 h</span></div></div></div></div>
+  </div>
+  <div class="dcol over">
+    <div class="colhead s-playing"><div class="chl"><span class="dot"></span><b>Playing</b>
+  <span class="n">4</span></div><div class="dropline">Drop here: it becomes Playing</div></div>
+    <div class="cards"><div class="card"><span class="cv art-c" aria-hidden="true">HL</span><div class="cbody">
+  <div class="ct">Hollow Lantern</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>18.6 h</span><span class="ttb">Main 24 h</span></div></div></div>
+    <div class="card"><span class="cv art-c" aria-hidden="true">MK</span><div class="cbody">
+  <div class="ct">Moss Knight</div>
+  <div class="cs">Steam · GOG</div>
+  <div class="cm"><span>7.1 h</span><span class="ttb">Main 12 h</span></div></div></div></div>
+    <div class="ghost"><div class="card"><span class="cv art-c" aria-hidden="true">GO</span><div class="cbody">
+  <div class="ct">Glass Orchard</div>
+  <div class="cs">GOG</div>
+  <div class="cm"><span>no hours</span><span class="ttb">Main 8 h</span></div></div></div></div>
+  </div>
+  <div class="dcol dim">
+    <div class="colhead s-finished"><div class="chl"><span class="dot"></span><b>Finished</b>
+  <span class="n">318</span></div></div>
+    <div class="cards"><div class="mini"><span class="cv xs art-b" aria-hidden="true">PM</span><span class="mt">Paper Moth</span><span class="mr">today</span></div><div class="mini"><span class="cv xs art-b" aria-hidden="true">BL</span><span class="mt">Brass Lullaby</span><span class="mr">Oct</span></div><div class="mini"><span class="cv xs art-d" aria-hidden="true">CK</span><span class="mt">Cinder &amp; Kite</span><span class="mr">Sep</span></div></div>
+  </div>
+</div></div>
+  <ol class="notes">
+    <li>The card leaves a <b>slot</b> where it was, so that you see what you take out.</li>
+    <li>The column under the pointer gets the selected surface and, in its header, a line that says the result in words. The drop goes on the column, not on a position: inside a status column the order is the sort of the library, not a hand order.</li>
+    <li>A column that cannot receive the card (here none) would refuse it with <code>can_drop</code>. Finished is dim because the pointer is not over it.</li>
+  </ol>
+</section>
+
+
+<section class="exhibit" id="today">
+  <div class="ex-head"><span class="ex-num">2</span><div><h2>“Today” as a planning view</h2><p class="lede">The screen that shows the idea best. Four lanes in place of the shelves: what you play now, what comes next in your order, what fits in one evening, and the rest.</p></div></div>
+  <div class="frame">
+<div class="win">
+  
+<aside class="rail">
+  <div class="brand"><span class="mark"><i></i><i></i><i></i></span>
+    <div><div class="brand-name">Game library</div><div class="hint">Personal archive</div></div></div>
+  <nav><div class="nav"><span>Library</span></div><div class="nav on"><span>Today</span></div><div class="nav"><span>Wishlist</span><span class="count">86</span></div><div class="nav"><span>Review</span><span class="count">12</span></div></nav>
+  <div class="grow"></div>
+  <div class="btn">Utilities</div>
+</aside>
+  <section class="ws">
+    
+<div class="strip success">
+  <div class="line"><b>Synchronisation complete</b><span>14 new copies · 2 left a store</span>
+    <span>3 copies have no match.</span><span class="link">Match</span></div>
+  <div class="line"><span class="link">Dismiss</span></div>
+</div>
+    <div class="ws-inner">
+<div class="ws-head"><div><div class="kicker">Collection workspace</div><div class="title">Today</div></div>
+  <div class="hint">1,204 records · 1,318 owned copies · 86 wished for · 12 to review</div></div>
+<div class="plan">
+  <div class="lane l-play">
+    <div class="lh"><span class="lk">Playing now</span><span class="hint">4 games · from the Playing column</span></div>
+    <div class="prow"><span class="cv md art-c" aria-hidden="true">HL</span><div class="pbody">
+  <div class="pt">Hollow Lantern</div><div class="cs">Steam · last played 2 days ago</div>
+  <div class="pp"><span class="pbar"><span style="width:78%"></span></span><span class="pv">18.6 h of about 24 h</span></div></div></div><div class="prow"><span class="cv md art-c" aria-hidden="true">MK</span><div class="pbody">
+  <div class="pt">Moss Knight</div><div class="cs">Steam · GOG · last played 3 weeks ago</div>
+  <div class="pp"><span class="pbar"><span style="width:59%"></span></span><span class="pv">7.1 h of about 12 h</span></div></div></div><div class="prow"><span class="cv md art-b" aria-hidden="true">TS</span><div class="pbody">
+  <div class="pt">Tundra Signal</div><div class="cs">GOG · last played GOG gives no date</div>
+  <div class="pp"><span class="pbar none"></span><span class="pv">no hours from GOG</span></div></div></div><div class="prow stale"><span class="cv md art-c" aria-hidden="true">NO</span><div class="pbody">
+  <div class="pt">Ninefold Orbit</div><div class="cs">Steam · last played 7 months ago</div>
+  <div class="pp"><span class="pbar"><span style="width:68%"></span></span><span class="pv">41 h of about 60 h</span></div></div></div>
+    <div class="lfoot hint">The progress is your hours against the main story that players report to IGDB. It is a guide, not a score.</div>
+  </div>
+  <div class="lane l-next">
+    <div class="lh"><span class="lk">Up next</span><span class="hint">5 of 5 · your order</span></div>
+    <div class="qrow"><span class="qn">1</span><span class="cv sm art-c" aria-hidden="true">GO</span><div class="qb">
+  <div class="pt">Glass Orchard</div><div class="cs">GOG · Main 8 h</div></div><span class="grip" aria-hidden="true">⋮⋮</span></div><div class="qrow qsel"><span class="qn">2</span><span class="cv sm art-d" aria-hidden="true">SC</span><div class="qb">
+  <div class="pt">Saltmarsh Courier</div><div class="cs">Steam · Main 11 h</div></div><span class="grip" aria-hidden="true">⋮⋮</span></div><div class="qrow"><span class="qn">3</span><span class="cv sm art-b" aria-hidden="true">LL</span><div class="qb">
+  <div class="pt">Little Lighthouse</div><div class="cs">Steam · Main 2 h</div></div><span class="grip" aria-hidden="true">⋮⋮</span></div><div class="qrow"><span class="qn">4</span><span class="cv sm art-c" aria-hidden="true">RR</span><div class="qb">
+  <div class="pt">Rook &amp; Ruin</div><div class="cs">Epic · Main 19 h</div></div><span class="grip" aria-hidden="true">⋮⋮</span></div><div class="qrow"><span class="qn">5</span><span class="cv sm art-c" aria-hidden="true">EC</span><div class="qb">
+  <div class="pt">Ember County</div><div class="cs">Steam · Main 27 h</div></div><span class="grip" aria-hidden="true">⋮⋮</span></div>
+    <div class="lfoot"><kbd>Alt ↑</kbd><kbd>Alt ↓</kbd> move the selected game · <kbd>Del</kbd> takes it out of the queue, not out of Backlog</div>
+  </div>
+  <div class="lane l-short">
+    <div class="lh"><span class="lk">Short ones for tonight</span><span class="hint">Main story 6 h or less</span></div>
+    <div class="srow"><span class="cv xs art-b" aria-hidden="true">LL</span><span class="mt">Little Lighthouse</span><span class="sv">2 h</span></div><div class="srow"><span class="cv xs art-a" aria-hidden="true">NF</span><span class="mt">Northbound Ferry</span><span class="sv">3 h</span></div><div class="srow"><span class="cv xs art-b" aria-hidden="true">MR</span><span class="mt">Marigold Run</span><span class="sv">4 h</span></div><div class="srow"><span class="cv xs art-d" aria-hidden="true">SP</span><span class="mt">Starling Post</span><span class="sv">5 h</span></div><div class="srow"><span class="cv xs art-b" aria-hidden="true">HH</span><span class="mt">Halftone Heist</span><span class="sv">6 h</span></div>
+    <div class="lfoot hint">From Backlog and Not marked. A game with no time from IGDB is not here.</div>
+  </div>
+  <div class="lane l-some">
+    <div class="lh"><span class="lk">Someday</span><span class="hint">216 games in Backlog that are not in Up next</span><span class="link push">Open the Backlog column</span></div>
+    <div class="srail"><div class="stile"><span class="cv tile art-d" aria-hidden="true">IT</span><div class="stt">Ironbloom Tactics</div></div><div class="stile"><span class="cv tile art-d" aria-hidden="true">PG</span><div class="stt">Pocket Galaxy</div></div><div class="stile"><span class="cv tile art-c" aria-hidden="true">CS</span><div class="stt">Copper Saints</div></div><div class="stile"><span class="cv tile art-a" aria-hidden="true">VS</span><div class="stt">Vesper Station</div></div><div class="stile"><span class="cv tile art-a" aria-hidden="true">FF</span><div class="stt">Fathom Five</div></div><div class="stile"><span class="cv tile art-a" aria-hidden="true">KQ</span><div class="stt">Kettle Quest</div></div><div class="stile"><span class="cv tile art-a" aria-hidden="true">WY</span><div class="stt">Wyrmlight</div></div><div class="stile"><span class="cv tile art-c" aria-hidden="true">DA</span><div class="stt">Drift Archive</div></div><div class="stile"><span class="cv tile art-a" aria-hidden="true">GD</span><div class="stt">Glimmer Docks</div></div><div class="stile"><span class="cv tile art-c" aria-hidden="true">RT</span><div class="stt">Raft of Ten</div></div></div>
+  </div>
+</div></div>
+  </section>
+  
+</div></div>
+  <ol class="notes"><li><b>Playing now</b> is the “Playing” column. Each game shows your hours against the main story from IGDB. A game with no hours (GOG) says so; it does not show an empty bar as if it were zero.</li><li><b>Up next</b> is the ordered queue. This mockup shows version B (your own order, with <kbd>Alt ↑</kbd><kbd>Alt ↓</kbd> and a drag grip). Version A has the same lane with no grip and a reason under each game. See “Up next: two versions”.</li><li><b>Short ones for tonight</b> takes games from Backlog and Not marked whose main story is six hours or less. It is the one place where the time to beat decides; a game with no time is not here, and the lane says so.</li><li><b>Someday</b> is the rest of the Backlog, as one row of covers and a count. It replaces the shelves “never started” and “not touched for a long time”, which become sorts of this lane.</li><li>The strip shows a finished synchronisation with copies to match. The <b>Match</b> link is the same as today.</li></ol>
+</section>
+
+
+<section class="exhibit" id="record">
+  <div class="ex-head"><span class="ex-num">3</span><div><h2>The game record as a side sheet</h2><p class="lede">The record opens over the right side of the board, at full height. The board stays visible at the left, so you keep your place in the column.</p></div></div>
+  <div class="frame">
+<div class="win">
+  
+<aside class="rail">
+  <div class="brand"><span class="mark"><i></i><i></i><i></i></span>
+    <div><div class="brand-name">Game library</div><div class="hint">Personal archive</div></div></div>
+  <nav><div class="nav on"><span>Library</span></div><div class="nav"><span>Today</span></div><div class="nav"><span>Wishlist</span><span class="count">86</span></div><div class="nav"><span>Review</span><span class="count">12</span></div></nav>
+  <div class="grow"></div>
+  <div class="btn">Utilities</div>
+</aside>
+  <section class="ws">
+    
+<div class="strip progress">
+  <div class="line"><b>Steam synchronisation</b><span class="hint">In progress</span>
+    <span class="bar"><span style="width:86%"></span></span><span>Steam: 1,031 of 1,204 games</span>
+    <span class="link">Cancel</span></div>
+</div>
+    <div class="ws-inner">
+<div class="ws-head"><div><div class="kicker">Collection workspace</div><div class="title">Library</div></div>
+  <div class="hint">1,204 records · 1,318 owned copies · 86 wished for · 12 to review</div></div><div class="toolbar">
+  <div class="f search"><div class="fl">Search</div><div class="in ph">Search in the library</div></div>
+  <div class="f"><div class="fl">Store</div><div class="in sel">All of the stores</div></div>
+  <div class="f"><div class="fl">Availability</div><div class="in sel">All games</div></div>
+  <div class="f"><div class="fl">Status</div><div class="in sel">Any status</div></div>
+  <div class="f"><div class="fl">Genre</div><div class="in sel">Any genre</div></div>
+  <div class="cnt">1,204 games</div>
+  <div class="segs"><span class="seg on">Board</span><span class="seg">Table</span><span class="seg">Covers</span></div>
+</div><div class="board"><div class="col wide"><div class="colhead s-unset"><div class="chl"><span class="dot"></span><b>Not marked</b>
+  <span class="n">612</span></div></div><div class="cards"><div class="card"><span class="cv art-a" aria-hidden="true">VS</span><div class="cbody">
+  <div class="ct">Vesper Station</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.0 h</span><span class="ttb">Main 9 h</span></div></div></div><div class="card"><span class="cv art-b" aria-hidden="true">HH</span><div class="cbody">
+  <div class="ct">Halftone Heist</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.0 h</span><span class="ttb">Main 9 h</span></div></div></div><div class="card"><span class="cv art-c" aria-hidden="true">CS</span><div class="cbody">
+  <div class="ct">Copper Saints</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.0 h</span><span class="ttb">Main 9 h</span></div></div></div><div class="card"><span class="cv art-a" aria-hidden="true">NF</span><div class="cbody">
+  <div class="ct">Northbound Ferry</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.0 h</span><span class="ttb">Main 9 h</span></div></div></div><div class="card"><span class="cv art-a" aria-hidden="true">KQ</span><div class="cbody">
+  <div class="ct">Kettle Quest</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.0 h</span><span class="ttb">Main 9 h</span></div></div></div><div class="card"><span class="cv art-a" aria-hidden="true">FF</span><div class="cbody">
+  <div class="ct">Fathom Five</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.0 h</span><span class="ttb">Main 9 h</span></div></div></div><div class="card"><span class="cv art-d" aria-hidden="true">SP</span><div class="cbody">
+  <div class="ct">Starling Post</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.0 h</span><span class="ttb">Main 9 h</span></div></div></div></div></div><div class="col wide"><div class="colhead s-backlog"><div class="chl"><span class="dot"></span><b>Backlog</b>
+  <span class="n">221</span></div></div><div class="cards"><div class="card"><span class="cv art-d" aria-hidden="true">SC</span><div class="cbody">
+  <div class="ct">Saltmarsh Courier</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.0 h</span><span class="ttb">Main 9 h</span></div></div></div><div class="card focused"><span class="cv art-c" aria-hidden="true">GO</span><div class="cbody">
+  <div class="ct">Glass Orchard</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.0 h</span><span class="ttb">Main 9 h</span></div></div></div><div class="card"><span class="cv art-d" aria-hidden="true">IT</span><div class="cbody">
+  <div class="ct">Ironbloom Tactics</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.0 h</span><span class="ttb">Main 9 h</span></div></div></div><div class="card"><span class="cv art-b" aria-hidden="true">LL</span><div class="cbody">
+  <div class="ct">Little Lighthouse</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.0 h</span><span class="ttb">Main 9 h</span></div></div></div><div class="card"><span class="cv art-c" aria-hidden="true">RR</span><div class="cbody">
+  <div class="ct">Rook &amp; Ruin</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.0 h</span><span class="ttb">Main 9 h</span></div></div></div><div class="card"><span class="cv art-c" aria-hidden="true">EC</span><div class="cbody">
+  <div class="ct">Ember County</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.0 h</span><span class="ttb">Main 9 h</span></div></div></div><div class="card"><span class="cv art-d" aria-hidden="true">PG</span><div class="cbody">
+  <div class="ct">Pocket Galaxy</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.0 h</span><span class="ttb">Main 9 h</span></div></div></div><div class="card"><span class="cv art-b" aria-hidden="true">MR</span><div class="cbody">
+  <div class="ct">Marigold Run</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.0 h</span><span class="ttb">Main 9 h</span></div></div></div></div></div><div class="col wide"><div class="colhead s-playing"><div class="chl"><span class="dot"></span><b>Playing</b>
+  <span class="n">4</span></div></div><div class="cards"><div class="card"><span class="cv art-c" aria-hidden="true">HL</span><div class="cbody">
+  <div class="ct">Hollow Lantern</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.0 h</span><span class="ttb">Main 9 h</span></div></div></div><div class="card"><span class="cv art-c" aria-hidden="true">MK</span><div class="cbody">
+  <div class="ct">Moss Knight</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.0 h</span><span class="ttb">Main 9 h</span></div></div></div><div class="card"><span class="cv art-b" aria-hidden="true">TS</span><div class="cbody">
+  <div class="ct">Tundra Signal</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.0 h</span><span class="ttb">Main 9 h</span></div></div></div><div class="card"><span class="cv art-c" aria-hidden="true">NO</span><div class="cbody">
+  <div class="ct">Ninefold Orbit</div>
+  <div class="cs">Steam</div>
+  <div class="cm"><span>1.0 h</span><span class="ttb">Main 9 h</span></div></div></div></div></div><div class="col slim"><div class="colhead s-finished"><div class="chl"><span class="dot"></span><b>Finished</b>
+  <span class="n">318</span></div></div><div class="cards"><div class="mini"><span class="cv xs art-b" aria-hidden="true">PM</span><span class="mt">Paper Moth</span><span class="mr">Oct</span></div><div class="mini"><span class="cv xs art-b" aria-hidden="true">BL</span><span class="mt">Brass Lullaby</span><span class="mr">Oct</span></div><div class="mini"><span class="cv xs art-d" aria-hidden="true">CK</span><span class="mt">Cinder &amp; Kite</span><span class="mr">Oct</span></div><div class="mini"><span class="cv xs art-a" aria-hidden="true">TT</span><span class="mt">The Quiet Tide</span><span class="mr">Oct</span></div></div></div></div></div>
+  </section>
+  
+<div class="scrim"></div>
+<aside class="sheet">
+  <div class="sh-top"><span class="kicker">Game record</span><span class="x">Close <kbd>Esc</kbd></span></div>
+  <div class="sh-scroll">
+  <div class="hero art-c"><span>GO</span></div>
+  <div class="sh-title">Glass Orchard</div>
+  <div class="hint">2022 · Puzzle, Adventure · GOG</div>
+  <div class="sh-sec"><div class="fl">Status</div><div class="sseg-row"><span class="sseg s-unset">Not marked</span><span class="sseg s-backlog">Backlog</span><span class="sseg s-playing on">Playing</span><span class="sseg s-finished">Finished</span><span class="sseg s-abandoned">Abandoned</span></div>
+    <div class="dirty">Changed from Backlog. On Save it becomes Playing and leaves Up next.</div></div>
+  <div class="sh-sec queue"><div><div class="fl">Up next</div><div>Position <b>1 of 5</b></div></div>
+    <div class="qa"><span class="btn sm">Move down</span><span class="btn sm">Take out</span></div></div>
+  <div class="sh-sec"><div class="fl">How long it takes · 214 reports to IGDB</div>
+    <div class="ttb3"><div><b>8 h</b><span>Main story</span></div><div><b>11 h</b><span>With extras</span></div><div><b>15 h</b><span>All of it</span></div></div></div>
+  <div class="sh-sec"><div class="fl">Stores</div>
+    <div class="storerow"><b>GOG</b><span class="hint">Owned · no hours from GOG</span><span class="link">Store page ↗</span></div></div>
+  <div class="sh-sec two"><div><div class="fl">Rating</div><div class="in sel">8 of 10</div></div></div>
+  <div class="sh-sec"><div class="fl">Notes</div><div class="in area">Start with headphones. The second orchard has the hard clock puzzle; the note on the wall is the key.</div></div>
+  </div>
+  <div class="sh-foot"><span class="hint">Unsaved changes</span><span class="btn">Close</span><span class="btn primary">Save</span></div>
+</aside>
+</div></div>
+  <ol class="notes"><li>The status is a row of five segments in the status colours. In the record it is part of the form: it is saved with the other fields when you press <b>Save</b>, as today. Only the board and its menu save at once.</li><li>If the record of a game has unsaved changes, that card does not move on the board: the menu says “Save or close the record first”. Without that, a move and a later Save would write two different statuses, and the second would win in silence.</li><li><b>Up next</b> shows the position in the queue (version B). In version A this block says why the game is in the lane, and it has no buttons.</li><li>The time to beat, the stores, the rating and the notes are the record of today, in a narrower column. Escape closes the sheet; the board keeps its keyboard cursor.</li></ol>
+</section>
+
+
+<section class="exhibit" id="wish">
+  <div class="ex-head"><span class="ex-num">4</span><div><h2>The wishlist as a board</h2><p class="lede">A second board, sorted by what to do. The columns come from the price, Luna and the Steam family: the user does not drag a wish.</p></div></div>
+  <div class="frame">
+<div class="win">
+  
+<aside class="rail">
+  <div class="brand"><span class="mark"><i></i><i></i><i></i></span>
+    <div><div class="brand-name">Game library</div><div class="hint">Personal archive</div></div></div>
+  <nav><div class="nav"><span>Library</span></div><div class="nav"><span>Today</span></div><div class="nav on"><span>Wishlist</span><span class="count">86</span></div><div class="nav"><span>Review</span><span class="count">12</span></div></nav>
+  <div class="grow"></div>
+  <div class="btn">Utilities</div>
+</aside>
+  <section class="ws">
+    
+<div class="strip progress">
+  <div class="line"><b>Prices</b><span class="hint">In progress</span>
+    <span class="bar"><span style="width:56%"></span></span><span>IsThereAnyDeal: 48 of 86 games</span>
+    <span class="link">Cancel</span></div>
+</div>
+    <div class="ws-inner">
+<div class="ws-head"><div><div class="kicker">Collection workspace</div><div class="title">Wishlist</div></div>
+  <div class="hint">86 wished for · prices from IsThereAnyDeal, 2 hours ago · Luna catalogue of ES</div></div>
+<div class="toolbar">
+  <div class="f search"><div class="fl">Search</div><div class="in ph">Search in the wishlist</div></div>
+  <div class="f"><div class="fl">Store</div><div class="in sel">All of the stores</div></div>
+  <div class="f"><div class="fl">Device</div><div class="in sel">Any device</div></div>
+  <div class="cnt">86 wishes</div>
+  <div class="btn">Ask for prices</div><div class="btn">Add a wish</div>
+  <div class="segs"><span class="seg on">Board</span><span class="seg">Table</span></div>
+</div>
+<div class="board">
+  <div class="col wcol"><div class="colhead s-low"><div class="chl"><span class="dot"></span><b>Buy now</b>
+  <span class="n">9</span></div><div class=colsub>The price today is its lowest ever</div></div><div class="cards"><div class="card wc"><span class="cv art-c" aria-hidden="true">LK</span><div class="cbody"><div class="ct">Lantern Keepers</div><div class="cs">Steam wishlist · at GOG</div><div class="wp"><span class="amt">€4.99</span><span class="cut">−80 %</span><span class="lowmark">Lowest ever</span></div></div></div><div class="card wc"><span class="cv art-a" aria-hidden="true">OE</span><div class="cbody"><div class="ct">Ochre Expanse</div><div class="cs">Steam wishlist · at Steam</div><div class="wp"><span class="amt">€8.99</span><span class="cut">−70 %</span><span class="lowmark">Lowest ever</span></div></div></div><div class="card wc"><span class="cv art-a" aria-hidden="true">SG</span><div class="cbody"><div class="ct">Signal Garden</div><div class="cs">Epic wishlist · at Fanatical</div><div class="wp"><span class="amt">€11.24</span><span class="cut">−55 %</span><span class="lowmark">Lowest ever</span></div></div></div><div class="card wc"><span class="cv art-c" aria-hidden="true">HW</span><div class="cbody"><div class="ct">Hearth of Wires</div><div class="cs">GOG wishlist · at GOG</div><div class="wp"><span class="amt">€2.79</span><span class="cut">−65 %</span><span class="lowmark">Lowest ever</span></div></div></div></div></div>
+  <div class="col wcol"><div class="colhead s-wait"><div class="chl"><span class="dot"></span><b>Wait</b>
+  <span class="n">41</span></div><div class=colsub>Priced, but it was cheaper before</div></div><div class="cards"><div class="card wc"><span class="cv art-c" aria-hidden="true">BL</span><div class="cbody"><div class="ct">Bastion Lines</div><div class="cs">Steam wishlist · at Humble</div><div class="wp"><span class="amt">€24.99</span><span class="cut">−20 %</span><span class="hint">lowest €12.49</span></div></div></div><div class="card wc"><span class="cv art-c" aria-hidden="true">CP</span><div class="cbody"><div class="ct">Coral Protocol</div><div class="cs">Steam wishlist · at Steam</div><div class="wp"><span class="amt">€39.99</span><span class="hint">lowest €19.99</span></div></div></div><div class="card wc"><span class="cv art-c" aria-hidden="true">NE</span><div class="cbody"><div class="ct">Nightjar Express</div><div class="cs">Epic wishlist · at Epic</div><div class="wp"><span class="amt">€17.49</span><span class="cut">−30 %</span><span class="hint">lowest €9.99</span></div></div></div><div class="card wc"><span class="cv art-d" aria-hidden="true">UR</span><div class="cbody"><div class="ct">Umber Reach</div><div class="cs">GOG wishlist · at GOG</div><div class="wp"><span class="amt">€29.99</span><span class="cut">−25 %</span><span class="hint">lowest €14.99</span></div></div></div><div class="card wc"><span class="cv art-b" aria-hidden="true">FM</span><div class="cbody"><div class="ct">Foxglove Mill</div><div class="cs">Steam wishlist · at Steam</div><div class="wp"><span class="amt">€14.99</span><span class="hint">lowest €7.49</span></div></div></div></div></div>
+  <div class="col wcol"><div class="colhead s-free"><div class="chl"><span class="dot"></span><b>Play without buying</b>
+  <span class="n">7</span></div><div class=colsub>On Luna, or a family member can lend it</div></div><div class="cards"><div class="card wc"><span class="cv art-d" aria-hidden="true">SR</span><div class="cbody"><div class="ct">Skybound Relay</div><div class="cs">Steam wishlist</div><div class="wp"><span class="amt">€19.99</span><span class="hint">lowest €9.99</span></div><div class="wm"><span class="wmark">On Luna ↗</span></div></div></div><div class="card wc"><span class="cv art-a" aria-hidden="true">PH</span><div class="cbody"><div class="ct">Pale Harbour</div><div class="cs">Steam wishlist</div><div class="wp"><span class="amt">€34.99</span><span class="hint">lowest €20.99</span></div><div class="wm"><span class="wmark">Steam Family · Ana ↗</span></div></div></div><div class="card wc"><span class="cv art-a" aria-hidden="true">GS</span><div class="cbody"><div class="ct">Gravel Saints</div><div class="cs">Epic wishlist</div><div class="wp"><span class="amt">€9.99</span><span class="cut">−50 %</span><span class="lowmark">Lowest ever</span></div><div class="wm"><span class="wmark">On Luna ↗</span></div><div class="wn">Also at its lowest. Luna comes first here.</div></div></div></div></div>
+  <div class="col wcol"><div class="colhead s-unset"><div class="chl"><span class="dot"></span><b>No price</b>
+  <span class="n">29</span></div><div class=colsub>No offer, or a wish for a console</div></div><div class="cards"><div class="card wc"><span class="cv art-b" aria-hidden="true">TT</span><div class="cbody"><div class="ct">Tidewater Tales</div><div class="cs">Wish added by hand</div><div class="wm"><span class="wmark">Steam Family · Leo ↗</span></div><div class="wn">Switch · a wish for a console gets no price</div></div></div><div class="card wc"><span class="cv art-d" aria-hidden="true">OB</span><div class="cbody"><div class="ct">Orbit Bakery</div><div class="cs">Wish added by hand</div><div class="wn">PlayStation · no price for consoles</div></div></div><div class="card wc"><span class="cv art-b" aria-hidden="true">LD</span><div class="cbody"><div class="ct">Lumen Drift</div><div class="cs">Steam wishlist</div><div class="wn">ITAD knows no offer today</div></div></div></div></div>
+</div>
+<div class="wnote">The columns are facts, not decisions: a card does not move by hand. It moves when the prices, Luna or the family change.</div></div>
+  </section>
+  
+</div></div>
+  <ol class="notes"><li><b>Buy now</b>: the price today is equal to or lower than the all-time low. It is <code>at_all_time_low</code>, the rule that the table already uses for its mark.</li><li><b>Wait</b>: it has a price, and that price is higher than the lowest. The card shows the lowest beside the price, because a discount alone tells you nothing.</li><li><b>Play without buying</b>: On Luna, or a member of the Steam family owns it. This column comes first in the rule, thus a game that is on Luna and also at its lowest is here, and the card says so.</li><li><b>No price</b>: ITAD has no offer, the key is not set, or the wish is for a console. A wish added by hand for a console never gets a price (plan 0007), and the card says why.</li><li>The strip shows the price pass, which is an operation of its own and does not stop a synchronisation.</li></ol>
+</section>
+
+
+<section class="exhibit" id="table">
+  <div class="ex-head"><span class="ex-num">5</span><div><h2>The table, the second mode of the same state</h2><p class="lede">The table does not go away. It is the mode for many games at a time: sort by a column, select thirty, set one status.</p></div></div>
+  <div class="frame">
+<div class="win">
+  
+<aside class="rail">
+  <div class="brand"><span class="mark"><i></i><i></i><i></i></span>
+    <div><div class="brand-name">Game library</div><div class="hint">Personal archive</div></div></div>
+  <nav><div class="nav on"><span>Library</span></div><div class="nav"><span>Today</span></div><div class="nav"><span>Wishlist</span><span class="count">86</span></div><div class="nav"><span>Review</span><span class="count">12</span></div></nav>
+  <div class="grow"></div>
+  <div class="btn">Utilities</div>
+</aside>
+  <section class="ws">
+    
+    <div class="ws-inner">
+<div class="ws-head"><div><div class="kicker">Collection workspace</div><div class="title">Library</div></div>
+  <div class="hint">1,204 records · 1,318 owned copies · 86 wished for · 12 to review</div></div>
+<div class="toolbar">
+  <div class="f search"><div class="fl">Search</div><div class="in ph">Search in the library</div></div>
+  <div class="f"><div class="fl">Store</div><div class="in sel">All of the stores</div></div>
+  <div class="f"><div class="fl">Availability</div><div class="in sel">All games</div></div>
+  <div class="f"><div class="fl">Status</div><div class="in sel">Any status</div></div>
+  <div class="f"><div class="fl">Genre</div><div class="in sel">Any genre</div></div>
+  <div class="cnt">1,204 games</div>
+  <div class="segs"><span class="seg">Board</span><span class="seg on">Table</span><span class="seg">Covers</span></div>
+</div>
+<div class="table">
+  <div class="th"><span></span><span></span><span>Title ↑</span><span>Stores</span><span>Status</span><span class="num">Played</span><span class="num">Time to beat</span><span class="num">Year</span></div>
+  <div class="tbody"><div class="tr"><span class="chk"></span><span class="cv xs art-c" aria-hidden="true">AG</span><span class="tt">Ashen Gardens</span><span>Steam</span><span><span class="badge s-abandoned">Abandoned</span></span><span class="num">3.4 h</span><span class="num">Main 18 h</span><span class="num">2019</span></div><div class="tr"><span class="chk"></span><span class="cv xs art-b" aria-hidden="true">BL</span><span class="tt">Brass Lullaby</span><span>GOG</span><span><span class="badge s-finished">Finished</span></span><span class="num">no hours</span><span class="num">Main 7 h</span><span class="num">2021</span></div><div class="tr sel"><span class="chk">✓</span><span class="cv xs art-d" aria-hidden="true">CK</span><span class="tt">Cinder &amp; Kite</span><span>Steam · Epic</span><span><span class="badge s-finished">Finished</span></span><span class="num">9.8 h</span><span class="num">Main 9 h</span><span class="num">2020</span></div><div class="tr sel"><span class="chk">✓</span><span class="cv xs art-c" aria-hidden="true">CS</span><span class="tt">Copper Saints</span><span>GOG</span><span><span class="hint">—</span></span><span class="num">no hours</span><span class="num">Main 22 h</span><span class="num">2018</span></div><div class="tr sel"><span class="chk">✓</span><span class="cv xs art-c" aria-hidden="true">DA</span><span class="tt">Drift Archive</span><span>Steam</span><span><span class="badge s-finished">Finished</span></span><span class="num">14.0 h</span><span class="num">Main 12 h</span><span class="num">2023</span></div><div class="tr"><span class="chk"></span><span class="cv xs art-c" aria-hidden="true">EC</span><span class="tt">Ember County</span><span>Steam</span><span><span class="badge s-backlog">Backlog</span></span><span class="num">5.0 h</span><span class="num">Main 27 h</span><span class="num">2024</span></div><div class="tr"><span class="chk"></span><span class="cv xs art-a" aria-hidden="true">FF</span><span class="tt">Fathom Five</span><span>Steam · GOG</span><span><span class="hint">—</span></span><span class="num">2.7 h</span><span class="num">Main 9 h</span><span class="num">2016</span></div><div class="tr"><span class="chk"></span><span class="cv xs art-c" aria-hidden="true">GO</span><span class="tt">Glass Orchard</span><span>GOG</span><span><span class="badge s-backlog">Backlog</span></span><span class="num">no hours</span><span class="num">Main 8 h</span><span class="num">2022</span></div><div class="tr"><span class="chk"></span><span class="cv xs art-a" aria-hidden="true">GD</span><span class="tt">Glimmer Docks</span><span>Epic</span><span><span class="badge s-abandoned">Abandoned</span> <span class="gone">No longer in a store</span></span><span class="num">0.6 h</span><span class="num">no time</span><span class="num">2021</span></div><div class="tr"><span class="chk"></span><span class="cv xs art-b" aria-hidden="true">HH</span><span class="tt">Halftone Heist</span><span>Steam</span><span><span class="hint">—</span></span><span class="num">0.4 h</span><span class="num">Main 6 h</span><span class="num">2025</span></div><div class="tr"><span class="chk"></span><span class="cv xs art-c" aria-hidden="true">HL</span><span class="tt">Hollow Lantern</span><span>Steam</span><span><span class="badge s-playing">Playing</span></span><span class="num">18.6 h</span><span class="num">Main 24 h</span><span class="num">2023</span></div><div class="tr"><span class="chk"></span><span class="cv xs art-d" aria-hidden="true">IT</span><span class="tt">Ironbloom Tactics</span><span>Steam · Epic</span><span><span class="badge s-backlog">Backlog</span></span><span class="num">0.8 h</span><span class="num">Main 31 h</span><span class="num">2022</span></div><div class="tr"><span class="chk"></span><span class="cv xs art-a" aria-hidden="true">KQ</span><span class="tt">Kettle Quest</span><span>Epic</span><span><span class="hint">—</span></span><span class="num">0 h</span><span class="num">no time</span><span class="num">2020</span></div><div class="tr"><span class="chk"></span><span class="cv xs art-b" aria-hidden="true">LL</span><span class="tt">Little Lighthouse</span><span>Steam</span><span><span class="badge s-backlog">Backlog</span></span><span class="num">0 h</span><span class="num">Main 2 h</span><span class="num">2024</span></div><div class="tr"><span class="chk"></span><span class="cv xs art-c" aria-hidden="true">L2</span><span class="tt">Lowland Rally 2</span><span>Steam</span><span><span class="badge s-finished">Finished</span></span><span class="num">22.1 h</span><span class="num">Main 10 h</span><span class="num">2017</span></div></div>
+</div>
+<div class="bulk"><b>3 selected</b><span class="hint">The selection is the same in the board: switch the mode and the three cards stay marked.</span>
+  <div class="in sel sm">Set the status: Finished</div><span class="btn primary">Apply</span><span class="link">Clear</span></div></div>
+  </section>
+  
+</div></div>
+  <ol class="notes"><li>The toolbar is the same in the three modes. A status filter in the board leaves the other columns visible and empty, with “hidden by the filter”, so that a change of mode never changes which games are in front of you.</li><li>The selection belongs to the screen, not to the view. Three rows selected here are three cards marked on the board, and the bulk bar under them is the same bar.</li><li>The covers wall stays as the third mode; it costs nothing to keep.</li></ol>
+</section>
+
+<section class="text" id="queue">
+  <h2>Up next: two versions</h2>
+  <p>The queue is the one part of this idea that can need new data. A status is already saved; an <em>order</em> between games is not. Thus there are two versions, and the choice is the owner’s.</p>
+  <div class="vs">
+    <div class="v">
+      <div class="vh"><span class="tag ok">No database change</span><h3>A · A derived queue</h3></div>
+      <p>“Up next” is the first five games of Backlog that have a live copy, in an order that a rule calculates each time: first the games that you played most recently (Steam date), then the games with the shortest main story, then by title. It is a pure function in <code>app/src/view/shelves.rs</code>, beside the rules of “Today”, with <code>now</code> as a parameter.</p>
+      <p>To put a game into the queue, you move it to Backlog; to put it first, you play it once. The lane shows the reason under each game (“played 4 days ago”, “main story 2 h”).</p>
+      <ul class="pro"><li>No migration, no use case, no change to the export.</li><li>It cannot become old: it is never stored.</li></ul>
+      <ul class="con"><li>It is a proposal, not your plan. You cannot say “this one before that one”.</li><li>GOG and Epic give no date, so their games sort only by length.</li></ul>
+    </div>
+    <div class="v">
+      <div class="vh"><span class="tag warn">Smallest database change</span><h3>B · Your own order</h3></div>
+      <p>One nullable column on the table that holds what the user writes: <code>ALTER TABLE user_state ADD COLUMN queue_rank INTEGER</code>, in a new migration <code>0012</code>. <code>NULL</code> is “not in the queue”. <code>LibraryRow</code> gets <code>queue_rank</code>; one new use case, <code>set_queue(Vec&lt;GameId&gt;)</code>, writes all of the ranks in one transaction, so that a reorder never leaves two games at the same place.</p>
+      <p><code>save_states</code> must carry <code>queue_rank</code> through unchanged, as it does with <code>started_at</code> and <code>finished_at</code> today: it writes the row again complete, and without that a change of status would take the game out of the queue in silence. The export carries the rank, because it is data that the user wrote.</p>
+      <ul class="pro"><li>The queue is a real plan, with the order you choose.</li><li>One column, no new table, the migrations 0001–0005 are not touched.</li></ul>
+      <ul class="con"><li>It widens the rule “status, notes and rating are the only data the user writes” to a fourth field. The owner must accept that.</li><li>About twice the work of A, with tests on the migration, the export and the save path.</li></ul>
+    </div>
+  </div>
+  <p class="verdict"><b>Recommendation:</b> ship A with the board. Move to B only if, after some weeks, the derived order is wrong often enough that you want to correct it. The lane and the record have the same place for the queue in both versions, so B adds controls and does not change the layout. A queue in <code>preferences.json</code> was considered and refused: that file is local to the installation and not library data, and the export would lose the plan.</p>
+</section>
+
+<section class="text" id="changes">
+  <h2>What changes</h2>
+  <table class="map">
+    <thead><tr><th>Where</th><th>Change</th><th>Size</th></tr></thead>
+    <tbody>
+      <tr><td><code>app/src/ui/screens/library/mod.rs</code></td><td><code>View</code> gets <code>Board</code>, and it becomes the default. <code>LibraryScreen</code> keeps the one state: <code>filters</code>, <code>sort</code>, <code>visible</code>, <code>selection</code>, <code>opened</code>. New state: <code>board_cursor: Option&lt;GameId&gt;</code> for the keyboard, <code>board_scroll: [UniformListScrollHandle; 5]</code>, and <code>last_move: Option&lt;(GameId, Option&lt;PlayStatus&gt;)&gt;</code> for undo. The toolbar gets a third segment.</td><td>M</td></tr>
+      <tr><td><code>app/src/ui/screens/library/board.rs</code> (new)</td><td>Five columns, each a <code>uniform_list</code> over its part of <code>visible</code>. The card element, the drag value <code>DraggedCard { game_id }</code>, <code>on_drop</code> and <code>drag_over</code> per column, the move menu with <code>anchored</code> + <code>deferred</code> (as the record already does), the WIP hint, the toast.</td><td>L</td></tr>
+      <tr><td><code>app/src/view/board.rs</code> (new, pure)</td><td><code>columns(rows, &amp;visible) -&gt; [Vec&lt;usize&gt;; 5]</code>: it divides the list that the filter and the sort already made, and it keeps their order. <code>work_in_progress(rows, &amp;playing, now)</code> gives the count, the oldest game and how many have a date. Unit tests as for <code>filters.rs</code>.</td><td>S</td></tr>
+      <tr><td>Moves</td><td>A move calls <code>commands::set_user_state_many</code> with one <code>StateUpdate</code> that keeps the rating and the notes. That is <code>bulk_updates</code> in <code>bulk.rs</code> with a selection of one, and <code>data.patch_rows</code> on the answer. Undo is the same call with the old status. <b>No new use case.</b></td><td>S</td></tr>
+      <tr><td>Keys</td><td>New actions in a <code>"Board"</code> key context: <kbd>↑</kbd><kbd>↓</kbd> in a column, <kbd>←</kbd><kbd>→</kbd> between columns, <kbd>1</kbd>–<kbd>5</kbd> move, <kbd>M</kbd> menu, <kbd>Enter</kbd> open, <kbd>Ctrl Z</kbd> undo. They go beside <code>bind_keys</code>; a text field keeps its deeper context, as today.</td><td>M</td></tr>
+      <tr><td><code>app/src/ui/screens/today.rs</code></td><td>Four lanes in place of the featured game and the shelves. It still makes its own divisions and does not read the library filters.</td><td>M</td></tr>
+      <tr><td><code>app/src/view/shelves.rs</code></td><td>New pure rules beside the old ones: <code>playing_now</code>, <code>up_next</code> (version A), <code>short_for_tonight(rows, max_seconds)</code>, <code>someday</code>. They reuse <code>has_live_copy</code>, <code>pending</code>, <code>by_last_played</code> and <code>view::time_to_beat::durations</code>. <code>featured</code> and the old shelves go when nothing calls them.</td><td>S</td></tr>
+      <tr><td><code>app/src/ui/screens/wishlist/mod.rs</code></td><td>A Board / Table toggle. The board has four <code>uniform_list</code> columns over the wishes that <code>apply_wish_filters</code> already gives.</td><td>M</td></tr>
+      <tr><td><code>app/src/view/wishlist.rs</code></td><td><code>wish_lane(row, price) -&gt; WishLane</code>: Play without buying, then Buy now (<code>at_all_time_low</code>), Wait, No price. One rule, one order, tested.</td><td>S</td></tr>
+      <tr><td><code>app/src/ui/screens/game_detail.rs</code></td><td><code>Presentation::Sheet</code> becomes a side sheet: same form, same save, a new container at the right with <code>max_h_full()</code>. The status <code>Select</code> becomes five segments. The record tells the screen when it has unsaved changes, so that the board can refuse to move that card.</td><td>S</td></tr>
+      <tr><td><code>app/src/ui/app.rs</code></td><td>No change. The rail, the header, the activity strip and Utilities stay.</td><td>—</td></tr>
+      <tr><td>Use cases and database</td><td><b>Version A: none.</b> Version B: migration <code>0012</code>, <code>queue_rank</code> on <code>LibraryRow</code> and on <code>StateUpdate</code>, the use case <code>set_queue</code>, and the field in the export.</td><td>— / M</td></tr>
+      <tr><td>Tests</td><td>Structure tests with <code>debug_bounds</code>: five columns share the width, each column reaches the bottom of the workspace, a move writes one row and keeps the notes, a status filter empties columns and does not remove them, a gone record stays in its column.</td><td>M</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="text" id="costs">
+  <h2>What it costs and what can go wrong</h2>
+  <p class="size"><b>Size:</b> version A is about <b>L</b> in total (the board is most of it). Version B adds <b>M</b>. The wishlist board can ship later and alone.</p>
+
+  <h3>What GPUI 0.2.2 makes possible, and what it makes hard</h3>
+  <p class="src">Checked in <code>~/.cargo/registry/src/…/gpui-0.2.2/</code>.</p>
+  <ul class="facts">
+    <li><b>Drag and drop is possible.</b> <code>src/elements/div.rs</code> has <code>on_drag</code> (line 499), <code>on_drop</code> (462), <code>can_drop</code> (473), <code>on_drag_move</code> (282) and the styles <code>drag_over</code> / <code>group_drag_over</code> (938, 957). <code>examples/drag_drop.rs</code> shows a typed drag value dropped on a target. The dragged value lives in <code>cx.active_drag</code>, thus a card can scroll out of its virtual list during the drag and the drag continues.</li>
+    <li><b>No auto-scroll while you drag.</b> <code>div.rs</code> has no auto-scroll; the one in <code>list.rs</code> is for the children of that list. A drag does not scroll a column when the pointer is near its edge. That is why a drop goes on a column and not on a position, and why the Up next order uses keys first.</li>
+    <li><b>Reorder by drag in Up next is manual work.</b> GPUI gives the pointer position (<code>DragMoveEvent</code> with the bounds); the index between two rows is our calculation. With five rows that is acceptable.</li>
+    <li><b><code>uniform_list</code> wants rows of one height.</b> Each column is its own list, so a column can have its own card height (wide cards, slim lines), but all cards in one column must have the same height. Titles cut at one line with an ellipsis; the full title is in the record.</li>
+    <li><b>No accessibility tree, and the buttons are pointer-first</b> (README, Status). A board is a spatial picture that a screen reader cannot read anyway; the keys and the menu are what make it usable without a pointer. The table stays for the same reason.</li>
+    <li><b>Menus are possible</b> with <code>anchored()</code> and <code>deferred()</code> (<code>src/elements/anchored.rs</code>, <code>deferred.rs</code>), which <code>game_detail.rs</code> already uses.</li>
+  </ul>
+
+  <h3>Risks</h3>
+  <table class="risk">
+    <thead><tr><th>Risk</th><th>What you see</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td class="hi">High</td><td><b>The inbox problem.</b> Most libraries have most games not marked. The board is then one column of 600 cards and four columns of a few cards.</td><td>Not marked is a virtual list with the newest copies first, and the bulk bar works on the board. If the user does not mark statuses, the board gives little and the table is the better default: make the default mode a preference.</td></tr>
+      <tr><td class="hi">High</td><td><b>Five regions scroll.</b> The convention says one region per screen.</td><td>This needs a written exception in <code>docs/ui/one-region-that-scrolls.md</code>: the columns of a board, like the inspector, each scroll in their own frame and each reach the bottom edge. The columns touch, with no gap, so the wheel always finds a column.</td></tr>
+      <tr><td class="med">Medium</td><td><b>A move with no Save button.</b> The product says that a save is explicit.</td><td>A move is one explicit act on one field, the same as Apply in the bulk bar, and it has a toast and undo. The record form keeps its Save. The owner must accept this reading.</td></tr>
+      <tr><td class="med">Medium</td><td><b>A move and an open record disagree.</b></td><td>A card whose record has unsaved changes does not move; the menu says why.</td></tr>
+      <tr><td class="med">Medium</td><td><b>Width.</b> Five columns need about 1,000 px beside the rail.</td><td>Below that, Finished and Abandoned fold into one “Done” column with two counts; the inspector beside the board is never offered, the record is always a side sheet.</td></tr>
+      <tr><td class="low">Low</td><td><b>The WIP hint is unfair to GOG and Epic.</b> They publish no date.</td><td>The hint says how many games have a date. It never says “untouched” about a game with no date.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Conventions in <code>docs/ui/</code> that it touches</h3>
+  <ul class="facts">
+    <li><b>One region scrolls</b> — broken by the board as drawn; needs the exception above, or the owner refuses the idea here.</li>
+    <li><b>One state for the two view modes</b> — kept and extended to three modes. The board divides <code>visible</code>; it does not filter or sort. The status filter leaves empty columns, so a change of mode does not change the games. The wishlist board is a mode of the wishlist screen, not of the library.</li>
+    <li><b>Tokens as the only source of colour</b> — kept. The column heads use <code>status-*</code>, Buy now uses <code>price-low</code>, the WIP hint <code>surface-backlog</code>, the drop target <code>surface-selected</code> and <code>command-accent</code>. No new token is necessary; “Not marked” uses <code>text-muted</code> and <code>border-strong</code>.</li>
+    <li><b>A record with no live copy stays visible</b> — kept. A gone record stays in its status column with the “No longer in a store” mark (as “Glimmer Docks” in the table). The lanes of “Today” and the derived Up next do not propose it.</li>
+  </ul>
+</section>
+
+<section class="text" id="same">
+  <h2>What stays the same</h2>
+  <ul class="facts keep">
+    <li><b>Local-first.</b> The board reads the rows that are already in memory. No new provider, no request for a move.</li>
+    <li><b>No launcher.</b> A card has no Play button. “Playing” is what you say about a game, not a process the application starts.</li>
+    <li><b>The status, the notes and the rating are the only data the user writes</b> — in version A. Version B adds the queue rank, and this page says so plainly.</li>
+    <li><b>A save is explicit.</b> The record keeps its Save. A move is one explicit act with undo; a drag that ends outside a column writes nothing.</li>
+    <li><b>The stores, the review queue, the activity strip, Utilities, skins and the export</b> do not change. Skins work as today, because the board only reads tokens.</li>
+  </ul>
+  <p class="verdict"><b>When this idea is the wrong choice:</b> when the owner does not keep statuses. The board is worth its cost only if you move cards; for a person who opens the application to see what is on sale and to search a title, it is five columns of which one is full, and the table plus a better “Today” does more for less.</p>
+</section>
+
+</div>
+<script>
+(function () {
+  var root = document.documentElement;
+  function current() {
+    var t = root.getAttribute('data-theme');
+    if (t) return t;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  function paint() {
+    var c = current();
+    document.querySelectorAll('.toggle button').forEach(function (b) {
+      b.setAttribute('aria-pressed', b.dataset.mode === c ? 'true' : 'false');
+    });
+  }
+  document.querySelectorAll('.toggle button').forEach(function (b) {
+    b.addEventListener('click', function () { root.setAttribute('data-theme', b.dataset.mode); paint(); });
+  });
+  paint();
+})();
+</script>
+</body>
+</html>

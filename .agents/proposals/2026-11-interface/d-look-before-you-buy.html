@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Look before you buy</title>
+<style>
+:root {
+  --background: #f5f1e8; --surface: #fffdf8; --surface-raised: #ffffff; --surface-sunken: #e8e3d9;
+  --surface-accent: #edf1ff; --surface-selected: #e1e8ff; --surface-backlog: #fbf0d8; --surface-error: #fcebea;
+  --placeholder: #e6e1d7; --border: #d1d6df; --border-strong: #9da6b5; --text: #182230; --text-muted: #536074;
+  --accent: #3157d5; --accent-hover: #2444b5; --on-accent: #ffffff; --command-accent: #3157d5;
+  --command-accent-hover: #2444b5; --archive-accent: #b9532f; --archive-accent-strong: #923e24;
+  --archive-surface: #f9e7dd; --focus: #b84f31; --error: #b42318; --scrim: #0c131e94; --icon-frame: #182230;
+  --icon-card-a: #d86f45; --icon-card-b: #3157d5; --icon-card-c: #e4ab57; --art-pattern-a: #e8b18f;
+  --art-pattern-b: #9eafea; --art-pattern-c: #9bc8b5; --art-pattern-d: #c3a5d7; --status-backlog: #8b5e00;
+  --status-playing: #075b7a; --status-finished: #166b4f; --status-abandoned: #9f3c32; --price-low: #08734c;
+  color-scheme: light;
+  --radius-s: 3px; --radius-m: 6px; --radius-l: 8px;
+  --font: "IBM Plex Sans", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --background: #0f141d; --surface: #171f2c; --surface-raised: #202a3a; --surface-sunken: #0b1018;
+  --surface-accent: #222f5b; --surface-selected: #293965; --surface-backlog: #3a2d1a; --surface-error: #4b2523;
+  --placeholder: #273243; --border: #344154; --border-strong: #55657d; --text: #edf2f7; --text-muted: #a8b4c7;
+  --accent: #91a7ff; --accent-hover: #b0beff; --on-accent: #101622; --command-accent: #91a7ff;
+  --command-accent-hover: #b0beff; --archive-accent: #f1946d; --archive-accent-strong: #ffb093;
+  --archive-surface: #4a2a25; --focus: #ffb093; --error: #ff9c91; --scrim: #000000ad; --icon-frame: #edf2f7;
+  --icon-card-a: #f1946d; --icon-card-b: #91a7ff; --icon-card-c: #f2c56f; --art-pattern-a: #6f4638;
+  --art-pattern-b: #3e4c83; --art-pattern-c: #2e6254; --art-pattern-d: #614778; --status-backlog: #e7b762;
+  --status-playing: #83d0ed; --status-finished: #72d3ab; --status-abandoned: #f09a91; --price-low: #70d5a9;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --background: #0f141d; --surface: #171f2c; --surface-raised: #202a3a; --surface-sunken: #0b1018;
+  --surface-accent: #222f5b; --surface-selected: #293965; --surface-backlog: #3a2d1a; --surface-error: #4b2523;
+  --placeholder: #273243; --border: #344154; --border-strong: #55657d; --text: #edf2f7; --text-muted: #a8b4c7;
+  --accent: #91a7ff; --accent-hover: #b0beff; --on-accent: #101622; --command-accent: #91a7ff;
+  --command-accent-hover: #b0beff; --archive-accent: #f1946d; --archive-accent-strong: #ffb093;
+  --archive-surface: #4a2a25; --focus: #ffb093; --error: #ff9c91; --scrim: #000000ad; --icon-frame: #edf2f7;
+  --icon-card-a: #f1946d; --icon-card-b: #91a7ff; --icon-card-c: #f2c56f; --art-pattern-a: #6f4638;
+  --art-pattern-b: #3e4c83; --art-pattern-c: #2e6254; --art-pattern-d: #614778; --status-backlog: #e7b762;
+  --status-playing: #83d0ed; --status-finished: #72d3ab; --status-abandoned: #f09a91; --price-low: #70d5a9;
+  color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--background); color: var(--text); font-family: var(--font); font-size: 16px;
+  line-height: 1.55; -webkit-font-smoothing: antialiased; }
+a { color: var(--command-accent); }
+code { font-family: var(--mono); font-size: .88em; background: var(--surface-sunken); padding: 1px 5px;
+  border-radius: var(--radius-s); }
+.page { max-width: 1346px; margin: 0 auto; padding: 56px 30px 96px; }
+
+/* page header */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 48px; align-items: end;
+  padding-bottom: 36px; border-bottom: 1px solid var(--border); }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--text-muted); margin: 0 0 14px; }
+.eyebrow b { color: var(--focus); font-weight: 600; }
+h1 { font-size: 64px; line-height: 1; letter-spacing: -.03em; margin: 0 0 22px; font-weight: 700; }
+h1 span { color: var(--archive-accent); }
+.lede { font-size: 18px; max-width: 68ch; margin: 0 0 14px; }
+.origin { font-size: 14.5px; color: var(--text-muted); max-width: 72ch; margin: 0 0 10px; }
+.wants { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.wants li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start;
+  padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-l); background: var(--surface); }
+.wants li b { display: block; font-size: 15px; }
+.wants li span { font-size: 13.5px; color: var(--text-muted); line-height: 1.4; display: block; }
+.wants .n { font-family: var(--mono); font-size: 20px; font-weight: 600; color: var(--archive-accent); line-height: 1.1; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 26px; font-size: 14px; }
+.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-m); overflow: hidden; }
+.seg button { appearance: none; font: inherit; font-size: 13.5px; border: 0; background: var(--surface);
+  color: var(--text); padding: 6px 14px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--border-strong); }
+.seg button[aria-pressed="true"] { background: var(--text); color: var(--background); font-weight: 600; }
+.toc { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; color: var(--text-muted); }
+.toc a { color: var(--text); text-decoration: none; border-bottom: 1px solid var(--border-strong); }
+
+section.block { padding-top: 56px; }
+h2 { font-size: 30px; letter-spacing: -.015em; margin: 0 0 8px; line-height: 1.15; }
+h2 .no { font-family: var(--mono); font-size: 14px; color: var(--focus); letter-spacing: .1em; margin-right: 12px;
+  vertical-align: 6px; }
+h3 { font-size: 19px; margin: 34px 0 8px; letter-spacing: -.01em; }
+.intro { color: var(--text-muted); max-width: 78ch; margin: 0 0 26px; }
+figure { margin: 0 0 64px; }
+figcaption { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; margin-bottom: 18px; }
+figcaption .fig { font-family: var(--mono); font-size: 12px; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--text-muted); padding-top: 4px; }
+figcaption .fig b { display: block; font-family: var(--font); font-size: 19px; letter-spacing: -.01em;
+  text-transform: none; color: var(--text); margin-top: 4px; line-height: 1.25; }
+figcaption p { margin: 0 0 6px; max-width: 82ch; font-size: 15px; }
+figcaption p.from { color: var(--text-muted); font-size: 14px; }
+.frame { overflow-x: auto; padding: 4px 2px 18px; }
+
+/* ---------- the window ---------- */
+.win { width: 1280px; height: 800px; display: flex; position: relative; background: var(--background);
+  color: var(--text); font-size: 13px; line-height: 1.4; border: 1px solid var(--border-strong);
+  border-radius: 10px; overflow: hidden; box-shadow: 0 28px 60px -30px var(--scrim); }
+.win * { min-width: 0; }
+.rail { width: 220px; flex: none; display: flex; flex-direction: column; gap: 24px; padding: 12px;
+  background: var(--surface); border-right: 1px solid var(--border); }
+.brand { display: flex; align-items: center; gap: 8px; }
+.brand b { display: block; font-size: 16px; }
+.brand small { display: block; font-size: 12px; color: var(--text-muted); }
+.mark { width: 26px; height: 26px; border: 2px solid var(--icon-frame); border-radius: 5px; position: relative;
+  flex: none; overflow: hidden; }
+.mark i { position: absolute; bottom: 2px; width: 5px; border-radius: 1px; }
+.mark i:nth-child(1) { left: 3px; height: 13px; background: var(--icon-card-a); }
+.mark i:nth-child(2) { left: 9px; height: 17px; background: var(--icon-card-b); }
+.mark i:nth-child(3) { left: 15px; height: 10px; background: var(--icon-card-c); }
+.nav { display: flex; flex-direction: column; gap: 4px; }
+.nav div { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px;
+  border-radius: var(--radius-m); font-size: 15px; }
+.nav div.on { background: var(--surface-selected); font-weight: 600; }
+.nav .q { font-size: 12px; padding: 0 6px; border-radius: var(--radius-s); background: var(--archive-surface);
+  color: var(--archive-accent-strong); font-weight: 500; }
+.nav .c { font-size: 12px; color: var(--text-muted); font-family: var(--mono); font-weight: 400; }
+.rail .sp { flex: 1; }
+.fresh { font-size: 12px; color: var(--text-muted); display: grid; gap: 3px; padding: 10px 12px;
+  border-top: 1px solid var(--border); }
+.fresh b { color: var(--text); font-weight: 600; font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
+  font-family: var(--mono); }
+.fresh .row { display: flex; justify-content: space-between; gap: 8px; }
+.fresh .row span:last-child { color: var(--text); font-family: var(--mono); font-size: 11.5px; }
+.fresh .old span:last-child { color: var(--status-backlog); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 12px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-m); background: var(--surface-raised);
+  color: var(--text); font-weight: 500; white-space: nowrap; font-size: 13px; }
+.btn.pri { background: var(--command-accent); border-color: var(--command-accent); color: var(--on-accent); }
+.btn.link { border-color: transparent; background: none; color: var(--command-accent); padding: 0 4px; }
+.btn.full { width: 100%; }
+.col { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.strip { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 10px 24px;
+  border-bottom: 1px solid var(--border); border-left: 4px solid var(--command-accent); background: var(--surface-accent); }
+.strip.warn { border-left-color: var(--status-backlog); background: var(--surface-backlog); }
+.strip .l { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.strip b { font-weight: 600; }
+.strip .m { color: var(--text-muted); }
+.bar { width: 180px; height: 6px; border-radius: 3px; background: var(--surface-sunken); overflow: hidden; flex: none; }
+.bar i { display: block; height: 100%; background: var(--command-accent); }
+.scroll { flex: 1; min-height: 0; overflow: hidden; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--text-muted); }
+
+/* store badges and covers */
+.st { display: inline-flex; align-items: center; height: 19px; padding: 0 6px; border-radius: var(--radius-s);
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: .05em; font-weight: 600;
+  background: var(--surface-sunken); color: var(--text-muted); border: 1px solid var(--border); }
+.art { display: flex; align-items: center; justify-content: center; border-radius: var(--radius-m); flex: none;
+  font-weight: 700; letter-spacing: -.02em; color: var(--text); position: relative; overflow: hidden;
+  border: 1px solid var(--border); }
+.art::after { content: ""; position: absolute; inset: 7px; border: 1px solid var(--text); opacity: .14; border-radius: 3px; }
+.p-a { background: var(--art-pattern-a); } .p-b { background: var(--art-pattern-b); }
+.p-c { background: var(--art-pattern-c); } .p-d { background: var(--art-pattern-d); }
+
+/* ---------- home: the question ---------- */
+.ask { max-width: 780px; margin: 0 auto; padding: 56px 0 24px; }
+.ask.top { padding-top: 34px; }
+.ask .k { font-family: var(--mono); font-size: 11.5px; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--text-muted); margin-bottom: 12px; display: flex; justify-content: space-between; }
+.field { height: 66px; display: flex; align-items: center; gap: 14px; padding: 0 18px 0 20px;
+  background: var(--surface-raised); border: 2px solid var(--border-strong); border-radius: 12px;
+  font-size: 26px; letter-spacing: -.01em; }
+.field.focus { border-color: var(--focus); box-shadow: 0 0 0 4px var(--archive-surface); }
+.field .glass { width: 22px; height: 22px; border: 3px solid var(--text-muted); border-radius: 50%; position: relative; flex: none; }
+.field .glass::after { content: ""; position: absolute; width: 9px; height: 3px; background: var(--text-muted);
+  right: -8px; bottom: -4px; transform: rotate(45deg); border-radius: 2px; }
+.field .ph { color: var(--text-muted); flex: 1; }
+.field .typed { flex: 1; font-weight: 600; }
+.caret { display: inline-block; width: 2px; height: 30px; background: var(--focus); vertical-align: -6px; margin-left: 2px; }
+.field kbd, kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--border-strong); border-bottom-width: 2px;
+  border-radius: 3px; padding: 1px 5px; color: var(--text-muted); background: var(--surface); }
+.under { display: flex; justify-content: space-between; gap: 18px; margin-top: 10px; font-size: 12.5px; color: var(--text-muted); }
+.under .src { font-family: var(--mono); font-size: 11.5px; }
+.under .src b { color: var(--text); font-weight: 500; }
+.under .src .o { color: var(--status-backlog); }
+
+.calm { margin-top: 40px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.calm h4 { margin: 0; padding: 14px 18px 4px; font-size: 13px; font-family: var(--mono); letter-spacing: .1em;
+  text-transform: uppercase; color: var(--text-muted); font-weight: 500; }
+.calm .it { display: grid; grid-template-columns: 30px 1fr auto; gap: 12px; align-items: center; padding: 12px 18px;
+  border-top: 1px solid var(--border); font-size: 14px; }
+.calm .it:first-of-type { border-top: 0; }
+.calm .it .ic { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 13px; }
+.ic.low { background: var(--surface-raised); color: var(--price-low); border: 2px solid var(--price-low); }
+.ic.lend { background: var(--surface-accent); color: var(--accent); border: 2px solid var(--accent); }
+.ic.mine { background: var(--archive-surface); color: var(--archive-accent-strong); border: 2px solid var(--archive-accent); }
+.ic.chk { background: var(--surface-backlog); color: var(--status-backlog); border: 2px solid var(--status-backlog); }
+.calm .it small { display: block; color: var(--text-muted); font-size: 12.5px; }
+.calm .go { color: var(--command-accent); font-weight: 500; font-size: 13px; }
+.shelf { margin-top: 30px; }
+.shelf .h { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+.shelf .h b { font-size: 15px; }
+.shelf .h span { font-size: 12.5px; color: var(--text-muted); }
+.shelf .row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
+.shelf .g { font-size: 12.5px; }
+.shelf .g b { display: block; font-weight: 600; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shelf .g span { color: var(--text-muted); font-size: 12px; }
+
+/* suggestions */
+.sugg { margin-top: 6px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface-raised);
+  box-shadow: 0 18px 40px -22px var(--scrim); overflow: hidden; }
+.sugg .s { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 9px 16px; font-size: 14px;
+  border-top: 1px solid var(--border); }
+.sugg .s:first-child { border-top: 0; }
+.sugg .s.on { background: var(--surface-selected); }
+.sugg .s small { color: var(--text-muted); font-size: 12.5px; }
+.sugg .s mark { background: none; color: inherit; font-weight: 700; }
+
+/* ---------- answer cards ---------- */
+.answer { margin-top: 18px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border);
+  overflow: hidden; }
+.answer .top { display: grid; grid-template-columns: 112px 1fr; gap: 22px; padding: 22px 24px 20px;
+  border-left: 6px solid var(--archive-accent); }
+.answer.mine .top { background: var(--archive-surface); }
+.answer.lend .top { border-left-color: var(--accent); background: var(--surface-accent); }
+.answer.buy .top { border-left-color: var(--border-strong); background: var(--surface-raised); }
+.answer.amb .top { border-left-color: var(--status-backlog); background: var(--surface-backlog); grid-template-columns: 1fr; }
+.answer .verdict { font-family: var(--mono); font-size: 11.5px; letter-spacing: .14em; text-transform: uppercase;
+  font-weight: 600; margin-bottom: 6px; }
+.answer.mine .verdict { color: var(--archive-accent-strong); }
+.answer.lend .verdict { color: var(--accent); }
+.answer.buy .verdict { color: var(--text-muted); }
+.answer.amb .verdict { color: var(--status-backlog); }
+.answer h5 { margin: 0; font-size: 30px; line-height: 1.12; letter-spacing: -.02em; font-weight: 700; }
+.answer .sub { font-size: 15.5px; margin-top: 8px; max-width: 60ch; }
+.answer .chips { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+.ev { padding: 6px 24px 10px; }
+.ev .r { display: grid; grid-template-columns: 70px 1fr auto; gap: 14px; align-items: center; padding: 10px 0;
+  border-top: 1px solid var(--border); font-size: 13.5px; }
+.ev .r:first-child { border-top: 0; }
+.ev .r .m { color: var(--text-muted); }
+.ev .r > .st { justify-self: start; }
+.ev .r b { font-weight: 600; }
+.also { padding: 0 24px 14px; display: grid; gap: 6px; }
+.also .a { display: flex; gap: 10px; align-items: baseline; font-size: 13.5px; }
+.also .a i { font-style: normal; font-family: var(--mono); font-size: 11px; color: var(--text-muted); width: 70px; flex: none;
+  letter-spacing: .06em; text-transform: uppercase; }
+.foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 11px 24px;
+  border-top: 1px solid var(--border); background: var(--surface-sunken); font-size: 12px; color: var(--text-muted); }
+.foot .mono { font-size: 11.5px; }
+.foot .o { color: var(--status-backlog); font-weight: 600; }
+.price { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-top: 12px; }
+.price .amt { font-size: 40px; font-weight: 700; letter-spacing: -.02em; font-family: var(--mono); }
+.price .at { font-size: 15px; }
+.lows { display: flex; gap: 22px; font-size: 13px; color: var(--text-muted); margin-top: 4px; flex-wrap: wrap; }
+.lows b { color: var(--text); font-family: var(--mono); font-weight: 600; }
+.tell { display: inline-flex; align-items: center; gap: 10px; margin-top: 14px; padding: 9px 14px; border-radius: 10px;
+  font-size: 14.5px; border: 1px solid var(--border-strong); background: var(--surface-sunken); }
+.tell b { font-family: var(--mono); letter-spacing: .1em; font-size: 12px; text-transform: uppercase; }
+.tell.now { border-color: var(--price-low); background: var(--surface-raised); }
+.tell.now b { color: var(--price-low); }
+.cands { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 16px 24px 6px; }
+.cand { border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); padding: 14px;
+  display: grid; grid-template-columns: 72px 1fr; gap: 14px; }
+.cand.yours { border: 2px solid var(--archive-accent); }
+.cand h6 { margin: 0; font-size: 16px; }
+.cand .y { font-size: 12.5px; color: var(--text-muted); }
+.cand .say { margin-top: 8px; font-size: 13.5px; font-weight: 600; }
+.cand.yours .say { color: var(--archive-accent-strong); }
+.cand .d { font-size: 12.5px; color: var(--text-muted); margin-top: 3px; }
+.cand .btn { margin-top: 10px; }
+.pending { margin: 10px 24px 14px; padding: 12px 14px; border: 1px dashed var(--status-backlog); border-radius: 10px;
+  background: var(--surface); font-size: 13.5px; display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; }
+.pending b { color: var(--status-backlog); }
+
+/* ---------- On sale ---------- */
+.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 18px; padding: 18px 32px 12px;
+  border-bottom: 1px solid var(--border); background: var(--surface); flex: none; }
+.head h3 { margin: 0; font-size: 28px; letter-spacing: -.02em; }
+.head p { margin: 4px 0 0; color: var(--text-muted); font-size: 13.5px; }
+.groups { padding: 2px 32px 0; }
+.grp { margin-top: 12px; }
+.grp .gh { display: flex; align-items: baseline; gap: 12px; padding-bottom: 6px; }
+.grp .gh b { font-size: 16px; }
+.grp .gh .n { font-family: var(--mono); font-size: 12px; color: var(--text-muted); }
+.grp .gh span.w { font-size: 13px; color: var(--text-muted); }
+.wr { display: grid; grid-template-columns: 34px 1.2fr 1.5fr 96px 190px; gap: 16px; align-items: center; padding: 5px 12px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface); margin-top: 5px; }
+.wr .t b { display: block; font-size: 14px; }
+.wr .t small { color: var(--text-muted); font-size: 12px; }
+.wr .pr { text-align: right; font-family: var(--mono); }
+.wr .pr b { font-size: 15px; display: block; }
+.wr .why small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wr .pr s { color: var(--text-muted); font-size: 12px; }
+.wr .why { font-size: 13px; }
+.wr .why small { display: block; color: var(--text-muted); font-size: 12px; }
+.tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px; font-size: 12px;
+  font-weight: 600; white-space: nowrap; border: 1px solid; }
+.tag.mine { color: var(--archive-accent-strong); background: var(--archive-surface); border-color: var(--archive-accent); }
+.tag.lend { color: var(--accent); background: var(--surface-accent); border-color: var(--accent); }
+.tag.low { color: var(--price-low); background: var(--surface-raised); border-color: var(--price-low); }
+.tag.wait { color: var(--text-muted); background: var(--surface-sunken); border-color: var(--border-strong); }
+.cut { font-family: var(--mono); font-weight: 700; font-size: 12px; padding: 1px 5px; border-radius: var(--radius-s);
+  background: var(--price-low); color: var(--surface-raised); }
+.fold { margin-top: 12px; display: flex; justify-content: space-between; align-items: center; padding: 8px 14px;
+  border: 1px dashed var(--border-strong); border-radius: 10px; font-size: 13.5px; color: var(--text-muted); }
+.fold b { color: var(--text); }
+
+/* ---------- What I have ---------- */
+.count { padding: 22px 32px 16px; border-bottom: 1px solid var(--border); background: var(--surface);
+  display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex: none; }
+.count .big { font-size: 25px; white-space: nowrap; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
+.count .big em { font-style: normal; color: var(--archive-accent); }
+.count .small { color: var(--text-muted); font-size: 13.5px; margin-top: 5px; }
+.count .small b { color: var(--text); font-weight: 600; }
+.tools { display: flex; gap: 8px; align-items: center; }
+.mini { height: 30px; width: 170px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--border);
+  border-radius: var(--radius-m); background: var(--background); color: var(--text-muted); }
+.segm { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-m); overflow: hidden; height: 30px; }
+.segm span { padding: 0 10px; display: flex; align-items: center; font-weight: 500; }
+.segm span + span { border-left: 1px solid var(--border-strong); }
+.segm span.on { background: var(--surface-selected); font-weight: 600; }
+.have { flex: 1; display: flex; min-height: 0; }
+.facets { width: 232px; flex: none; padding: 14px 16px; border-right: 1px solid var(--border); background: var(--surface);
+  display: flex; flex-direction: column; gap: 14px; }
+.facet b.fh { display: block; font-family: var(--mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--text-muted); font-weight: 500; margin-bottom: 4px; }
+.facet .fo { display: flex; justify-content: space-between; padding: 4px 8px; border-radius: var(--radius-s); font-size: 13px; }
+.facet .fo span:last-child { font-family: var(--mono); font-size: 12px; color: var(--text-muted); }
+.facet .fo.on { background: var(--surface-selected); font-weight: 600; }
+.facet .fo.on span:last-child { color: var(--text); }
+.facet .note { font-size: 11.5px; color: var(--text-muted); padding: 2px 8px 0; line-height: 1.35; }
+.facet.quiet { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); }
+.wallwrap { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.active { display: flex; gap: 8px; align-items: center; padding: 10px 22px; font-size: 13px; color: var(--text-muted); flex: none; }
+.chip { display: inline-flex; gap: 6px; align-items: center; height: 24px; padding: 0 10px; border-radius: 12px;
+  background: var(--surface-selected); color: var(--text); font-weight: 500; border: 1px solid var(--border-strong); }
+.wall { display: grid; grid-template-columns: repeat(6, 1fr); gap: 18px 16px; padding: 4px 22px 22px; }
+.tile .art { width: 100%; aspect-ratio: 3 / 4; }
+.tile b { display: block; font-size: 13px; margin-top: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .sts { display: flex; gap: 4px; margin-top: 4px; align-items: center; }
+.tile .sts small { color: var(--text-muted); font-size: 11.5px; margin-left: auto; font-family: var(--mono); white-space: nowrap; flex: none; }
+.x2 { position: absolute; top: 8px; right: 8px; z-index: 1; font-family: var(--mono); font-size: 11px; font-weight: 700;
+  padding: 1px 6px; border-radius: var(--radius-s); background: var(--archive-accent); color: var(--surface-raised); letter-spacing: 0; }
+
+/* ---------- the record ---------- */
+.rec { flex: 1; min-height: 0; overflow: hidden; display: grid; grid-template-columns: 1fr 380px; }
+.rec .main { padding: 0 0 20px; border-right: 1px solid var(--border); }
+.rec .hero2 { height: 210px; position: relative; display: flex; align-items: flex-end; padding: 22px 32px;
+  background: var(--art-pattern-b); border-bottom: 1px solid var(--border); }
+.rec .hero2 .bigm { position: absolute; right: 40px; top: 20px; font-size: 120px; font-weight: 800; opacity: .25; letter-spacing: -.04em; line-height: 1; }
+.rec .hero2 h3 { margin: 0; font-size: 40px; letter-spacing: -.025em; line-height: 1; }
+.rec .hero2 p { margin: 6px 0 0; font-size: 14px; }
+.rec .own { margin: 20px 32px 0; padding: 14px 18px; border-radius: 12px; background: var(--archive-surface);
+  border-left: 6px solid var(--archive-accent); }
+.rec .own b { font-size: 18px; display: block; }
+.rec .own span { font-size: 13.5px; }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin: 18px 32px 0; border: 1px solid var(--border);
+  border-radius: 12px; overflow: hidden; background: var(--surface); }
+.facts div { padding: 12px 16px; border-left: 1px solid var(--border); border-top: 1px solid var(--border); }
+.facts div:nth-child(3n+1) { border-left: 0; }
+.facts div:nth-child(-n+3) { border-top: 0; }
+.facts i { display: block; font-style: normal; font-family: var(--mono); font-size: 10.5px; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--text-muted); }
+.facts b { display: block; font-size: 16px; margin-top: 2px; }
+.facts small { color: var(--text-muted); font-size: 12px; }
+.summary { margin: 18px 32px 0; font-size: 14px; max-width: 70ch; color: var(--text); }
+.side { padding: 20px 22px; background: var(--surface); display: flex; flex-direction: column; gap: 14px; }
+.side h4 { margin: 0; font-size: 15px; }
+.side .opt { font-family: var(--mono); font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-s); padding: 1px 6px; margin-left: 8px; vertical-align: 2px; font-weight: 500; }
+.side p { margin: 0; color: var(--text-muted); font-size: 13px; }
+.lab { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+.inp { height: 32px; display: flex; align-items: center; justify-content: space-between; padding: 0 10px;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-m); background: var(--surface-raised); font-size: 13px; }
+.inp.area { height: 92px; align-items: flex-start; padding-top: 8px; color: var(--text-muted); }
+.inp .v { color: var(--text-muted); }
+.closed { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; display: flex; justify-content: space-between;
+  align-items: center; font-size: 13.5px; background: var(--background); }
+
+/* ---------- review ---------- */
+.one { max-width: 860px; margin: 26px auto 0; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.one .q { padding: 18px 24px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: baseline; }
+.one .q b { font-size: 22px; letter-spacing: -.015em; }
+.pair { display: grid; grid-template-columns: 1fr 60px 1fr; align-items: center; padding: 22px 24px; gap: 8px; }
+.side2 { display: grid; grid-template-columns: 96px 1fr; gap: 14px; align-items: center; }
+.side2 i { font-style: normal; font-family: var(--mono); font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); display: block; }
+.side2 b { font-size: 17px; display: block; margin: 2px 0; }
+.eq { text-align: center; font-size: 26px; color: var(--text-muted); font-weight: 300; }
+.acts { display: flex; gap: 10px; padding: 14px 24px; border-top: 1px solid var(--border); background: var(--surface-sunken); align-items: center; }
+.acts .sp { flex: 1; }
+.meanwhile { max-width: 860px; margin: 14px auto 0; font-size: 13px; color: var(--text-muted); display: grid; gap: 6px; }
+
+/* ---------- small panels (freshness states) ---------- */
+.states { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.stt { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 16px 18px; }
+.stt i { font-style: normal; font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); }
+.stt .ln { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--surface-sunken); font-family: var(--mono); font-size: 12px; }
+.stt .ln .o { color: var(--status-backlog); font-weight: 600; }
+.stt .ln .e { color: var(--error); font-weight: 600; }
+.stt p { margin: 10px 0 0; font-size: 13.5px; }
+
+/* ---------- prose ---------- */
+.prose p, .prose li { max-width: 84ch; }
+table.map { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0 22px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+table.map th { text-align: left; font-family: var(--mono); font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--text-muted); font-weight: 500; padding: 10px 14px; background: var(--surface-sunken); border-bottom: 1px solid var(--border); }
+table.map td { padding: 11px 14px; border-top: 1px solid var(--border); vertical-align: top; }
+table.map td:first-child { white-space: nowrap; }
+.size { display: inline-block; font-family: var(--mono); font-weight: 700; font-size: 12px; padding: 1px 7px; border-radius: var(--radius-s);
+  border: 1px solid var(--border-strong); }
+.size.S { color: var(--status-finished); } .size.M { color: var(--status-backlog); } .size.L { color: var(--status-abandoned); }
+.side-err { font-family: var(--mono); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.side-err.have { color: var(--archive-accent-strong); } .side-err.not { color: var(--error); } .side-err.none { color: var(--status-finished); }
+.callout { border-left: 4px solid var(--focus); background: var(--surface); padding: 14px 18px; border-radius: 0 10px 10px 0; margin: 18px 0; max-width: 90ch; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+ul.tight li { margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="page">
+<header class="hero">
+  <div>
+    <p class="eyebrow">Interface proposal <b>D</b> · November 2026</p>
+    <h1>Look before <span>you buy</span></h1>
+    <p class="lede">An interface that asks nothing of you. The home is one question — “Do I have it?” — and every answer comes from data that the application gets by itself: your stores, IGDB, the prices, Luna, your Steam family, and the hours and the last time played that Steam publishes. Your status, rating and notes stay in each record, but no screen needs them, and no screen looks empty when you never write one.</p>
+    <p class="origin">The patterns come from the single box of a search engine that gives one answer and not ten links; the “do you already have an account here” check of a password manager; the price history of a comparison site; the “where can I watch this” of a streaming guide; and the “nothing to do” home of a banking application.</p>
+    <div class="controls">
+      <span class="seg mode" role="group" aria-label="Mode"><button data-set="light">Light</button><button data-set="dark">Dark</button><button data-set="system">System</button></span>
+      <nav class="toc"><a href="#mockups">Mockups</a><a href="#answers">How it answers</a><a href="#changes">What changes</a><a href="#fails">Failure modes</a><a href="#costs">Costs</a><a href="#same">What stays</a></nav>
+    </div>
+  </div>
+  <ol class="wants">
+    <li><span class="n">1</span><span><b>See what I have</b><span>A count in plain words and facets from the stores: no filter to set up.</span></span></li>
+    <li><span class="n">2</span><span><b>See what is on sale</b><span>The wishlist sorts itself into what to do: already yours, borrow it, buy now, wait.</span></span></li>
+    <li><span class="n">3</span><span><b>Do not buy it two times</b><span>Type a title before you pay. Owned in another store, owned by the family, or on Luna: the answer says it first.</span></span></li>
+  </ol>
+</header>
+
+<section class="block" id="mockups">
+<h2><span class="no">01–11</span>The mockups</h2>
+<p class="intro">Each window is 1280 × 800, with the tokens of <code>app/src/ui/theme.rs</code>. The games, the persons and the shop “Keyhouse” are invented. The covers are the monogram that the application shows for a game with no art. Use the switch at the top for the dark mode.</p>
+<figure>
+<figcaption><div class="fig">Fig. 1<b>The home: one question</b></div><div><p>The window opens here, with the cursor in the field. Below it is the one place where the application talks first, and only about things that it found by itself: a wish at its lowest price, a wish that the family can lend, a wish that you already own, copies to check. When all four are zero, the panel says “Nothing to do” and the date of the data.</p><p>“Lately on Steam” is all that is left of “Today”: five covers from the last time played, with no status in the rule.</p><p class="from">Patterns: the single box of a search engine; the “nothing to do” home of a banking application.</p></div></figcaption>
+<div class="frame"><div class="win"><aside class="rail">
+  <div class="brand"><div class="mark"><i></i><i></i><i></i></div><div><b>Game library</b><small>Personal archive</small></div></div>
+  <nav class="nav"><div class="on"><span>Do I have it?</span></div><div class=""><span>On sale</span><span class="c">38</span></div><div class=""><span>What I have</span><span class="c">486</span></div><div class=""><span>Review</span><span class="q">3</span></div></nav>
+  <div class="sp"></div>
+  <div class="fresh"><b>Data of</b><div class="row"><span>Library</span><span>today 08:12</span></div><div class="row"><span>Prices</span><span>3 h ago</span></div><div class="row"><span>Family</span><span>today 08:13</span></div><div class="row"><span>Luna</span><span>today 08:12</span></div></div>
+  <span class="btn full">Utilities</span>
+</aside><div class="col"><div class="scroll"><div class="ask">
+<div class="k"><span>Do I have it?</span><span>Ctrl L from any screen</span></div>
+<div class="field focus"><span class="glass"></span><span class="ph"><span class="caret" style="margin:0 6px 0 0"></span>Type the title of a game</span><kbd>Esc</kbd></div>
+<div class="under"><span>Stores, wishlist, family, Luna — then IGDB and the prices.</span><span class="src">Library <b>today 08:12</b> · Prices <b>3 h ago</b> · Family <b>today</b> · Luna <b>today</b></span></div>
+<div class="calm">
+  <h4>Found by itself · none of it needs you now</h4>
+  <div class="it"><span class="ic low">↓</span><div>Two wishes are at their lowest price ever<small>Kestrel Point €7.49 at GOG · Tidewater €11.99 at Steam</small></div><span class="go">On sale →</span></div>
+  <div class="it"><span class="ic lend">⇄</span><div>One wish can be borrowed: Ana owns Orchard Signal<small>It can leave the list of what to buy</small></div><span class="go">On sale →</span></div>
+  <div class="it"><span class="ic mine">✓</span><div>One wish you already own: Saltmarsh, wished on Epic, owned on GOG<small>The Epic wishlist is the place to remove it</small></div><span class="go">On sale →</span></div>
+  <div class="it"><span class="ic chk">?</span><div>Three copies are not checked yet<small>They count as yours in every answer until you check them</small></div><span class="go">Review →</span></div>
+</div>
+<div class="shelf">
+  <div class="h"><b>Lately on Steam</b><span>From the last time played that Steam publishes. GOG and Epic publish none.</span></div>
+  <div class="row"><div class="g"><div class="art p-c" style="width:132px;height:74px;font-size:24px">ER</div><b>Ember Rails</b><span>yesterday · 41 h</span></div><div class="g"><div class="art p-c" style="width:132px;height:74px;font-size:24px">HC</div><b>Hollow Crown</b><span>3 days ago · 12 h</span></div><div class="g"><div class="art p-a" style="width:132px;height:74px;font-size:24px">QO</div><b>Quiet Orbit</b><span>9 days ago · 3 h</span></div><div class="g"><div class="art p-a" style="width:132px;height:74px;font-size:24px">BM</div><b>Brass Meridian</b><span>3 weeks ago · 66 h</span></div><div class="g"><div class="art p-c" style="width:132px;height:74px;font-size:24px">VS</div><b>Velvet Static</b><span>5 weeks ago · 1 h</span></div></div>
+</div>
+</div></div></div></div></div>
+</figure>
+<figure>
+<figcaption><div class="fig">Fig. 2<b>Answer: you own it two times</b></div><div><p>As you type, the list under the field shows what matches in the data that is already on this computer, with where each match comes from. <kbd>↵</kbd> takes the first; <kbd>Ctrl</kbd> <kbd>↵</kbd> asks IGDB and the prices. The answer is one card: the verdict in one line, then the evidence, one row for each copy, then what is also true, then the date of the data.</p><p class="from">Pattern: the “do you already have an account here” check of a password manager.</p></div></figcaption>
+<div class="frame"><div class="win"><aside class="rail">
+  <div class="brand"><div class="mark"><i></i><i></i><i></i></div><div><b>Game library</b><small>Personal archive</small></div></div>
+  <nav class="nav"><div class="on"><span>Do I have it?</span></div><div class=""><span>On sale</span><span class="c">38</span></div><div class=""><span>What I have</span><span class="c">486</span></div><div class=""><span>Review</span><span class="q">3</span></div></nav>
+  <div class="sp"></div>
+  <div class="fresh"><b>Data of</b><div class="row"><span>Library</span><span>today 08:12</span></div><div class="row"><span>Prices</span><span>3 h ago</span></div><div class="row"><span>Family</span><span>today 08:13</span></div><div class="row"><span>Luna</span><span>today 08:12</span></div></div>
+  <span class="btn full">Utilities</span>
+</aside><div class="col"><div class="scroll"><div class="ask top">
+<div class="k"><span>Do I have it?</span><span>Ctrl L from any screen</span></div>
+<div class="field focus"><span class="glass"></span><span class="typed">hollow cr<span class="caret"></span></span><kbd>Esc</kbd></div>
+<div class="sugg">
+  <div class="s on"><span><mark>Hollow Cr</mark>own</span><small>In your library · GOG, Steam</small></div>
+  <div class="s"><span><mark>Hollow Cr</mark>own: Ashfall</span><small>Steam Family · Marco</small></div>
+  <div class="s"><span>Search IGDB and the prices for “hollow cr”</span><small><kbd>Ctrl</kbd> <kbd>↵</kbd></small></div>
+</div>
+<div class="answer mine">
+  <div class="top"><div class="art p-c" style="width:112px;height:150px;font-size:38px">HC</div>
+    <div><div class="verdict">You own it</div>
+      <h5>Yes — you have it two times.</h5>
+      <div class="sub">Hollow Crown is in your library on <b>GOG</b> and on <b>Steam</b>. Do not buy it a third time.</div>
+      <div class="chips"><span class="st">GOG</span><span class="st">STEAM</span></div></div>
+  </div>
+  <div class="ev">
+    <div class="r"><span class="st">STEAM</span><span><b>12 h played</b> <span class="m">· last played 3 days ago</span></span><span class="btn link">Store page ↗</span></div>
+    <div class="r"><span class="st">GOG</span><span><b>No hours</b> <span class="m">· GOG does not publish the time played</span></span><span class="btn link">Store page ↗</span></div>
+  </div>
+  <div class="also">
+    <div class="a"><i>Also</i><span>Marco of your Steam family owns <b>Hollow Crown: Ashfall</b>, the next game of the series. It is a different game.</span></div>
+  </div>
+  <div class="foot"><span class="mono">From your library · read today 08:12</span><span class="btn link">Open the record →</span></div>
+</div>
+</div></div></div></div></div>
+</figure>
+<figure>
+<figcaption><div class="fig">Fig. 3<b>Answer: the family can lend it</b></div><div><p>The second good news. The verdict is “borrow it”, and the price goes below as a fact, not as a call to buy. The card says the rule of Steam that can make the loan wait: one person at a time.</p><p class="from">Pattern: “where can I watch this” of a streaming guide: first what you already have access to.</p></div></figcaption>
+<div class="frame"><div class="win"><aside class="rail">
+  <div class="brand"><div class="mark"><i></i><i></i><i></i></div><div><b>Game library</b><small>Personal archive</small></div></div>
+  <nav class="nav"><div class="on"><span>Do I have it?</span></div><div class=""><span>On sale</span><span class="c">38</span></div><div class=""><span>What I have</span><span class="c">486</span></div><div class=""><span>Review</span><span class="q">3</span></div></nav>
+  <div class="sp"></div>
+  <div class="fresh"><b>Data of</b><div class="row"><span>Library</span><span>today 08:12</span></div><div class="row"><span>Prices</span><span>3 h ago</span></div><div class="row"><span>Family</span><span>today 08:13</span></div><div class="row"><span>Luna</span><span>today 08:12</span></div></div>
+  <span class="btn full">Utilities</span>
+</aside><div class="col"><div class="scroll"><div class="ask top">
+<div class="k"><span>Do I have it?</span><span>Ctrl L from any screen</span></div>
+<div class="field focus"><span class="glass"></span><span class="typed">orchard signal<span class="caret"></span></span><kbd>Esc</kbd></div>
+<div class="answer lend">
+  <div class="top"><div class="art p-b" style="width:112px;height:150px;font-size:38px">OS</div>
+    <div><div class="verdict">Borrow it</div>
+      <h5>You do not own it. Ana can lend it to you.</h5>
+      <div class="sub">Ana of your Steam family owns Orchard Signal on Steam. Start it from your Steam library: you do not need to buy it.</div>
+      <div class="chips"><span class="tag lend">Steam Family · Ana</span><span class="tag wait">In your wishlist · Steam</span></div></div>
+  </div>
+  <div class="ev">
+    <div class="r"><span class="st">FAMILY</span><span><b>Ana</b> <span class="m">· Steam lends a game to one person at a time. If Ana plays it, you wait.</span></span><span class="btn link">Steam page ↗</span></div>
+    <div class="r"><span class="st">PRICE</span><span><b>€19.99 at Steam</b> <span class="m">· −50 % · lowest ever €14.99 · if you want your own copy</span></span><span class="btn link">Prices ↗</span></div>
+  </div>
+  <div class="also">
+    <div class="a"><i>Not</i><span>Not in your library. Not on Luna.</span></div>
+  </div>
+  <div class="foot"><span class="mono">Steam Family read today 08:13 · prices 3 h ago</span><span class="btn link">Open the record →</span></div>
+</div>
+</div></div></div></div></div>
+</figure>
+<figure>
+<figcaption><div class="fig">Fig. 4<b>Answer: you do not have it, with a price verdict</b></div><div><p>A game that is in none of the local lists. IGDB says which game it is, and IsThereAnyDeal gives the price now; the price is shown and is not kept. The verdict is one of two calm words: <b>Wait</b> (full price, or a discount that is not its best) or <b>Lowest price</b> (today it costs its lowest price ever). There is no prediction.</p><p>“Looked in” lists each place that was searched, with its size. A “no” must show what it is a “no” about.</p><p class="from">Pattern: the history line of a price-comparison site.</p></div></figcaption>
+<div class="frame"><div class="win"><aside class="rail">
+  <div class="brand"><div class="mark"><i></i><i></i><i></i></div><div><b>Game library</b><small>Personal archive</small></div></div>
+  <nav class="nav"><div class="on"><span>Do I have it?</span></div><div class=""><span>On sale</span><span class="c">38</span></div><div class=""><span>What I have</span><span class="c">486</span></div><div class=""><span>Review</span><span class="q">3</span></div></nav>
+  <div class="sp"></div>
+  <div class="fresh"><b>Data of</b><div class="row"><span>Library</span><span>today 08:12</span></div><div class="row"><span>Prices</span><span>3 h ago</span></div><div class="row"><span>Family</span><span>today 08:13</span></div><div class="row"><span>Luna</span><span>today 08:12</span></div></div>
+  <span class="btn full">Utilities</span>
+</aside><div class="col"><div class="scroll"><div class="ask top">
+<div class="k"><span>Do I have it?</span><span>Ctrl L from any screen</span></div>
+<div class="field focus"><span class="glass"></span><span class="typed">gloam atlas<span class="caret"></span></span><kbd>Esc</kbd></div>
+<div class="answer buy">
+  <div class="top"><div class="art p-b" style="width:112px;height:150px;font-size:38px">GA</div>
+    <div><div class="verdict">You do not have it</div>
+      <h5>Not in your library, and nobody can lend it.</h5>
+      <div class="price"><span class="amt">€39.99</span><span class="at">today at <b>Keyhouse</b> · 6 shops sell it</span></div>
+      <div class="lows"><span>Lowest ever <b>€19.99</b></span><span>Lowest this year <b>€27.99</b></span><span>Usual price <b>€39.99</b></span></div>
+      <div class="tell"><b>Wait</b><span>It is at full price. It was half of this before.</span></div>
+    </div>
+  </div>
+  <div class="also" style="padding-top:14px">
+    <div class="a"><i>Looked in</i><span>Your library (486 games, 3 unchecked copies) · your wishlist · your Steam family (212 games) · Luna (96 games)</span></div>
+    <div class="a"><i>Game</i><span>IGDB: <b>Gloam Atlas</b> (2025) · IsThereAnyDeal names it “Gloam Atlas”</span></div>
+  </div>
+  <div class="foot"><span class="mono">Price asked now · not kept · the library read today 08:12</span><span><span class="btn link">Add a wish by hand</span></span></div>
+</div>
+</div></div></div></div></div>
+</figure>
+<figure>
+<figcaption><div class="fig">Fig. 5<b>Answer: two games with one name, and a copy that is not checked</b></div><div><p>The case that must not fail. The title matches two IGDB records, and one copy in Epic has no record yet because it waits in Review. The card does not choose. It shows both games side by side, says which one is yours, and puts the unchecked copy on the side of “yours”. “Check it now” opens the one question of Review for that copy (Fig. 9).</p></div></figcaption>
+<div class="frame"><div class="win"><aside class="rail">
+  <div class="brand"><div class="mark"><i></i><i></i><i></i></div><div><b>Game library</b><small>Personal archive</small></div></div>
+  <nav class="nav"><div class="on"><span>Do I have it?</span></div><div class=""><span>On sale</span><span class="c">38</span></div><div class=""><span>What I have</span><span class="c">486</span></div><div class=""><span>Review</span><span class="q">3</span></div></nav>
+  <div class="sp"></div>
+  <div class="fresh"><b>Data of</b><div class="row"><span>Library</span><span>today 08:12</span></div><div class="row"><span>Prices</span><span>3 h ago</span></div><div class="row"><span>Family</span><span>today 08:13</span></div><div class="row"><span>Luna</span><span>today 08:12</span></div></div>
+  <span class="btn full">Utilities</span>
+</aside><div class="col"><div class="scroll"><div class="ask top">
+<div class="k"><span>Do I have it?</span><span>Ctrl L from any screen</span></div>
+<div class="field focus"><span class="glass"></span><span class="typed">starfall drift<span class="caret"></span></span><kbd>Esc</kbd></div>
+<div class="answer amb">
+  <div class="top">
+    <div><div class="verdict">Check which one</div>
+      <h5>Two games have this name. You own one, maybe both.</h5>
+      <div class="sub">Which one are you about to buy? The remaster is a different game for the stores and for this application.</div></div>
+  </div>
+  <div class="cands">
+    <div class="cand yours"><div class="art p-c" style="width:72px;height:96px;font-size:24px">SD</div><div><h6>Starfall Drift</h6><div class="y">2019 · IGDB</div>
+      <div class="say">You own it on Steam</div><div class="d">27 h played · last played in March</div><span class="btn">This one</span></div></div>
+    <div class="cand"><div class="art p-c" style="width:72px;height:96px;font-size:24px">SD</div><div><h6>Starfall Drift: Remastered</h6><div class="y">2025 · IGDB</div>
+      <div class="say">Not in your library</div><div class="d">€24.99 at Steam · lowest ever €17.49 · not in the family, not on Luna</div><span class="btn">This one</span></div></div>
+  </div>
+  <div class="pending"><span><b>One copy is not checked.</b> Your Epic library has “Starfall Drift Remastered Edition”. It is not joined to a game yet, thus it can be the remaster. Until you check it, it counts as yours.</span><span class="btn">Check it now</span></div>
+  <div class="foot"><span class="mono">From your library and the review queue · read today 08:12</span><span class="mono">Prices 3 h ago</span></div>
+</div>
+</div></div></div></div></div>
+</figure>
+<figure>
+<figcaption><div class="fig">Fig. 6<b>On sale: the wishlist sorts itself</b></div><div><p>The wishlist, in groups with a fixed order. First what you must <i>not</i> buy (you own it in another store; the family or Luna gives it to you), then the two kinds of discount, then the rest folded. Inside a group, the largest discount goes first, as the wishlist does now. There are no filters to set; the search of the old wishlist stays as the field of the home.</p><p class="from">Patterns: the price-history verdict of a comparison site; the “already in your library” mark of a store page.</p></div></figcaption>
+<div class="frame"><div class="win"><aside class="rail">
+  <div class="brand"><div class="mark"><i></i><i></i><i></i></div><div><b>Game library</b><small>Personal archive</small></div></div>
+  <nav class="nav"><div class=""><span>Do I have it?</span></div><div class="on"><span>On sale</span><span class="c">38</span></div><div class=""><span>What I have</span><span class="c">486</span></div><div class=""><span>Review</span><span class="q">3</span></div></nav>
+  <div class="sp"></div>
+  <div class="fresh"><b>Data of</b><div class="row"><span>Library</span><span>today 08:12</span></div><div class="row"><span>Prices</span><span>3 h ago</span></div><div class="row"><span>Family</span><span>today 08:13</span></div><div class="row"><span>Luna</span><span>today 08:12</span></div></div>
+  <span class="btn full">Utilities</span>
+</aside><div class="col"><div class="head"><div><h3>On sale</h3><p>38 wishes, sorted by what to do with them. You set no filter: the groups are the order.</p></div>
+<div class="tools"><span class="mono muted" style="font-size:12px">Prices of 3 h ago · Luna of today · family of today</span></div></div>
+<div class="scroll"><div class="groups">
+<div class="grp"><div class="gh"><b>You already have these</b><span class="n">1</span><span class="w">Remove them from that wishlist in the store</span></div>
+<div class="wr"><div class="art p-d" style="width:34px;height:44px;font-size:12px">SA</div><div class="t"><b>Saltmarsh</b><small>Wished on Epic</small></div>
+<div class="why">Owned on <b>GOG</b><small>The same record: GOG copy since 2023</small></div><div class="pr"><b>€14.99</b></div><div><span class="tag mine">You own it · GOG</span></div></div>
+</div>
+<div class="grp"><div class="gh"><b>Play it without buying</b><span class="n">2</span><span class="w">They can leave the list of what to buy</span></div>
+<div class="wr"><div class="art p-b" style="width:34px;height:44px;font-size:12px">OS</div><div class="t"><b>Orchard Signal</b><small>Wished on Steam</small></div>
+<div class="why">Ana of your family owns it<small>Steam lends it while Ana does not play it</small></div><div class="pr"><b>€19.99</b><s>€39.99</s></div><div><span class="tag lend">Steam Family · Ana</span></div></div>
+<div class="wr"><div class="art p-c" style="width:34px;height:44px;font-size:12px">LO</div><div class="t"><b>Lanterns of Oru</b><small>Added by hand · PC</small></div>
+<div class="why">In the Prime catalogue of Luna<small>It can leave the catalogue at the end of a month</small></div><div class="pr"><b>€29.99</b></div><div><span class="tag lend">On Luna ↗</span></div></div>
+</div>
+<div class="grp"><div class="gh"><b>At its lowest price now</b><span class="n">2</span><span class="w">No price that IsThereAnyDeal has seen was lower</span></div>
+<div class="wr"><div class="art p-a" style="width:34px;height:44px;font-size:12px">KP</div><div class="t"><b>Kestrel Point</b><small>Wished on GOG</small></div>
+<div class="why"><span class="cut">−70%</span> at GOG<small>Lowest ever €7.49 · 9 shops</small></div><div class="pr"><b>€7.49</b><s>€24.99</s></div><div><span class="tag low">Lowest price ever</span></div></div>
+<div class="wr"><div class="art p-b" style="width:34px;height:44px;font-size:12px">TI</div><div class="t"><b>Tidewater</b><small>Wished on Steam</small></div>
+<div class="why"><span class="cut">−40%</span> at Steam<small>Lowest ever €11.99 · 5 shops</small></div><div class="pr"><b>€11.99</b><s>€19.99</s></div><div><span class="tag low">Lowest price ever</span></div></div>
+</div>
+<div class="grp"><div class="gh"><b>Discounted, but it was lower before</b><span class="n">2</span><span class="w">A sale, not the best one</span></div>
+<div class="wr"><div class="art p-d" style="width:34px;height:44px;font-size:12px">NF</div><div class="t"><b>Northbound Ferry</b><small>Wished on Steam</small></div>
+<div class="why"><span class="cut">−50%</span> at Keyhouse<small>Lowest ever €8.03</small></div><div class="pr"><b>€13.39</b><s>€26.79</s></div><div><span class="tag wait">Wait · was €8.03</span></div></div>
+<div class="wr"><div class="art p-a" style="width:34px;height:44px;font-size:12px">CR</div><div class="t"><b>Copperhead Run</b><small>Wished on Epic</small></div>
+<div class="why"><span class="cut">−25%</span> at Epic<small>Lowest ever €14.99</small></div><div class="pr"><b>€22.49</b><s>€29.99</s></div><div><span class="tag wait">Wait · was €14.99</span></div></div>
+</div>
+<div class="fold"><span><b>Full price · 23</b> — sorted by the distance to their lowest price</span><span class="btn link">Show</span></div>
+<div class="fold" style="margin-top:8px"><span><b>No price · 8</b> — 5 wishes for a console only, 3 that IsThereAnyDeal does not know</span><span class="btn link">Show</span></div>
+</div></div></div></div></div>
+</figure>
+<figure>
+<figcaption><div class="fig">Fig. 7<b>What I have: the wall, with facets that need no input</b></div><div><p>A count in plain words at the top, then facets that come from the stores: store, played (from Steam, with the note that the other stores say nothing), copies in more than one store, no longer in a store, genre. Each facet shows its count, thus an empty facet is visible before you click it. The table stays as the second view mode of the same state.</p><p>“Your marks” is the one quiet facet at the foot. With no mark it says 0, and it is not hidden.</p><p class="from">Pattern: the faceted search of a shop or a library catalogue.</p></div></figcaption>
+<div class="frame"><div class="win"><aside class="rail">
+  <div class="brand"><div class="mark"><i></i><i></i><i></i></div><div><b>Game library</b><small>Personal archive</small></div></div>
+  <nav class="nav"><div class=""><span>Do I have it?</span></div><div class=""><span>On sale</span><span class="c">38</span></div><div class="on"><span>What I have</span><span class="c">486</span></div><div class=""><span>Review</span><span class="q">3</span></div></nav>
+  <div class="sp"></div>
+  <div class="fresh"><b>Data of</b><div class="row"><span>Library</span><span>today 08:12</span></div><div class="row"><span>Prices</span><span>3 h ago</span></div><div class="row"><span>Family</span><span>today 08:13</span></div><div class="row"><span>Luna</span><span>today 08:12</span></div></div>
+  <span class="btn full">Utilities</span>
+</aside><div class="col"><div class="count"><div><div class="big">486 games in 3 stores. <em>23 of them two times.</em></div>
+<div class="small">On Steam <b>204</b> played, <b>61</b> never · <b>221</b> with no hours from GOG or Epic · <b>7</b> gone from the stores</div></div>
+<div class="tools"><span class="mini">⌕ Filter these titles</span><span class="segm"><span class="on">Wall</span><span>Table</span></span><span class="btn">Title ▾</span></div></div>
+<div class="have">
+<div class="facets">
+  <div class="facet"><b class="fh">Store</b><div class="fo"><span>Steam</span><span>312</span></div><div class="fo"><span>GOG</span><span>141</span></div><div class="fo"><span>Epic</span><span>98</span></div></div>
+  <div class="facet"><b class="fh">Played · from Steam</b><div class="fo"><span>Played</span><span>204</span></div><div class="fo"><span>Never played</span><span>61</span></div><div class="fo"><span>No data</span><span>221</span></div><div class="note">Only Steam reports hours. “No data” is not “never played”.</div></div>
+  <div class="facet"><b class="fh">Copies</b><div class="fo on"><span>In more than one store</span><span>23</span></div><div class="fo"><span>No longer in a store</span><span>7</span></div></div>
+  <div class="facet"><b class="fh">Genre</b><div class="fo"><span>Adventure</span><span>132</span></div><div class="fo"><span>Role-playing</span><span>97</span></div><div class="fo"><span>Strategy</span><span>64</span></div><div class="fo"><span class="muted">11 more genres ▾</span><span></span></div></div>
+  <div class="facet quiet"><b class="fh">Your marks</b><div class="fo"><span>With a status or a note</span><span>12</span></div></div>
+</div>
+<div class="wallwrap"><div class="active">Showing 23 · <span class="chip">In more than one store ✕</span></div>
+<div class="scroll"><div class="wall"><div class="tile"><div style="position:relative"><span class="x2">×2</span><div class="art p-c" style="width:100%;aspect-ratio:3/4;font-size:46px">HC</div></div><b>Hollow Crown</b><div class="sts"><span class="st">GOG</span><span class="st">STEAM</span><small>12 h</small></div></div><div class="tile"><div style="position:relative"><span class="x2">×2</span><div class="art p-a" style="width:100%;aspect-ratio:3/4;font-size:46px">BM</div></div><b>Brass Meridian</b><div class="sts"><span class="st">STEAM</span><span class="st">EPIC</span><small>66 h</small></div></div><div class="tile"><div style="position:relative"><span class="x2">×2</span><div class="art p-c" style="width:100%;aspect-ratio:3/4;font-size:46px">IK</div></div><b>Ironwood Keep</b><div class="sts"><span class="st">GOG</span><span class="st">EPIC</span><small>—</small></div></div><div class="tile"><div style="position:relative"><span class="x2">×2</span><div class="art p-b" style="width:100%;aspect-ratio:3/4;font-size:46px">SH</div></div><b>Sundial Heist</b><div class="sts"><span class="st">STEAM</span><span class="st">GOG</span><small>8 h</small></div></div><div class="tile"><div style="position:relative"><span class="x2">×2</span><div class="art p-c" style="width:100%;aspect-ratio:3/4;font-size:46px">GL</div></div><b>Glasshouse</b><div class="sts"><span class="st">STEAM</span><span class="st">EPIC</span><small>2 h</small></div></div><div class="tile"><div style="position:relative"><span class="x2">×2</span><div class="art p-a" style="width:100%;aspect-ratio:3/4;font-size:46px">TT</div></div><b>Tallow & Tin</b><div class="sts"><span class="st">STEAM</span><span class="st">GOG</span><small>5 h</small></div></div><div class="tile"><div style="position:relative"><span class="x2">×2</span><div class="art p-a" style="width:100%;aspect-ratio:3/4;font-size:46px">NL</div></div><b>Northwind Loom</b><div class="sts"><span class="st">GOG</span><span class="st">EPIC</span><small>—</small></div></div><div class="tile"><div style="position:relative"><span class="x2">×2</span><div class="art p-b" style="width:100%;aspect-ratio:3/4;font-size:46px">KS</div></div><b>Kiln Street</b><div class="sts"><span class="st">STEAM</span><span class="st">EPIC</span><small>19 h</small></div></div><div class="tile"><div style="position:relative"><span class="x2">×2</span><div class="art p-b" style="width:100%;aspect-ratio:3/4;font-size:46px">MA</div></div><b>Marrowgate</b><div class="sts"><span class="st">STEAM</span><span class="st">GOG</span><small>0 h</small></div></div><div class="tile"><div style="position:relative"><span class="x2">×2</span><div class="art p-d" style="width:100%;aspect-ratio:3/4;font-size:46px">LT</div></div><b>Low Tide Radio</b><div class="sts"><span class="st">GOG</span><span class="st">EPIC</span><small>—</small></div></div><div class="tile"><div style="position:relative"><span class="x2">×2</span><div class="art p-a" style="width:100%;aspect-ratio:3/4;font-size:46px">PA</div></div><b>Paperbark</b><div class="sts"><span class="st">STEAM</span><span class="st">EPIC</span><small>7 h</small></div></div><div class="tile"><div style="position:relative"><span class="x2">×2</span><div class="art p-c" style="width:100%;aspect-ratio:3/4;font-size:46px">CC</div></div><b>Cinder Choir</b><div class="sts"><span class="st">STEAM</span><span class="st">GOG</span><small>33 h</small></div></div></div></div></div>
+</div></div></div></div>
+</figure>
+<figure>
+<figcaption><div class="fig">Fig. 8<b>The game record, with your part folded</b></div><div><p>The record starts with the same verdict as the answer card, then six facts from the stores, IGDB, the family, Luna and the prices. Your part — status, rating, notes — is a folded box at the side. When it is open it is the form of today, with an explicit Save.</p></div></figcaption>
+<div class="frame"><div class="win"><aside class="rail">
+  <div class="brand"><div class="mark"><i></i><i></i><i></i></div><div><b>Game library</b><small>Personal archive</small></div></div>
+  <nav class="nav"><div class=""><span>Do I have it?</span></div><div class=""><span>On sale</span><span class="c">38</span></div><div class="on"><span>What I have</span><span class="c">486</span></div><div class=""><span>Review</span><span class="q">3</span></div></nav>
+  <div class="sp"></div>
+  <div class="fresh"><b>Data of</b><div class="row"><span>Library</span><span>today 08:12</span></div><div class="row"><span>Prices</span><span>3 h ago</span></div><div class="row"><span>Family</span><span>today 08:13</span></div><div class="row"><span>Luna</span><span>today 08:12</span></div></div>
+  <span class="btn full">Utilities</span>
+</aside><div class="col"><div class="rec"><div class="main">
+<div class="hero2"><span class="bigm">HC</span><div><span class="btn" style="margin-bottom:14px">← What I have</span><h3>Hollow Crown</h3><p>2021 · Adventure, Role-playing · IGDB</p></div></div>
+<div class="own"><b>You own it two times: on GOG and on Steam.</b><span>Marco of your Steam family owns the next game, Hollow Crown: Ashfall.</span></div>
+<div class="facts">
+  <div><i>Played</i><b>12 h</b><small>Steam only. GOG publishes no hours.</small></div>
+  <div><i>Last played</i><b>3 days ago</b><small>Steam, 25 Nov</small></div>
+  <div><i>Time to beat</i><b>18 h · 26 h · 41 h</b><small>Main · extras · all, 312 players</small></div>
+  <div><i>Steam Family</i><b>No member owns it</b><small>Read today 08:13</small></div>
+  <div><i>Luna</i><b>Not in the catalogue</b><small>Read today 08:12</small></div>
+  <div><i>Price</i><b>Not asked</b><small>You own it: no price to watch</small></div>
+</div>
+<p class="summary">A tidal kingdom drowns one district each night. You carry the crown from tower to tower and choose which streets the sea takes next. The summary comes from IGDB.</p>
+<div style="margin:16px 32px 0;display:flex;gap:8px"><span class="btn">GOG page ↗</span><span class="btn">Steam page ↗</span><span class="btn">IGDB ↗</span></div>
+</div>
+<div class="side">
+  <div class="closed"><span><b>Your part</b> <span class="muted">· optional</span><br><span class="muted" style="font-size:12.5px">You wrote nothing here. No screen needs it.</span></span><span class="btn">Open</span></div>
+  <div style="border:1px solid var(--border);border-radius:12px;padding:16px;display:grid;gap:12px;background:var(--background)">
+    <h4>Your part <span class="opt">optional</span></h4>
+    <p>The status, the rating and the notes are yours. They stay in the record and in the export. Nothing in “Do I have it?” or “On sale” reads them.</p>
+    <div><div class="lab">Status</div><div class="inp"><span>Not marked</span><span class="v">▾</span></div></div>
+    <div><div class="lab">Rating (1-10)</div><div class="inp"><span class="v">—</span><span></span></div></div>
+    <div><div class="lab">Notes</div><div class="inp area">Write what you want to remember.</div></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><span class="btn">Cancel</span><span class="btn pri">Save</span></div>
+  </div>
+  <p style="font-size:12px">The top box is how the record opens. The lower box is the same part after “Open”: the save stays explicit.</p>
+</div></div></div></div></div>
+</figure>
+<figure>
+<figcaption><div class="fig">Fig. 9<b>Review: one question at a time</b></div><div><p>The one place where the application asks something. It asks one question, with the copy of the store on the left and the best IGDB record on the right, and three answers. “Later” is always there and costs nothing, because an unchecked copy already counts as owned.</p></div></figcaption>
+<div class="frame"><div class="win"><aside class="rail">
+  <div class="brand"><div class="mark"><i></i><i></i><i></i></div><div><b>Game library</b><small>Personal archive</small></div></div>
+  <nav class="nav"><div class=""><span>Do I have it?</span></div><div class=""><span>On sale</span><span class="c">38</span></div><div class=""><span>What I have</span><span class="c">486</span></div><div class="on"><span>Review</span><span class="q">3</span></div></nav>
+  <div class="sp"></div>
+  <div class="fresh"><b>Data of</b><div class="row"><span>Library</span><span>today 08:12</span></div><div class="row"><span>Prices</span><span>3 h ago</span></div><div class="row"><span>Family</span><span>today 08:13</span></div><div class="row"><span>Luna</span><span>today 08:12</span></div></div>
+  <span class="btn full">Utilities</span>
+</aside><div class="col"><div class="head"><div><h3>Review</h3><p>3 copies are not joined to a game. They count as yours in every answer until you check them.</p></div><div class="tools"><span class="segm"><span class="on">One at a time</span><span>All</span></span></div></div>
+<div class="scroll"><div class="one">
+<div class="q"><b>Is this the same game?</b><span class="muted mono" style="font-size:12px">1 of 3</span></div>
+<div class="pair"><div class="side2"><div class="art p-c" style="width:96px;height:128px;font-size:32px">SD</div><div><i>Your Epic library</i><b>Starfall Drift Remastered Edition</b><span class="muted">Copy on Epic · no hours</span></div></div>
+<div class="eq">=?</div>
+<div class="side2"><div class="art p-a" style="width:96px;height:128px;font-size:32px">SD</div><div><i>IGDB · best of 2</i><b>Starfall Drift: Remastered</b><span class="muted">2025 · the other candidate is Starfall Drift (2019)</span></div></div></div>
+<div class="acts"><span class="btn pri">Yes, the same</span><span class="btn">It is the 2019 game</span><span class="btn">Neither</span><span class="sp"></span><span class="btn link">Later — it still counts as yours</span></div>
+</div>
+<div class="meanwhile"><span>The two buttons write a link, as the review does now. “Later” writes nothing.</span><span>“All” is the review screen of today, with its batch confirm, for a long queue after the first synchronisation.</span></div>
+</div></div></div></div>
+</figure>
+<figure>
+<figcaption><div class="fig">Fig. 10<b>A synchronisation that started by itself</b></div><div><p>The library was older than one day when the window opened, thus the synchronisation started alone. The strip is the strip of today. The field answers at once from the data that is there. Here the title is in none of the lists, and that is the dangerous moment: the game can be in the copies that are being read. Thus the answer is “not found — yet”, in the warning colour, and it changes by itself when the read ends.</p></div></figcaption>
+<div class="frame"><div class="win"><aside class="rail">
+  <div class="brand"><div class="mark"><i></i><i></i><i></i></div><div><b>Game library</b><small>Personal archive</small></div></div>
+  <nav class="nav"><div class="on"><span>Do I have it?</span></div><div class=""><span>On sale</span><span class="c">38</span></div><div class=""><span>What I have</span><span class="c">486</span></div><div class=""><span>Review</span><span class="q">3</span></div></nav>
+  <div class="sp"></div>
+  <div class="fresh"><b>Data of</b><div class="row old"><span>Library</span><span>yesterday</span></div><div class="row old"><span>Prices</span><span>26 h ago</span></div><div class="row old"><span>Family</span><span>yesterday</span></div><div class="row"><span>Luna</span><span>today 08:12</span></div></div>
+  <span class="btn full">Utilities</span>
+</aside><div class="col"><div class="strip"><div class="l"><b>Synchronising</b><span class="m">Started by itself: the library was 26 hours old</span></div>
+<div class="l"><span class="bar"><i style="width:64%"></i></span><span>Steam · reading the library · 312 of 486</span><span class="btn link">Cancel</span></div></div>
+<div class="scroll"><div class="ask top">
+<div class="k"><span>Do I have it?</span><span>Ctrl L from any screen</span></div>
+<div class="field focus"><span class="glass"></span><span class="typed">riverlight 2<span class="caret"></span></span><kbd>Esc</kbd></div>
+<div class="answer amb">
+  <div class="top">
+    <div><div class="verdict">Not found — yet</div>
+      <h5>Not in the data of yesterday.</h5>
+      <div class="sub">The stores are read now, and a game that you bought last night is not in the data yet. This answer updates by itself when the strip ends. Until then, it is not a “no”.</div></div>
+  </div>
+  <div class="also" style="padding-top:14px">
+    <div class="a"><i>Looked in</i><span>Your library of yesterday 06:40 · your wishlist · your family of yesterday · Luna of today</span></div>
+    <div class="a"><i>Price</i><span><b>€34.99</b> at Steam today · lowest ever €34.99 (it is new) · asked now, not kept</span></div>
+  </div>
+  <div class="foot"><span class="mono"><span class="o">Library of yesterday 06:40</span> · a synchronisation is in progress</span><span class="mono">Prices asked now</span></div>
+</div>
+</div></div></div></div></div>
+</figure>
+<figure>
+<figcaption><div class="fig">Fig. 11<b>Three states of the date line</b></div><div><p>The line under the field and at the foot of each answer. It has no button. It changes colour only when the data is old or a source failed.</p></div></figcaption>
+<div class="frame"><div class="states">
+<div class="stt"><i>Fresh</i><div class="ln">Library today 08:12 · Prices 3 h ago</div><p>The usual line. It is quiet and it is always there, under the field and at the foot of each answer.</p></div>
+<div class="stt"><i>Old</i><div class="ln"><span class="o">Library of 9 days ago</span> · Prices 9 days ago</div><p>The application was not opened for 9 days. It synchronises at the start; until it ends, each answer says that its data is old.</p></div>
+<div class="stt"><i>Failed</i><div class="ln"><span class="e">GOG not read since 2 Nov</span> · sign in again</div><p>One store failed. The answer still uses its last copies, and says from when. A “you do not have it” never hides that a store was not read.</p></div>
+</div></div>
+</figure>
+</section>
+
+<section class="block prose" id="answers">
+<h2><span class="no">12</span>How it answers, and from where</h2>
+<p class="intro">Checked in the code. Each line of the card has one source, and each source is already on this computer except the last two.</p>
+<table class="map"><thead><tr><th>Order</th><th>The answer</th><th>From</th><th>Local?</th></tr></thead><tbody>
+<tr><td>1</td><td>You own it (and how many times)</td><td><code>LibraryRow.owned_stores</code>, by the canonical title and the <code>store_titles</code> of each row; and the owned copies of <code>Data::queue</code> that have no record yet.</td><td>Yes</td></tr>
+<tr><td>2</td><td>The family can lend it</td><td><code>steam_family_app</code>: the <b>complete</b> list that the family can lend (with no own games and no excluded games), not only the games of the library. <code>FamilyIndex::find</code> matches by appid, IGDB, then title. Today it is read only to mark rows; <code>SteamFamilyRepository::apps()</code> gives it all.</td><td>Yes</td></tr>
+<tr><td>3</td><td>On Luna: play it today</td><td><code>luna_catalog</code>: the complete Prime catalogue. <code>LunaIndex::find</code>, exact by normalised title, as now. <code>LunaRepository::catalog()</code> gives it all.</td><td>Yes</td></tr>
+<tr><td>4</td><td>It is already in your wishlist</td><td><code>wishlist_stores</code> and <code>manual_wishes</code> of the row, and its <code>PriceRow</code>.</td><td>Yes</td></tr>
+<tr><td>5</td><td>Which game it is</td><td>IGDB search: <code>commands::manual_wish::search_manual_wish_games</code>, as it is. Needs the IGDB keys.</td><td>No · 1 request</td></tr>
+<tr><td>6</td><td>What it costs, and the verdict</td><td>For a wish: the <code>PriceRow</code> that is kept. For any other game: the new read-only <code>price_for_title</code>. <code>ItadClient</code> already has <code>lookup_by_title</code>, <code>lookup_by_steam_app_id</code> and <code>prices</code>; none of them writes. Needs the ITAD key.</td><td>No · 2 requests</td></tr>
+</tbody></table>
+<div class="callout"><b>Prefer no new data — and there is none.</b> No migration, no new table, no new column. One read-only use case (S) and one field on <code>ReviewItem</code>. The two network questions cost three requests for each title that is in none of the local lists, and none for the others.</div>
+<h3>The verdict of a price</h3>
+<p><b>Lowest price</b> when <code>at_all_time_low(price)</code> is true and the price is less than one day old. <b>Wait</b> in all other cases where a lower price is known, with that price beside the word. With no history, only the price. The application does not forecast a sale: it says what the history says, in one word.</p>
+<h3>Freshness without discipline</h3>
+<p>Today a synchronisation starts only from the button in Utilities (<code>Data::synchronise</code>), and Luna is read again only when you open the wishlist and its catalogue is older than a day (<code>refresh_stale_luna</code>). D uses the Luna rule for all of it: at the start, and then each hour while the window is open, <code>start_if_stale</code> synchronises when the library is older than one day, and asks the prices when they are older than 12 hours and the synchronisation ended. You never need to press a button, and the button stays.</p>
+<p><b>The rule “a price refresh is not part of a synchronisation” is kept.</b> They stay two use cases with two turns of the guard, one after the other. A failure of ITAD comes after the stores are written and cannot stop them, which is the reason of the rule. The interface puts them in order, as <code>after_wish</code> already does. <b>docs/shell/one-long-operation-at-a-time.md is kept:</b> the automatic start takes the guard like the button, and while it runs, the question field still answers, because a read of what is on screen is not a long operation. A press of Synchronise during an automatic sync is told “busy”, as now.</p>
+</section>
+
+<section class="block prose" id="changes">
+<h2><span class="no">13</span>What changes</h2>
+<p class="intro">Mapped to <code>app/src/ui/</code>, <code>app/src/view/</code> and <code>app/src/commands/</code>. No database change. One new read-only use case.</p>
+<table class="map"><thead><tr><th>Piece</th><th>Kind</th><th>What happens</th><th>Size</th></tr></thead><tbody><tr><td><code>ui/app.rs</code> · <code>AppView</code></td><td>Changes</td><td><code>Tab</code> becomes <code>Ask</code>, <code>OnSale</code>, <code>Have</code>, <code>Review</code>; the window opens at <code>Ask</code> with the focus in the field. <code>Today</code> goes. The rail gets the “Data of” block (four dates). <code>Ctrl L</code> is a key binding that goes to the field from any screen. After the first read, <code>AppView</code> calls <code>Data::start_if_stale</code> (below).</td><td><span class="size M">M</span></td></tr><tr><td><code>ui/screens/ask.rs</code> · <code>AskScreen</code></td><td>New</td><td>An entity with a <code>kit::TextInput</code>, the list under the field (drawn with <code>deferred</code> + <code>anchored</code>, as <code>kit::Select</code> is) and the answer card. It keeps the query, the picked candidate and the state of the two network questions. The local answer is made again at each key; the network questions start after a pause of 400 ms (a <code>background_executor().timer</code>) or on <code>Ctrl ↵</code>, and an older answer that arrives late is dropped by a sequence number.</td><td><span class="size L">L</span></td></tr><tr><td><code>view/answer.rs</code></td><td>New, pure</td><td><code>answer(query, rows, queue, family_apps, luna_offers, prices) -&gt; Answer</code>. It normalises with <code>domain::matching::normalize</code>, the rule that Luna and the family already use, and searches the canonical title <i>and</i> <code>store_titles</code> of each row. It gives the verdicts in the order of good news, the near matches, the unchecked copies, and the evidence rows. No GPUI; tested as <code>filters.rs</code> is, with a test for each line of the failure table below.</td><td><span class="size M">M</span></td></tr><tr><td><code>ui/screens/wishlist/</code> → On sale</td><td>Changes</td><td>The list is grouped by <code>view::wishlist::sale_group</code> (new, pure): <i>already yours</i> (the row has <code>owned_stores</code> and a wish), <i>without buying</i> (<code>steam_family</code> or <code>luna</code>), <i>lowest now</i> (<code>at_all_time_low</code>), <i>discounted</i> (<code>cut &gt; 0</code>), <i>full price</i>, <i>no price</i>. <code>wishes()</code> and its sort are reused inside each group. The filter bar goes; the form to add a wish by hand stays.</td><td><span class="size M">M</span></td></tr><tr><td><code>ui/screens/library/</code> → What I have</td><td>Changes</td><td><code>LibraryScreen</code> keeps the state; the wall and the table still only draw positions. The filter bar becomes a facet column. <code>Filters</code> gets <code>played: Option&lt;Played&gt;</code> (<code>Played</code>, <code>NeverPlayed</code>, <code>NoData</code>, where “never” needs a Steam copy) and <code>duplicates: bool</code>; <code>status</code> stays as the quiet facet. A new pure <code>facet_counts(rows, filters)</code> gives the numbers. The bulk bar stays.</td><td><span class="size M">M</span></td></tr><tr><td><code>ui/screens/game_detail.rs</code></td><td>Changes</td><td>The top block becomes the verdict and the six facts (all are on <code>LibraryRow</code> already). The status, rating and notes form moves into a folded box, open when one of the three has a value. Save stays explicit; <code>save_record</code> does not change.</td><td><span class="size S">S</span></td></tr><tr><td><code>ui/screens/review.rs</code></td><td>Changes</td><td>A “One at a time” mode in front of the list of today, with “Later”. The batch confirm stays under “All”. The use cases do not change.</td><td><span class="size S">S</span></td></tr><tr><td><code>ui/screens/today.rs</code></td><td>Goes</td><td>“Lately on Steam” on the home reuses <code>by_last_played</code> of <code>view/shelves.rs</code> with no status rule. “Two times” and “Never started” become facets. The other shelves and <code>featured</code> go with their tests.</td><td><span class="size S">S</span></td></tr><tr><td><code>ui/data.rs</code> · <code>Data</code></td><td>Changes</td><td><code>read_all</code> also reads <code>SteamFamilyRepository::apps()</code> and <code>LunaRepository::catalog()</code> (both exist; the family list and the Luna catalogue are complete lists, not only the games of the library). New <code>start_if_stale(now)</code>: if a switched-on account has <code>last_sync_at</code> older than 24 h, it calls <code>synchronise</code>; when the sync and its matching end, and the newest <code>captured_at</code> of the prices is older than 12 h, it calls <code>refresh_prices</code>; the Luna rule of <code>refresh_stale_luna</code> moves from the visit of the wishlist to the start. A timer asks the same question each hour while the window is open.</td><td><span class="size M">M</span></td></tr><tr><td><code>commands::ReviewItem</code></td><td>Changes</td><td>One field more, <code>kind</code> (owned or wishlist), read from the <code>store_entry</code> that <code>review_queue</code> already loads. An unchecked <i>owned</i> copy counts as yours; an unchecked <i>wish</i> counts as a wish.</td><td><span class="size S">S</span></td></tr><tr><td><code>commands::lookup::price_for_title</code></td><td>New use case, read-only</td><td><code>ItadClient::lookup_by_title</code> (or <code>lookup_by_steam_app_id</code> when the match carries an appid), then <code>ItadClient::prices(&amp;[id])</code>. It gives <code>GamePrices</code> and the name that ITAD resolved, and writes nothing: no <code>price_snapshot</code>, no ITAD identifier on <code>game</code>. Like <code>refresh_time_to_beat</code>, it does not take the guard of the long operations. Two requests for each question. The IGDB part reuses <code>search_manual_wish_games</code> as it is.</td><td><span class="size S">S</span></td></tr><tr><td>The automatic synchronisation and the family</td><td>Changes</td><td>A sync that starts by itself must not open a sign in window. <code>sync_now</code> gets a flag that gives the family stage a token source with no visible window: an expired session becomes <code>FamilyOutcome::Skipped</code> with “sign in again”, which the strip and the date line say. A sync from the button keeps the window of today.</td><td><span class="size S">S</span></td></tr><tr><td><code>preferences.json</code></td><td>Changes</td><td>One switch in Utilities: “Synchronise when the library is older than a day”, on by default. It is local to the installation, as the theme is, and the export does not carry it.</td><td><span class="size S">S</span></td></tr></tbody></table>
+<p>Reused as they are: <code>view::text::fold</code> and <code>contains_folded</code> for the list under the field; <code>view::prices::wishes</code>, <code>at_all_time_low</code> and <code>money</code>; <code>view::filters::is_no_longer_in_store</code>; <code>view::artwork</code>; <code>view::activity</code> for the strip; <code>view::family::family_label</code> and <code>view::luna</code> for the dates. The comment on <code>LibraryRow.store_titles</code> (“the interface never sees them”) changes: <code>view/answer.rs</code> reads them, and the screen still does not show them.</p>
+</section>
+
+<section class="block prose" id="fails">
+<h2><span class="no">14</span>Failure modes, and which side each rule errs on</h2>
+<p class="intro">A false “you do not have it” costs money. A false “you have it” costs trust. When the data cannot decide, D takes the side of “you have it — check”, and it says why. Two rows err the other way — a game inside a bundle, and a question with no network — and in both the card says what it did not look at.</p>
+<table class="map"><thead><tr><th>Case</th><th>What the answer says</th><th>Errs to</th><th>Why</th></tr></thead><tbody><tr><td>A copy that waits in Review</td><td>It counts as yours: “one copy is not checked, it counts as yours”. The queue has the copies with no <code>game_link</code>, which <code>LibraryRepository::all</code> cannot see; the answer reads <code>Data::queue</code> too.</td><td><span class="side-err have">→ you have it</span></td><td>Errs to “you have it”. Without this rule, each new copy of each synchronisation would be a false “no” until the matching ends.</td></tr><tr><td>An edition (GOTY, Definitive, Deluxe)</td><td>The same game. <code>normalize</code> removes the packaging suffixes, thus “Brass Meridian GOTY” is the record “Brass Meridian”.</td><td><span class="side-err none">no side</span></td><td>This is the rule that the matching and Luna use already.</td></tr><tr><td>A remaster, a remake, a sequel</td><td>A different game, shown beside it as a near match (Fig. 5). <code>normalize</code> keeps “remastered”, “remake”, “redux”. A near match is “one word more or less at the end”, and it is never the verdict.</td><td><span class="side-err have">→ you have it</span></td><td>Errs to “check it”. It never says “you own it” for the remaster, but it always shows the original that you own.</td></tr><tr><td>A bundle, a DLC, a soundtrack</td><td>Only what the store gives as a copy. A game that you have only inside a bundle that the store lists by the name of the bundle is not found by its own title.</td><td><span class="side-err not">→ you do not</span></td><td>Errs to “you do not have it”. Said in the card: “Looked in” names the lists; a title search of the store titles is the best that the data allows.</td></tr><tr><td>A store that is switched off</td><td>Its copies stay live, thus they count. The date line says “GOG not read since …”.</td><td><span class="side-err have">→ you have it</span></td><td>Errs to “you have it”, with the date that makes it honest.</td></tr><tr><td>A store that is disconnected</td><td>Its copies are marked gone. A record with no live copy shows as “It was in your library; it left every store”, not as “you do not have it”.</td><td><span class="side-err have">→ you have it</span></td><td>Errs to “maybe”. A copy that a store removed (a refund) reads the same way.</td></tr><tr><td>A game that Steam excludes from family sharing</td><td>Steam leaves it out of the list (<code>include_excluded=0</code>), thus the family line does not say “borrow it”.</td><td><span class="side-err none">no side</span></td><td>Correct: you cannot borrow it. The cost is a game that the owner could share by hand outside Steam; the application does not know that.</td></tr><tr><td>A member who left the family, a game that left Luna</td><td>The marks of the last read stay until the next one, with their date.</td><td><span class="side-err have">→ you have it</span></td><td>Errs to “you can play it”: it costs trust, not money, and the date says it.</td></tr><tr><td>Old prices</td><td>The price of a wish is of the last refresh, with its age. The price of a game that is not wished is asked at that moment.</td><td><span class="side-err none">no side</span></td><td>The verdict “Lowest price” is never shown on a price older than one day; then it says the price and its age only.</td></tr><tr><td>No IGDB, no ITAD, no network</td><td>The local answer is complete without them. The card says what it could not ask: “Not in your library, family or Luna. IGDB and the prices were not asked: no key / no network.”</td><td><span class="side-err not">→ you do not</span></td><td>Errs to “not found here”, and says that it is “here” only.</td></tr><tr><td>Two records of one game, not unified</td><td>Both match the same query, and the card says “you own it” with the copies of both.</td><td><span class="side-err none">no side</span></td><td>The answer joins by the query, not by the record.</td></tr></tbody></table>
+</section>
+
+<section class="block prose" id="costs">
+<h2><span class="no">15</span>What it costs and what can go wrong</h2>
+<div class="two"><div>
+<h3>Size</h3>
+<ul class="tight">
+<li><b>L</b> — the home and its answer card. It is the new part, and the one that must be correct in every case of the table above.</li>
+<li><b>M</b> — <code>view/answer.rs</code> with its tests; On sale; the facets of What I have; the automatic start in <code>Data</code>.</li>
+<li><b>S</b> — the record, the one-question review, <code>price_for_title</code>, <code>ReviewItem.kind</code>, the family token with no window, the preference, the removal of “Today”.</li>
+</ul>
+<p>In total about the size of plan <code>0005</code>, with less drawing and more rules.</p>
+<h3>What GPUI 0.2 makes hard</h3>
+<ul class="tight">
+<li><b>The field.</b> GPUI has no text field; the project has one in <code>kit/text_input.rs</code>, from the example of GPUI. The home depends on it more than any screen of today: the composition of accents (IME), the selection with the pointer and the paste must be tested by hand on the three systems.</li>
+<li><b>The list under the field</b> is <code>deferred(anchored(…))</code>, as <code>kit::Select</code> is. The keys <kbd>↑</kbd> <kbd>↓</kbd> <kbd>↵</kbd> <kbd>Esc</kbd> go through <code>on_key_down</code> on the field. Both exist in 0.2.2.</li>
+<li><b>A late answer.</b> A network answer for “hollow” can arrive after you typed “hollow crown”. Each question carries a number, and an answer with an old number is dropped. The timer is <code>background_executor().timer</code>.</li>
+<li><b>No accessibility tree.</b> A home that is one field is the best shape for a screen reader, and GPUI 0.2 gives it nothing to read. The same limit as A, B and C.</li>
+<li><b>The wall</b> stays a <code>uniform_list</code> of rows with a fixed height; the facets are a column that does not scroll (the long list of genres folds into a <code>Select</code>).</li>
+</ul>
+</div><div>
+<h3>Conventions that it touches</h3>
+<ul class="tight">
+<li><b>One region scrolls.</b> Kept: the home, On sale and the wall each have one region. The answer card scrolls with the page of the home, and the facet column does not scroll.</li>
+<li><b>One state for the two view modes.</b> Kept: the facets are <code>Filters</code> in <code>LibraryScreen</code>; the wall and the table draw positions. The home and On sale make their own divisions, thus they are not view modes, as the wishlist is not one now.</li>
+<li><b>Tokens as the only source of colour.</b> Kept, with no new token. You own it = the archive tokens (a collection surface); borrow it / Luna = <code>accent</code> on <code>surface-accent</code>; lowest price = <code>price-low</code>; wait = <code>text-muted</code> on <code>surface-sunken</code>; check which one and old data = <code>status-backlog</code> on <code>surface-backlog</code>, the pair that the strip uses for a warning now.</li>
+<li><b>A record with no live copy stays visible.</b> Kept, and used: a gone record answers “it was in your library”, never “you do not have it”.</li>
+</ul>
+<h3>Decisions that D reopens</h3>
+<p>Plan <code>0002</code> closed two things that D changes: the window opens at the library, and “Today” is a tab of its own that proposes what to play. D opens at the question and removes “Today”. By the rule of <code>AGENTS.md</code>, the owner must reopen both before a plan is written. Nothing of <code>0001</code>, <code>0007</code>, <code>0008</code> or <code>0010</code> changes: no launcher, the Luna match stays exact, the family session stays in its window.</p>
+<h3>What can go wrong</h3>
+<ul class="tight">
+<li>The answer is only as good as the last read. A synchronisation that fails every day for a week gives a week-old answer. The date line is the defence, and it must never be removed “to make it clean”.</li>
+<li>A synchronisation that starts alone uses quota of Steam and IGDB each day. The matching after it asks IGDB again for <i>every</i> copy with no IGDB record — the new ones, the review queue and the copies that IGDB does not know (<code>unlinked</code> + <code>pending_metadata</code>) — not only for the new ones. With a queue of 50 that is about 15 seconds each day; with 300 unknown copies it is more than a minute. The switch in Utilities turns the automatic start off, and a later plan can skip the copies that were asked in the last day.</li>
+<li>The IGDB search shares the limiter of 4 requests each second with the matching. During a long matching, a question can wait one or two seconds; the card says “asking IGDB”.</li>
+</ul>
+</div></div>
+</section>
+
+<section class="block prose" id="same">
+<h2><span class="no">16</span>What stays the same</h2>
+<ul class="tight">
+<li><b>Local-first.</b> All of the answer, except the identity of an unknown title and its price, comes from the database on this computer. The price of a game that is not wished is asked and not kept.</li>
+<li><b>No launcher.</b> “Borrow it” and “On Luna” open the page of the store through <code>ui::links::open</code> and its allow-list. Nothing starts a game.</li>
+<li><b>The status, the notes and the rating are the only data that you write,</b> and they are never lost or hidden: they stay in the record, in the quiet facet and in the export. D only stops depending on them.</li>
+<li><b>A save is explicit.</b> The folded form keeps its Save button. Opening it writes nothing; typing in the question field writes nothing; “Later” in Review writes nothing.</li>
+<li><b>The stores keep their switches</b>, the review keeps its batch confirm under “All”, the export does not change, and a skin still only sets tokens.</li>
+<li><b>Prices stay apart from the synchronisation</b>, and one long operation runs at a time.</li>
+</ul>
+</section>
+</div>
+<script>
+(function () {
+  var root = document.documentElement;
+  var buttons = document.querySelectorAll('.mode button');
+  function set(mode) {
+    if (mode === 'system') { root.removeAttribute('data-theme'); } else { root.setAttribute('data-theme', mode); }
+    buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.set === mode)); });
+    try { localStorage.setItem('proposal-d-mode', mode); } catch (e) {}
+  }
+  var start = 'system';
+  try { start = localStorage.getItem('proposal-d-mode') || 'system'; } catch (e) {}
+  var forced = new URLSearchParams(location.search).get('mode');
+  set(forced || start);
+  buttons.forEach(function (b) { b.addEventListener('click', function () { set(b.dataset.set); }); });
+})();
+</script>
+</body>
+</html>
