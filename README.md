@@ -151,8 +151,9 @@ The release also has a `.msi` for Windows and a `.deb` for Linux. There is no
 and not the bundler of Tauri.
 
 A tag `v*` starts `release.yml`, which makes the release as a draft. When the
-release has the Windows installer and the AppImage, the workflow publishes it.
-If one of the two is missing, the release stays a draft and the workflow fails.
+release has the Windows installer, the `.msi` and the AppImage, the workflow
+publishes it. If one of the three is missing, the release stays a draft and the
+workflow fails.
 The configuration of the installers is in `[package.metadata.packager]` of
 [`app/Cargo.toml`](app/Cargo.toml).
 
