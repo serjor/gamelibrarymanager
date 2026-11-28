@@ -915,6 +915,7 @@ fn cover(url: Option<&str>, (width, height): (f32, f32), cx: &mut App) -> AnyEle
 
 #[cfg(test)]
 mod tests {
+    use domain::EntryKind;
     use gpui::{TestAppContext, VisualTestContext};
 
     use super::*;
@@ -940,6 +941,7 @@ mod tests {
             title: "LIMBO".to_owned(),
             cover_url: None,
             store_url: None,
+            kind: EntryKind::Owned,
             tie: true,
             candidates: vec![
                 ScoredCandidate {
@@ -960,6 +962,7 @@ mod tests {
             title: "Another game".to_owned(),
             cover_url: None,
             store_url: None,
+            kind: EntryKind::Owned,
             tie: false,
             candidates: vec![
                 candidate(3, "Another game", 0.95, Some(2015)),

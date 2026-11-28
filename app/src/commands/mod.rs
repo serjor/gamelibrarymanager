@@ -552,6 +552,12 @@ pub struct ReviewItem {
     pub cover_url: Option<String>,
     pub store_url: Option<String>,
     pub candidates: Vec<ScoredCandidate>,
+    /// Whether the copy is owned or only wished. An owned copy that waits here
+    /// counts as owned in the answer to "Do I have it?": the library cannot see
+    /// a copy with no link, and without this field each new copy of each
+    /// synchronisation would be a false "you do not have it" until the
+    /// matching ends.
+    pub kind: EntryKind,
     /// The two best candidates have the same score.
     ///
     /// This is clearly the most common reason to come to this queue, and it does
@@ -589,6 +595,7 @@ pub async fn review_queue(state: &AppState) -> Result<Vec<ReviewItem>, AppError>
             title: entry.title.clone(),
             cover_url: entry.cover_url.clone(),
             store_url: entry.store_url.clone(),
+            kind: entry.kind,
             tie: is_tie(&found),
             candidates: found,
         });

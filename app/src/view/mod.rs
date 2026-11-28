@@ -11,6 +11,7 @@
 //! and a list of thousands of rows moves integers and not records.
 
 pub mod activity;
+pub mod answer;
 pub mod artwork;
 pub mod family;
 pub mod filters;
@@ -27,8 +28,13 @@ pub mod wishlist;
 /// The rows that the tests of this module build.
 #[cfg(test)]
 pub(crate) mod fixtures {
-    use domain::{GameId, ManualWish, ManualWishId, PlatformFamily};
+    use domain::{
+        EntryKind, FamilyApp, FamilyOwner, GameId, LunaOffer, ManualWish, ManualWishId,
+        PlatformFamily,
+    };
     use storage::repositories::{LibraryRow, PriceRow};
+
+    use crate::commands::ReviewItem;
 
     /// A record with one owned copy in Steam and no other data. The sort title
     /// is the title in lower case, as the storage writes it.
@@ -97,6 +103,48 @@ pub(crate) mod fixtures {
             low_year: Some(1349),
             itad_slug: Some("a-game".to_owned()),
             captured_at: 1_755_000_000,
+        }
+    }
+
+    /// A copy that waits in the review queue, with no candidate.
+    pub(crate) fn queued(title: &str, store: &'static str, kind: EntryKind) -> ReviewItem {
+        ReviewItem {
+            store_entry_id: format!("entry-{title}"),
+            store,
+            title: title.to_owned(),
+            cover_url: None,
+            store_url: None,
+            candidates: Vec::new(),
+            kind,
+            tie: false,
+        }
+    }
+
+    /// A game that `owner` of the Steam family can lend.
+    pub(crate) fn family_app(
+        app_id: &str,
+        title: &str,
+        owner: &str,
+        igdb_id: Option<i64>,
+    ) -> FamilyApp {
+        FamilyApp {
+            app_id: app_id.to_owned(),
+            title: title.to_owned(),
+            owners: vec![FamilyOwner {
+                steam_id: format!("7656119{app_id}"),
+                name: Some(owner.to_owned()),
+            }],
+            igdb_id,
+        }
+    }
+
+    /// A game of the Luna catalogue.
+    pub(crate) fn luna_offer(title: &str) -> LunaOffer {
+        LunaOffer {
+            product_id: format!("amzn1.adg.product.{title}"),
+            title: title.to_owned(),
+            path: format!("/game/{}", title.to_lowercase().replace(' ', "-")),
+            asin: None,
         }
     }
 
