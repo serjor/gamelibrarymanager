@@ -117,18 +117,27 @@ pub fn check_contrast(colours: &Colours, mode: Mode) -> Option<String> {
     let mode = mode_name(mode);
     let page = channels(colours.background);
     if page[3] < 1.0 {
-        return Some(format!("{mode} · background must be opaque"));
+        return Some(t!("skin-background-not-opaque", mode = mode));
     }
     for pair in CONTRAST_PAIRS {
         let (Some(text), Some(surface)) = (colours.get(pair.text), colours.get(pair.on)) else {
-            return Some(format!("{mode} · {} or {} is missing", pair.text, pair.on));
+            return Some(t!(
+                "skin-token-missing",
+                mode = mode,
+                text = pair.text,
+                on = pair.on
+            ));
         };
         let behind = over(channels(surface), page);
         let found = ratio(over(channels(text), behind), behind);
         if found < pair.minimum {
-            return Some(format!(
-                "{mode} · {} on {} is {found:.2}:1, the minimum is {}:1",
-                pair.text, pair.on, pair.minimum
+            return Some(t!(
+                "skin-low-contrast",
+                mode = mode,
+                text = pair.text,
+                on = pair.on,
+                ratio = format!("{found:.2}"),
+                minimum = pair.minimum.to_string()
             ));
         }
     }

@@ -49,12 +49,12 @@ impl ThemePreference {
         }
     }
 
-    /// The text of the selector.
-    pub fn label(self) -> &'static str {
+    /// The text of the selector, in the active language.
+    pub fn label(self) -> String {
         match self {
-            Self::Light => "Light",
-            Self::Dark => "Dark",
-            Self::System => "System",
+            Self::Light => t!("utilities-theme-light"),
+            Self::Dark => t!("utilities-theme-dark"),
+            Self::System => t!("utilities-theme-system"),
         }
     }
 }

@@ -34,7 +34,7 @@ use crate::ui::screens::review::ReviewScreen;
 use crate::ui::screens::setup::{SetupEvent, SetupScreen, SetupTarget, UnlockEvent, UnlockScreen};
 use crate::ui::screens::wishlist::{WishlistEvent, WishlistScreen};
 use crate::ui::theme::{E_1, E_2, E_3, E_4, E_5, E_6, E_7, T_BASE, T_M, T_S, T_XS, Theme, theme};
-use crate::view::activity::{Activity, ActivityInput, ActivityState, WORKING, activity};
+use crate::view::activity::{Activity, ActivityInput, ActivityState, activity, working};
 use crate::view::family::family_label;
 use crate::view::filters::have_summary;
 use crate::view::format::date_time;
@@ -62,7 +62,19 @@ pub enum Tab {
 impl Tab {
     const ALL: [Tab; 4] = [Tab::Ask, Tab::OnSale, Tab::Have, Tab::Review];
 
-    pub const fn label(self) -> &'static str {
+    /// The text of the tab, in the active language.
+    pub fn label(self) -> String {
+        match self {
+            Tab::Ask => t!("shell-tab-ask"),
+            Tab::OnSale => t!("shell-tab-on-sale"),
+            Tab::Have => t!("shell-tab-have"),
+            Tab::Review => t!("shell-tab-review"),
+        }
+    }
+
+    /// The name of the element of the tab, the same in each language: the
+    /// tests find the tab by it.
+    const fn element_name(self) -> &'static str {
         match self {
             Tab::Ask => "Do I have it?",
             Tab::OnSale => "On sale",
@@ -349,8 +361,9 @@ impl AppView {
     fn save_preferences(&mut self, cx: &mut Context<Self>) {
         let data_dir = Backend::state(cx).data_dir().to_path_buf();
         if let Err(error) = self.preferences.save(&data_dir) {
-            self.skin_notice = Some(format!(
-                "The choice is applied, but it could not be kept for the next start: {error}"
+            self.skin_notice = Some(t!(
+                "utilities-preferences-not-saved",
+                error = error.to_string()
             ));
         }
     }
@@ -409,7 +422,7 @@ impl AppView {
         for (index, choice) in choices.included.iter().enumerate() {
             let option = SelectOption::new(choice.key.to_string(), choice.name.clone());
             options.push(if grouped && index == 0 {
-                option.starts_group("Included")
+                option.starts_group(t!("utilities-skin-group-included"))
             } else {
                 option
             });
@@ -417,7 +430,7 @@ impl AppView {
         for (index, choice) in choices.user.iter().enumerate() {
             let option = SelectOption::new(choice.key.to_string(), choice.name.clone());
             options.push(if index == 0 {
-                option.starts_group("From the skins folder")
+                option.starts_group(t!("utilities-skin-group-folder"))
             } else {
                 option
             });
@@ -449,11 +462,12 @@ impl AppView {
         cx: &mut Context<Self>,
         confirmed: impl FnOnce(&mut Data, &mut Context<Data>) + 'static,
     ) {
+        let cancel = t!("shell-cancel");
         let answer = window.prompt(
             PromptLevel::Warning,
             message,
             Some(detail),
-            &[action, "Cancel"],
+            &[action, cancel.as_str()],
             cx,
         );
         let data = self.data.clone();
@@ -476,9 +490,9 @@ impl AppView {
         let name = store_name(account.store);
         let account_ref = account.account_ref.clone();
         self.confirm(
-            &format!("Disconnect {name}?"),
-            "The records and your notes stay in the library.",
-            "Disconnect",
+            &t!("shell-confirm-disconnect", store = &name),
+            &t!("shell-confirm-disconnect-detail"),
+            &t!("shell-confirm-disconnect-action"),
             window,
             cx,
             move |data, cx| data.disconnect(store, account_ref, cx),
@@ -487,9 +501,9 @@ impl AppView {
 
     fn disable_luna(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.confirm(
-            "Switch Luna off?",
-            "The Luna marks go. Your library and your notes stay.",
-            "Switch off",
+            &t!("shell-confirm-luna-off"),
+            &t!("shell-confirm-luna-off-detail"),
+            &t!("shell-confirm-switch-off"),
             window,
             cx,
             |data, cx| data.disable_luna(cx),
@@ -498,10 +512,9 @@ impl AppView {
 
     fn disable_family(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.confirm(
-            "Switch Steam Family off?",
-            "The family marks go and the Steam session leaves the application. Your library \
-             and your notes stay.",
-            "Switch off",
+            &t!("shell-confirm-family-off"),
+            &t!("shell-confirm-family-off-detail"),
+            &t!("shell-confirm-switch-off"),
             window,
             cx,
             |data, cx| data.disable_steam_family(cx),
@@ -526,7 +539,10 @@ impl AppView {
                 Ok(Ok(None)) | Err(_) => return,
                 Ok(Err(error)) => {
                     let _ = data.update(cx, |data, cx| {
-                        data.set_error(format!("could not open the save dialog: {error}"), cx)
+                        data.set_error(
+                            t!("shell-export-dialog-failed", error = error.to_string()),
+                            cx,
+                        )
                     });
                     return;
                 }
@@ -583,8 +599,8 @@ impl AppView {
             let hover = colours.surface_accent;
             navigation = navigation.child(
                 div()
-                    .id(SharedString::from(format!("nav-{}", tab.label())))
-                    .debug_selector(move || format!("nav-{}", tab.label()))
+                    .id(SharedString::from(format!("nav-{}", tab.element_name())))
+                    .debug_selector(move || format!("nav-{}", tab.element_name()))
                     .flex()
                     .items_center()
                     .justify_between()
@@ -642,16 +658,16 @@ impl AppView {
                                     .font_family(theme.font_display.clone())
                                     .font_weight(FontWeight::BOLD)
                                     .text_size(T_BASE)
-                                    .child("Game library"),
+                                    .child(t!("shell-brand")),
                             )
-                            .child(hint("Personal archive", cx)),
+                            .child(hint(t!("shell-brand-hint"), cx)),
                     ),
             )
             .child(navigation)
             .child(self.render_data_of(cx))
             .child(div().flex_1())
             .child(
-                Button::new("open-utilities", "Utilities").on_click(cx.listener(
+                Button::new("open-utilities", t!("shell-open-utilities")).on_click(cx.listener(
                     |this, _, _, cx| {
                         this.utilities_open = true;
                         cx.notify();
@@ -672,7 +688,7 @@ impl AppView {
         } else {
             colours.text_muted
         };
-        let row = |name: &'static str, age: String| {
+        let row = |name: String, age: String| {
             div()
                 .flex()
                 .justify_between()
@@ -691,12 +707,12 @@ impl AppView {
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(colours.text_muted)
-                    .child("DATA OF"),
+                    .child(t!("shell-data-of")),
             )
-            .child(row("Library", line.library.label(now)))
-            .child(row("Prices", line.prices.label(now)))
-            .child(row("Family", line.family.label(now)))
-            .child(row("Luna", line.luna.label(now)));
+            .child(row(t!("shell-data-of-library"), line.library.label(now)))
+            .child(row(t!("shell-data-of-prices"), line.prices.label(now)))
+            .child(row(t!("shell-data-of-family"), line.family.label(now)))
+            .child(row("Luna".to_owned(), line.luna.label(now)));
         for failed in &line.failed {
             block = block.child(div().text_color(colour).child(failed.clone()));
         }
@@ -706,14 +722,22 @@ impl AppView {
     fn render_header(&self, cx: &App) -> impl IntoElement + use<> {
         let data = self.data.read(cx);
         let summary = data.summary.map(|summary| {
-            let mut text = format!(
-                "{} records · {} owned copies · {} wished for",
-                summary.games, summary.owned, summary.wishlist
-            );
             if summary.pending_review > 0 {
-                text.push_str(&format!(" · {} to review", summary.pending_review));
+                t!(
+                    "shell-header-summary-review",
+                    games = summary.games,
+                    owned = summary.owned,
+                    wishlist = summary.wishlist,
+                    review = summary.pending_review
+                )
+            } else {
+                t!(
+                    "shell-header-summary",
+                    games = summary.games,
+                    owned = summary.owned,
+                    wishlist = summary.wishlist
+                )
             }
-            text
         });
         div()
             .flex()
@@ -725,7 +749,7 @@ impl AppView {
                 div()
                     .flex()
                     .flex_col()
-                    .child(kicker("Collection workspace", cx))
+                    .child(kicker(t!("shell-header-kicker"), cx))
                     .child(kit::title(self.tab.label(), cx)),
             )
             .when_some(summary, |header, text| header.child(hint(text, cx)))
@@ -767,7 +791,7 @@ impl AppView {
         if let Some(operation) = &shown.operation {
             let mut row = line()
                 .child(strong(operation.label.clone().into()))
-                .child(hint("In progress", cx));
+                .child(hint(t!("shell-activity-in-progress"), cx));
             row = match &operation.progress {
                 Some(progress) => row
                     .child(
@@ -785,10 +809,10 @@ impl AppView {
                             ),
                     )
                     .child(div().child(progress.label.clone())),
-                None => row.child(hint(WORKING, cx)),
+                None => row.child(hint(working(), cx)),
             };
             if shown.can_cancel {
-                row = row.child(Button::new("activity-cancel", "Cancel").link().on_click(
+                row = row.child(Button::new("activity-cancel", t!("shell-cancel")).link().on_click(
                     cx.listener(|this, _, _, cx| this.data.update(cx, |data, cx| data.cancel(cx))),
                 ));
             }
@@ -800,17 +824,17 @@ impl AppView {
         if let Some(text) = &shown.pass_stopped {
             strip = strip.child(
                 line()
-                    .child(strong("Pass stopped".into()))
+                    .child(strong(t!("shell-activity-pass-stopped").into()))
                     .child(div().child(text.clone())),
             );
         }
         if let Some(report) = &shown.report {
             let mut row = line()
-                .child(strong(report.heading.into()))
+                .child(strong(report.heading.clone().into()))
                 .child(div().child(report.summary.clone()));
             if let Some(unmatched) = &report.unmatched {
                 row = row.child(div().child(unmatched.clone())).child(
-                    Button::new("activity-match", "Match")
+                    Button::new("activity-match", t!("shell-activity-match"))
                         .link()
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.data.update(cx, |data, cx| data.match_after_report(cx))
@@ -823,7 +847,7 @@ impl AppView {
             strip = strip.child(
                 line()
                     .text_color(colours.error)
-                    .child(strong("Error".into()))
+                    .child(strong(t!("shell-activity-error").into()))
                     .child(div().child(error.clone())),
             );
         }
@@ -843,13 +867,13 @@ impl AppView {
         if let Some(exported) = &shown.exported {
             strip = strip.child(
                 line()
-                    .child(strong("Export complete".into()))
+                    .child(strong(t!("shell-activity-export-complete").into()))
                     .child(div().child(exported.clone())),
             );
         }
         if shown.can_dismiss {
             strip = strip.child(div().flex().child(
-                Button::new("activity-dismiss", "Dismiss").link().on_click(
+                Button::new("activity-dismiss", t!("shell-activity-dismiss")).link().on_click(
                     cx.listener(|this, _, _, cx| this.data.update(cx, |data, cx| data.dismiss(cx))),
                 ),
             ));
@@ -915,7 +939,7 @@ impl AppView {
 
     // ---- Utilities --------------------------------------------------------
 
-    fn section(&self, kicker_text: &'static str, title: &'static str, cx: &App) -> gpui::Div {
+    fn section(&self, kicker_text: String, title: String, cx: &App) -> gpui::Div {
         let colours = &theme(cx).colours;
         div()
             .flex()
@@ -981,9 +1005,13 @@ impl AppView {
 
         // Operations.
         let operations = self
-            .section("Collection upkeep", "Operations", cx)
+            .section(
+                t!("utilities-operations-kicker"),
+                t!("utilities-operations"),
+                cx,
+            )
             .when_some(summary, |section, summary| {
-                section.child(hint(format!("{} records", summary.games), cx))
+                section.child(hint(t!("utilities-records", count = summary.games), cx))
             })
             .child(
                 kit::row()
@@ -991,9 +1019,9 @@ impl AppView {
                         Button::new(
                             "sync",
                             if busy == Some(Operation::Sync) {
-                                "Synchronising…"
+                                t!("utilities-sync-running")
                             } else {
-                                "Synchronise"
+                                t!("utilities-sync")
                             },
                         )
                         .primary()
@@ -1006,9 +1034,9 @@ impl AppView {
                         Button::new(
                             "match",
                             if busy == Some(Operation::Identity) {
-                                "Matching…"
+                                t!("utilities-match-running")
                             } else {
-                                "Match"
+                                t!("utilities-match")
                             },
                         )
                         .disabled(is_busy)
@@ -1017,67 +1045,57 @@ impl AppView {
                         })),
                     ),
             )
-            .child(hint(
-                "Synchronise reads the stores and then matches the new copies, so that they \
-                 appear in the library. Match runs the matching again alone.",
-                cx,
-            ))
+            .child(hint(t!("utilities-operations-hint"), cx))
             .child(kit::checkbox(
                 "auto-sync",
                 self.preferences.auto_sync,
-                "Synchronise and update the prices when they are old",
+                t!("utilities-auto-sync"),
                 cx,
                 cx.listener(|this, _, _, cx| {
                     let on = !this.preferences.auto_sync;
                     this.set_auto_sync(on, cx);
                 }),
             ))
-            .child(hint(
-                "At the start and each hour, when a store was read more than a day ago, the \
-                 stores synchronise by themselves, then the new copies are matched, then the \
-                 prices update if they are more than 12 hours old. No sign in window opens by \
-                 itself. Luna is read again after a day, also with this switch off.",
-                cx,
-            ));
+            .child(hint(t!("utilities-auto-sync-hint"), cx));
 
         // Appearance.
         let mut appearance = self
-            .section("Interface", "Appearance", cx)
+            .section(
+                t!("utilities-appearance-kicker"),
+                t!("utilities-appearance"),
+                cx,
+            )
             .child(
                 kit::row()
-                    .child(kit::field_label("Theme", cx))
+                    .child(kit::field_label(t!("utilities-theme"), cx))
                     .child(self.theme_select.clone())
-                    .child(kit::field_label("Skin", cx))
+                    .child(kit::field_label(t!("utilities-skin"), cx))
                     .child(self.skin_select.clone())
                     .child(kit::field_label(t!("utilities-language"), cx))
                     .child(self.language_select.clone()),
             )
-            .child(hint(
-                "System follows the operating-system theme. A skin changes the colours, the \
-                 fonts and the corners, in the two themes.",
-                cx,
-            ));
+            .child(hint(t!("utilities-appearance-hint"), cx))
+            .child(hint(t!("utilities-language-hint"), cx));
         if let Some(notice) = &self.skin_notice {
             appearance = appearance.child(kit::error_text(notice.clone(), cx));
         }
         appearance = appearance.child(
             kit::row()
                 .child(
-                    Button::new("reload-skins", "Reload skins")
+                    Button::new("reload-skins", t!("utilities-reload-skins"))
                         .on_click(cx.listener(|this, _, window, cx| this.reload_skins(window, cx))),
                 )
                 .child(
-                    Button::new("open-skins", "Open skins folder")
+                    Button::new("open-skins", t!("utilities-open-skins"))
                         .disabled(self.skins_folder.is_none())
                         .on_click(cx.listener(|this, _, _, cx| this.open_skins_folder(cx))),
                 ),
         );
         if let Some(folder) = &self.skins_folder {
             appearance = appearance.child(hint(
-                format!(
-                    "Put a skin file in {}, then reload. SKINS.md in the repository gives the \
-                     format.",
-                    folder.display()
+                t!(
+                    "utilities-skins-folder-hint",
+                    folder = folder.display().to_string()
                 ),
                 cx,
             ));
@@ -1087,9 +1105,17 @@ impl AppView {
                 .map(|notice| {
                     hint(
                         if refused {
-                            format!("{} is not applied: {}", notice.file, notice.message)
+                            t!(
+                                "skin-refused-notice",
+                                file = &notice.file,
+                                message = &notice.message
+                            )
                         } else {
-                            format!("{}: {}", notice.file, notice.message)
+                            t!(
+                                "skin-warning-notice",
+                                file = &notice.file,
+                                message = &notice.message
+                            )
                         },
                         cx,
                     )
@@ -1102,16 +1128,23 @@ impl AppView {
 
         // Accounts.
         let mut account_section = self
-            .section("Store access", "Accounts", cx)
-            .child(hint(format!("{} connected", accounts.len()), cx));
+            .section(
+                t!("utilities-accounts-kicker"),
+                t!("utilities-accounts"),
+                cx,
+            )
+            .child(hint(
+                t!("utilities-accounts-connected", count = accounts.len()),
+                cx,
+            ));
         if accounts.is_empty() {
-            account_section = account_section.child(hint("No store account is connected.", cx));
+            account_section = account_section.child(hint(t!("utilities-no-account"), cx));
         }
         for (index, account) in accounts.iter().enumerate() {
             let store = store_name(account.store);
             let synced = match account.last_sync_at {
-                None => "Not synchronised yet".to_owned(),
-                Some(at) => format!("Last synchronised {}", date_time(at)),
+                None => t!("utilities-not-synchronised"),
+                Some(at) => t!("utilities-last-synchronised", date = date_time(at)),
             };
             let for_click = account.clone();
             account_section = account_section.child(
@@ -1129,7 +1162,10 @@ impl AppView {
                             ),
                         )
                         .child(hint(synced, cx)),
-                    Button::new(("disconnect", index), format!("Disconnect {store}"))
+                    Button::new(
+                        ("disconnect", index),
+                        t!("utilities-disconnect", store = &store),
+                    )
                         .link()
                         .disabled(is_busy)
                         .on_click(cx.listener(move |this, _, window, cx| {
@@ -1152,7 +1188,7 @@ impl AppView {
                 add = add.child(
                     Button::new(
                         SharedString::from(format!("connect-{}", store.as_str())),
-                        format!("Connect {}", store_name(store.as_str())),
+                        t!("utilities-connect", store = store_name(store.as_str())),
                     )
                     .link()
                     .disabled(is_busy)
@@ -1162,33 +1198,37 @@ impl AppView {
                 );
             }
             account_section = account_section
-                .child(kit::field_label("Add a store", cx))
+                .child(kit::field_label(t!("utilities-add-store"), cx))
                 .child(add);
         }
 
         // Providers.
         let mut providers = self
-            .section("Optional data", "Providers", cx)
+            .section(
+                t!("utilities-providers-kicker"),
+                t!("utilities-providers"),
+                cx,
+            )
             .child(
                 self.status_row(
                     div()
                         .flex()
                         .flex_col()
-                        .child(name("IGDB metadata"))
+                        .child(name(&t!("utilities-igdb")))
                         .child(hint(
                             if has_igdb {
-                                "Configured"
+                                t!("utilities-configured")
                             } else {
-                                "Not configured: titles have no cover art"
+                                t!("utilities-igdb-missing")
                             },
                             cx,
                         )),
                     Button::new(
                         "setup-igdb",
                         if has_igdb {
-                            "Reconfigure IGDB"
+                            t!("utilities-igdb-reconfigure")
                         } else {
-                            "Configure IGDB"
+                            t!("utilities-igdb-configure")
                         },
                     )
                     .link()
@@ -1203,21 +1243,21 @@ impl AppView {
                     div()
                         .flex()
                         .flex_col()
-                        .child(name("IsThereAnyDeal prices"))
+                        .child(name(&t!("utilities-itad")))
                         .child(hint(
                             if has_itad {
-                                "Configured"
+                                t!("utilities-configured")
                             } else {
-                                "Not configured: wishlist prices are unavailable"
+                                t!("utilities-itad-missing")
                             },
                             cx,
                         )),
                     Button::new(
                         "setup-itad",
                         if has_itad {
-                            "Reconfigure ITAD"
+                            t!("utilities-itad-reconfigure")
                         } else {
-                            "Configure ITAD"
+                            t!("utilities-itad-configure")
                         },
                     )
                     .link()
@@ -1238,10 +1278,14 @@ impl AppView {
         }
 
         // Connectors.
-        let mut connector_section = self.section("Store health", "Connectors", cx);
+        let mut connector_section = self.section(
+            t!("utilities-connectors-kicker"),
+            t!("utilities-connectors"),
+            cx,
+        );
         if connectors.is_empty() {
             connector_section =
-                connector_section.child(hint("All store connectors are operating normally.", cx));
+                connector_section.child(hint(t!("utilities-connectors-all-normal"), cx));
         }
         for connector in &connectors {
             let store = connector.store;
@@ -1251,9 +1295,9 @@ impl AppView {
                 connector
                     .last_error
                     .clone()
-                    .unwrap_or_else(|| "Operating normally.".to_owned())
+                    .unwrap_or_else(|| t!("utilities-connector-normal"))
             } else {
-                "Switched off. Its library data stays available.".to_owned()
+                t!("utilities-connector-off")
             };
             connector_section = connector_section.child(
                 self.status_row(
@@ -1265,9 +1309,9 @@ impl AppView {
                     Button::new(
                         SharedString::from(format!("connector-{}", store.as_str())),
                         if enabled {
-                            format!("Switch {store_text} off")
+                            t!("utilities-connector-switch-off", store = &store_text)
                         } else {
-                            format!("Switch {store_text} on")
+                            t!("utilities-connector-switch-on", store = &store_text)
                         },
                     )
                     .link()
@@ -1283,21 +1327,17 @@ impl AppView {
 
         // Export.
         let export = self
-            .section("Your copy", "Export library", cx)
-            .child(hint(
-                "Save a complete JSON copy or a CSV with your personal status, rating, and \
-                 notes.",
-                cx,
-            ))
+            .section(t!("utilities-export-kicker"), t!("utilities-export"), cx)
+            .child(hint(t!("utilities-export-hint"), cx))
             .child(
                 kit::row()
                     .child(
                         Button::new(
                             "export-json",
                             if busy == Some(Operation::ExportJson) {
-                                "Exporting JSON…"
+                                t!("utilities-export-json-running")
                             } else {
-                                "Export JSON"
+                                t!("utilities-export-json")
                             },
                         )
                         .disabled(is_busy)
@@ -1309,9 +1349,9 @@ impl AppView {
                         Button::new(
                             "export-csv",
                             if busy == Some(Operation::ExportCsv) {
-                                "Exporting CSV…"
+                                t!("utilities-export-csv-running")
                             } else {
-                                "Export CSV"
+                                t!("utilities-export-csv")
                             },
                         )
                         .disabled(is_busy)
@@ -1335,10 +1375,10 @@ impl AppView {
                             div()
                                 .flex()
                                 .flex_col()
-                                .child(kicker("Maintenance", cx))
-                                .child(kit::title("Utilities", cx)),
+                                .child(kicker(t!("utilities-kicker"), cx))
+                                .child(kit::title(t!("utilities-title"), cx)),
                         )
-                        .child(Button::new("close-utilities", "close").link().on_click(
+                        .child(Button::new("close-utilities", t!("utilities-close")).link().on_click(
                             cx.listener(|this, _, _, cx| {
                                 this.utilities_open = false;
                                 cx.notify();
@@ -1390,16 +1430,14 @@ impl AppView {
         let working = busy == Some(Operation::Luna);
         let country = self.luna_country.read(cx).value().to_string();
         let state = match &luna.settings {
-            None => "Off: switch it on to mark the wished games that Prime already includes on \
-                     Luna"
-                .to_owned(),
+            None => t!("utilities-luna-off-state"),
             Some(settings) => luna_catalogue_label(settings),
         };
 
         let mut actions = kit::row()
             .flex_wrap()
             .justify_end()
-            .child(kit::field_label("Country", cx))
+            .child(kit::field_label(t!("utilities-country"), cx))
             .child(self.luna_country.clone());
         let set_country = |this: &mut Self, cx: &mut Context<Self>| {
             let country = this.luna_country.read(cx).value().to_string();
@@ -1412,9 +1450,9 @@ impl AppView {
                     Button::new(
                         "luna-on",
                         if working {
-                            "Reading Luna…"
+                            t!("utilities-luna-reading")
                         } else {
-                            "Switch Luna on"
+                            t!("utilities-luna-on")
                         },
                     )
                     .disabled(is_busy || country.is_empty())
@@ -1424,7 +1462,7 @@ impl AppView {
             Some(settings) => {
                 if country != settings.country && !country.is_empty() {
                     actions = actions.child(
-                        Button::new("luna-change", format!("Change to {country}"))
+                        Button::new("luna-change", t!("utilities-luna-change", country = &country))
                             .disabled(is_busy)
                             .on_click(cx.listener(move |this, _, _, cx| set_country(this, cx))),
                     );
@@ -1434,9 +1472,9 @@ impl AppView {
                         Button::new(
                             "luna-update",
                             if working {
-                                "Reading Luna…"
+                                t!("utilities-luna-reading")
                             } else {
-                                "Update Luna"
+                                t!("utilities-luna-update")
                             },
                         )
                         .disabled(is_busy)
@@ -1445,7 +1483,7 @@ impl AppView {
                         })),
                     )
                     .child(
-                        Button::new("luna-off", "Switch Luna off")
+                        Button::new("luna-off", t!("utilities-luna-off"))
                             .link()
                             .disabled(is_busy)
                             .on_click(
@@ -1462,10 +1500,7 @@ impl AppView {
                 .gap(E_1)
                 .child(div().font_weight(FontWeight::SEMIBOLD).child("Amazon Luna"))
                 .child(hint(state, cx))
-                .child(hint(
-                    "Only the catalogue included with Prime. Luna needs no account here.",
-                    cx,
-                )),
+                .child(hint(t!("utilities-luna-hint"), cx)),
             actions,
         )
     }
@@ -1488,18 +1523,16 @@ impl AppView {
         let is_busy = busy.is_some();
         let state = match &family.settings {
             Some(settings) => family_label(settings),
-            None if has_steam => "Switched off: switch it on to mark the wished games that your \
-                                  Steam family can lend you"
-                .to_owned(),
-            None => "Connect Steam first: the family is the family of that account".to_owned(),
+            None if has_steam => t!("utilities-family-off-state"),
+            None => t!("utilities-family-needs-steam"),
         };
         let action = match &family.settings {
             None => Button::new(
                 "family-on",
                 if busy == Some(Operation::SteamFamily) {
-                    "Reading the family…"
+                    t!("utilities-family-reading")
                 } else {
-                    "Switch Steam Family on"
+                    t!("utilities-family-on")
                 },
             )
             .disabled(is_busy || !has_steam)
@@ -1507,7 +1540,7 @@ impl AppView {
                 this.data
                     .update(cx, |data, cx| data.enable_steam_family(cx))
             })),
-            Some(_) => Button::new("family-off", "Switch Steam Family off")
+            Some(_) => Button::new("family-off", t!("utilities-family-off"))
                 .link()
                 .disabled(is_busy)
                 .on_click(cx.listener(|this, _, window, cx| this.disable_family(window, cx))),
@@ -1520,16 +1553,10 @@ impl AppView {
                 .child(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child("Steam Family"),
+                        .child(t!("utilities-family")),
                 )
                 .child(hint(state, cx))
-                .child(hint(
-                    "Steam does not accept the API key here, thus it asks you to sign in to the \
-                     Steam store, on the page of Steam. The session stays in this application, \
-                     as in a browser, and only reads your family at each synchronisation. \
-                     Switching it off removes the session.",
-                    cx,
-                )),
+                .child(hint(t!("utilities-family-hint"), cx)),
             action,
         )
     }
@@ -1667,10 +1694,12 @@ impl Render for AppView {
         // Until the first read ends there is nothing to show, and if it failed
         // the user must see why and have a way to try again.
         let Some(info) = info else {
-            let mut page = card(cx).w(px(480.)).child(kit::title("Game library", cx));
+            let mut page = card(cx)
+                .w(px(480.))
+                .child(kit::title(t!("shell-brand"), cx));
             page = match error {
                 Some(error) => page.child(kit::error_text(error, cx)).child(
-                    kit::row().child(Button::new("retry", "Try again").primary().on_click(
+                    kit::row().child(Button::new("retry", t!("shell-retry")).primary().on_click(
                         cx.listener(|this, _, _, cx| {
                             this.data.update(cx, |data, cx| {
                                 data.dismiss(cx);
@@ -1679,7 +1708,7 @@ impl Render for AppView {
                         }),
                     )),
                 ),
-                None => page.child(hint("Opening the library…", cx)),
+                None => page.child(hint(t!("shell-opening-library"), cx)),
             };
             return root.child(self.setup_page(page, cx));
         };
@@ -1700,7 +1729,7 @@ impl Render for AppView {
         // STORES so that a new store does not forget this screen.
         if empty && !self.local_start {
             let mut others = kit::row().flex_wrap().child(
-                Button::new("start-local", "Continue with a manual wishlist")
+                Button::new("start-local", t!("shell-start-local"))
                     .link()
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.local_start = true;
@@ -1711,7 +1740,7 @@ impl Render for AppView {
                 others = others.child(
                     Button::new(
                         SharedString::from(format!("start-{}", store.as_str())),
-                        format!("or start with {}", store_name(store.as_str())),
+                        t!("shell-start-with", store = store_name(store.as_str())),
                     )
                     .link()
                     .on_click(
@@ -1728,7 +1757,7 @@ impl Render for AppView {
                     div()
                         .text_size(T_S)
                         .text_color(theme.colours.text_muted)
-                        .child("Or start with another store"),
+                        .child(t!("shell-start-another")),
                 )
                 .child(others);
             return root.child(
@@ -1773,6 +1802,24 @@ mod tests {
 
     use super::*;
     use crate::ui::testing::{draw, init, wait_until};
+
+    /// The counts of the header select the plural of the language, and the
+    /// element of a tab keeps its name in each language.
+    #[test]
+    fn the_header_counts_take_the_plural_of_the_language() {
+        crate::i18n::set("es-ES");
+        let text = t!(
+            "shell-header-summary-review",
+            games = 1,
+            owned = 1412,
+            wishlist = 2,
+            review = 3
+        );
+        assert_eq!(text, "1 ficha · 1412 copias en propiedad · 2 deseadas · 3 por revisar");
+        assert_eq!(Tab::Ask.label(), "¿Lo tengo?");
+        assert_eq!(Tab::Ask.element_name(), "Do I have it?");
+        crate::i18n::set("en");
+    }
 
     #[gpui::test]
     fn an_empty_library_starts_at_the_steam_setup_and_has_a_way_out(cx: &mut TestAppContext) {

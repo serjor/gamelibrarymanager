@@ -64,7 +64,7 @@ pub async fn export_library_for(
     };
 
     std::fs::write(path, content)
-        .map_err(|error| AppError::Message(format!("could not write the export: {error}")))?;
+        .map_err(|error| AppError::Message(t!("error-export-write", error = error.to_string())))?;
     Ok(())
 }
 

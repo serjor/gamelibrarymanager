@@ -44,6 +44,11 @@ use crate::state::{AppState, credential_key};
 /// The first argument that turns this program into a login window.
 pub const WINDOW_FLAG: &str = "--login-window";
 
+/// The argument before the request that gives the language of the main
+/// window, as `--language=es-ES`. The window process reads no preferences, and
+/// its title and its reasons must be in the language that the user reads.
+pub const LANGUAGE_PREFIX: &str = "--language=";
+
 /// The folder of the web view, inside the data directory.
 pub const WEBVIEW_DIR: &str = "webview";
 
@@ -69,7 +74,8 @@ pub enum WindowRequest {
 }
 
 impl WindowRequest {
-    /// The arguments of the window process, after [`WINDOW_FLAG`].
+    /// The arguments of the request, after [`WINDOW_FLAG`] and the language
+    /// that [`window_args`] puts first.
     ///
     /// The client identifier of a store is public — it is the identifier of
     /// the launcher of the store — thus it can travel as an argument. No
@@ -102,6 +108,26 @@ impl WindowRequest {
             _ => return None,
         };
         Some((request, dir))
+    }
+}
+
+/// The arguments of the window process after [`WINDOW_FLAG`]: the language
+/// of the main window, then the request. A language tag is not a secret.
+pub fn window_args(request: &WindowRequest, webview_dir: &Path, language: &str) -> Vec<String> {
+    std::iter::once(format!("{LANGUAGE_PREFIX}{language}"))
+        .chain(request.args(webview_dir))
+        .collect()
+}
+
+/// The opposite of [`window_args`]: the language, if the arguments give one,
+/// and the arguments of the request.
+pub fn split_language(args: &[String]) -> (Option<&str>, &[String]) {
+    match args.split_first() {
+        Some((first, rest)) => match first.strip_prefix(LANGUAGE_PREFIX) {
+            Some(tag) => (Some(tag), rest),
+            None => (None, args),
+        },
+        None => (None, args),
     }
 }
 
@@ -167,7 +193,7 @@ pub fn parse_outcome(output: &str) -> WindowOutcome {
         .rev()
         .find_map(|line| serde_json::from_str::<WindowOutcome>(line.trim()).ok())
         .unwrap_or_else(|| WindowOutcome::Failed {
-            reason: "the login window stopped and gave no answer".to_owned(),
+            reason: t!("login-no-answer"),
         })
 }
 
@@ -182,25 +208,25 @@ pub async fn open_window(
     cancelled: impl Fn() -> bool,
 ) -> Result<WindowOutcome, AppError> {
     let program = std::env::current_exe().map_err(|e| {
-        AppError::Message(format!("cannot find this program to open the window: {e}"))
+        AppError::Message(t!("login-no-program", error = e.to_string()))
     })?;
     let webview_dir = data_dir.join(WEBVIEW_DIR);
     std::fs::create_dir_all(&webview_dir)
-        .map_err(|e| AppError::Message(format!("cannot make the folder of the web view: {e}")))?;
+        .map_err(|e| AppError::Message(t!("login-no-webview-folder", error = e.to_string())))?;
 
     let mut child = tokio::process::Command::new(program)
         .arg(WINDOW_FLAG)
-        .args(request.args(&webview_dir))
+        .args(window_args(request, &webview_dir, crate::i18n::current()))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
-        .map_err(|e| AppError::Message(format!("could not open the login window: {e}")))?;
+        .map_err(|e| AppError::Message(t!("login-open-failed", error = e.to_string())))?;
 
     let mut stdout = child
         .stdout
         .take()
-        .ok_or_else(|| AppError::Message("the login window has no output".to_owned()))?;
+        .ok_or_else(|| AppError::Message(t!("login-no-output")))?;
     let read = async move {
         let mut text = String::new();
         // An output that is not UTF-8 leaves `text` with what came before, and
@@ -232,17 +258,13 @@ async fn request_code(
 ) -> Result<String, AppError> {
     match open_window(state.data_dir(), &request, || false).await? {
         WindowOutcome::Code { code } => Ok(code),
-        WindowOutcome::Unreadable => Err(AppError::Message(format!(
-            "{store} opened the authorisation page but gave back no code. Try again; if this \
-             occurs again, {store} has changed how it authorises and the connector needs an \
-             update."
+        WindowOutcome::Unreadable => Err(AppError::Message(t!("login-no-code", store = store))),
+        WindowOutcome::Failed { reason } => Err(AppError::Message(t!(
+            "login-store-failed",
+            store = store,
+            reason = reason
         ))),
-        WindowOutcome::Failed { reason } => Err(AppError::Message(format!(
-            "could not open the {store} login: {reason}"
-        ))),
-        _ => Err(AppError::Message(format!(
-            "the {store} login was cancelled"
-        ))),
+        _ => Err(AppError::Message(t!("login-cancelled", store = store))),
     }
 }
 
@@ -293,7 +315,7 @@ async fn connect_with_code(
     let connector = state
         .connectors
         .get(&store)
-        .ok_or_else(|| AppError::Message(format!("there is no {name} connector")))?;
+        .ok_or_else(|| AppError::Message(t!("error-no-connector", store = name)))?;
     let session = connector
         .authenticate(&AuthContext::AuthCode { code, client })
         .await?;
@@ -368,25 +390,15 @@ pub fn token_from_outcome(outcome: WindowOutcome) -> Result<Option<StoreToken>, 
             expires_at,
         })),
         WindowOutcome::Closed => Ok(None),
-        WindowOutcome::SignedOut => Err(AppError::Message(
-            "the Steam store session expired: press Synchronise in Utilities to sign in again"
-                .to_owned(),
-        )),
-        WindowOutcome::TimedOut => Err(AppError::Message(
-            "the Steam store did not answer in 30 seconds: the family was not updated".to_owned(),
-        )),
-        WindowOutcome::Cancelled => Err(AppError::Message(
-            "the synchronisation was cancelled before the family".to_owned(),
-        )),
-        WindowOutcome::Failed { reason } => Err(AppError::Message(format!(
-            "could not open the Steam store: {reason}"
+        WindowOutcome::SignedOut => Err(AppError::Message(t!("login-steam-signed-out"))),
+        WindowOutcome::TimedOut => Err(AppError::Message(t!("login-steam-timed-out"))),
+        WindowOutcome::Cancelled => Err(AppError::Message(t!("login-steam-cancelled"))),
+        WindowOutcome::Failed { reason } => Err(AppError::Message(t!(
+            "login-steam-failed",
+            reason = reason
         ))),
         WindowOutcome::Unreadable | WindowOutcome::Code { .. } | WindowOutcome::Forgotten => {
-            Err(AppError::Message(
-                "Steam opened the page of the store token but gave back no token. Try again; if \
-                 this occurs again, Steam has changed the page and the family needs an update."
-                    .to_owned(),
-            ))
+            Err(AppError::Message(t!("login-steam-no-token")))
         }
     }
 }
@@ -443,11 +455,13 @@ pub async fn forget_steam_session(state: &AppState) -> Result<(), AppError> {
     }
     match open_window(state.data_dir(), &WindowRequest::ForgetSteam, || false).await? {
         WindowOutcome::Forgotten => Ok(()),
-        WindowOutcome::Failed { reason } => Err(AppError::Message(format!(
-            "could not remove the session of Steam: {reason}"
+        WindowOutcome::Failed { reason } => Err(AppError::Message(t!(
+            "login-forget-failed",
+            reason = reason
         ))),
-        other => Err(AppError::Message(format!(
-            "could not remove the session of Steam: the window answered {other:?}"
+        other => Err(AppError::Message(t!(
+            "login-forget-unexpected",
+            answer = format!("{other:?}")
         ))),
     }
 }
@@ -476,6 +490,26 @@ mod tests {
                 Some((request, dir.to_path_buf()))
             );
         }
+    }
+
+    #[test]
+    fn the_language_goes_first_and_comes_back() {
+        let dir = Path::new("/data/webview");
+        let request = WindowRequest::Gog {
+            client_id: "467".to_owned(),
+        };
+        let args = window_args(&request, dir, "es-ES");
+        assert_eq!(args, ["--language=es-ES", "gog", "/data/webview", "467"]);
+        let (language, rest) = split_language(&args);
+        assert_eq!(language, Some("es-ES"));
+        assert_eq!(
+            WindowRequest::parse(rest),
+            Some((request, dir.to_path_buf()))
+        );
+
+        // With no language, the arguments are the request as they are.
+        let plain = WindowRequest::SteamToken.args(dir);
+        assert_eq!(split_language(&plain), (None, plain.as_slice()));
     }
 
     #[test]

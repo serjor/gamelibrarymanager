@@ -1,34 +1,44 @@
 //! One error type towards the interface. The messages are made to be read on
 //! the screen, not to debug.
+//!
+//! The messages of this crate come from the catalogue, in the active
+//! language. An error of a different crate (`crates/*`) is forwarded as it
+//! comes: it is technical text of a different layer.
+
+use std::fmt;
 
 use serde::{Serialize, Serializer};
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
-    #[error("{0}")]
+    /// A message that is already in words for the screen.
     Message(String),
-    #[error("there are no credentials kept for this account: connect it again")]
     MissingCredential,
-    #[error(transparent)]
     Storage(#[from] storage::StorageError),
-    #[error(transparent)]
     Secrets(#[from] secrets::SecretsError),
-    #[error(transparent)]
     Connector(#[from] domain::ConnectorError),
-    #[error(transparent)]
     Metadata(#[from] metadata::MetadataError),
-    #[error(
-        "the IGDB credentials are absent: without them there is no metadata and there are no unified records"
-    )]
     MissingIgdbCredentials,
-    #[error("the ITAD key is absent: without it there are no prices of the wished-for games")]
     MissingItadCredentials,
-    #[error("unreadable internal data: {0}")]
     Serde(#[from] serde_json::Error),
-    #[error(
-        "another long operation is in progress: wait for it to end, or cancel it, and try again"
-    )]
     Busy,
+}
+
+impl fmt::Display for AppError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Message(message) => f.write_str(message),
+            Self::MissingCredential => f.write_str(&t!("error-missing-credential")),
+            Self::Storage(error) => fmt::Display::fmt(error, f),
+            Self::Secrets(error) => fmt::Display::fmt(error, f),
+            Self::Connector(error) => fmt::Display::fmt(error, f),
+            Self::Metadata(error) => fmt::Display::fmt(error, f),
+            Self::MissingIgdbCredentials => f.write_str(&t!("error-missing-igdb")),
+            Self::MissingItadCredentials => f.write_str(&t!("error-missing-itad")),
+            Self::Serde(error) => f.write_str(&t!("error-unreadable-data", error = error.to_string())),
+            Self::Busy => f.write_str(&t!("error-busy")),
+        }
+    }
 }
 
 // A report that is written out carries the error as its message and nothing

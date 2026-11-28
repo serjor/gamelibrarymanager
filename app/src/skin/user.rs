@@ -50,7 +50,7 @@ pub fn load_user_skins(files: &UserSkins) -> UserSkinSet {
             refuse(
                 file.error
                     .clone()
-                    .unwrap_or_else(|| "it was not read".to_string()),
+                    .unwrap_or_else(|| t!("skin-file-not-read")),
             );
             continue;
         };
@@ -59,10 +59,7 @@ pub fn load_user_skins(files: &UserSkins) -> UserSkinSet {
             // The selector would show two skins that the user cannot tell
             // apart, and the included one is the one that the name promises.
             Ok((skin, _)) if included_skins().iter().any(|known| known.id == skin.id) => {
-                refuse(format!(
-                    "the id \"{}\" is the id of an included skin: give it a different id",
-                    skin.id
-                ));
+                refuse(t!("skin-included-id", id = &skin.id));
             }
             Ok((skin, notes)) => {
                 warnings.extend(notes.into_iter().map(|message| SkinNotice {
@@ -88,7 +85,7 @@ pub fn load_user_skins(files: &UserSkins) -> UserSkinSet {
         warnings.retain(|warning| warning.file != file);
         refused.push(SkinNotice {
             file: file.to_string(),
-            message: format!("the id \"{}\" is in more than one file", skin.id),
+            message: t!("skin-duplicate-id", id = &skin.id),
         });
     }
 
@@ -182,10 +179,7 @@ pub fn theme_for(skin: Option<&Skin>, mode: Mode) -> Theme {
 /// the key stays in the preferences, Default is applied, and this says why.
 pub fn missing_skin_notice(key: &SkinKey, user: &UserSkinSet) -> Option<String> {
     match key {
-        SkinKey::User(id) if resolve(key, user).is_none() => Some(format!(
-            "The skin \"{id}\" is not in the skins folder or is not valid. \
-             Default is applied until it comes back."
-        )),
+        SkinKey::User(id) if resolve(key, user).is_none() => Some(t!("skin-missing", id = id)),
         _ => None,
     }
 }
@@ -209,7 +203,7 @@ pub struct SkinChoices {
 pub fn skin_choices(user: &UserSkinSet) -> SkinChoices {
     let default = SkinChoice {
         key: SkinKey::Default,
-        name: "Default".to_string(),
+        name: t!("skin-default-name"),
     };
     SkinChoices {
         included: std::iter::once(default)

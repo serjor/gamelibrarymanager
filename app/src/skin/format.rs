@@ -186,22 +186,23 @@ fn read_colours(
     warnings: &mut Vec<String>,
 ) -> Result<PartialColours, String> {
     let Value::Object(block) = block else {
-        return Err(format!("{mode} must be an object"));
+        return Err(t!("skin-mode-not-object", mode = mode));
     };
     let mut colours = PartialColours::default();
     for (key, value) in block {
         let Some(token) = token_name(key) else {
-            warnings.push(format!(
-                "{mode}.{key} is not a token of this version, and it is ignored"
-            ));
+            warnings.push(t!("skin-unknown-token", mode = mode, key = key));
             continue;
         };
         let Value::String(text) = value else {
-            return Err(format!("{mode}.{key} must be a string"));
+            return Err(t!("skin-colour-not-string", mode = mode, key = key));
         };
         let Some(colour) = parse_colour(text) else {
-            return Err(format!(
-                "{mode}.{key}: \"{text}\" is not a #rrggbb or #rrggbbaa colour"
+            return Err(t!(
+                "skin-bad-colour",
+                mode = mode,
+                key = key,
+                value = text
             ));
         };
         colours.insert(token, colour);
@@ -215,14 +216,14 @@ fn read_label(data: &Map<String, Value>, field: &str) -> Result<Option<String>, 
     };
     let text = match value {
         Value::String(text) if !text.trim().is_empty() => text.trim(),
-        _ => return Err(format!("{field} must be a text")),
+        _ => return Err(t!("skin-field-not-text", field = field)),
     };
     if text.chars().count() > MAX_LABEL {
-        return Err(format!("{field} has more than {MAX_LABEL} characters"));
+        return Err(t!("skin-field-too-long", field = field, max = MAX_LABEL));
     }
     // The selector shows the label on one line.
     if text.chars().any(char::is_control) {
-        return Err(format!("{field} must be one line of text"));
+        return Err(t!("skin-field-not-one-line", field = field));
     }
     Ok(Some(text.to_string()))
 }
@@ -233,7 +234,7 @@ fn read_fonts(value: Option<&Value>, warnings: &mut Vec<String>) -> Result<SkinF
         return Ok(fonts);
     };
     let Value::Object(block) = value else {
-        return Err("fonts must be an object".to_string());
+        return Err(t!("skin-fonts-not-object"));
     };
     for (slot, family) in block {
         let target = match slot.as_str() {
@@ -241,9 +242,7 @@ fn read_fonts(value: Option<&Value>, warnings: &mut Vec<String>) -> Result<SkinF
             "display" => &mut fonts.display,
             "mono" => &mut fonts.mono,
             _ => {
-                warnings.push(format!(
-                    "fonts.{slot} is not a font slot, and it is ignored"
-                ));
+                warnings.push(t!("skin-unknown-font-slot", slot = slot));
                 continue;
             }
         };
@@ -252,14 +251,18 @@ fn read_fonts(value: Option<&Value>, warnings: &mut Vec<String>) -> Result<SkinF
             Value::String(name) => match FAMILIES.iter().find(|bundled| *bundled == name) {
                 Some(bundled) => Some(*bundled),
                 None => {
-                    return Err(format!(
-                        "fonts.{slot}: \"{name}\" is not a bundled font family"
+                    return Err(t!(
+                        "skin-font-not-bundled",
+                        slot = slot,
+                        value = format!("\"{name}\"")
                     ));
                 }
             },
             other => {
-                return Err(format!(
-                    "fonts.{slot}: {other} is not a bundled font family"
+                return Err(t!(
+                    "skin-font-not-bundled",
+                    slot = slot,
+                    value = other.to_string()
                 ));
             }
         };
@@ -273,7 +276,7 @@ fn read_radius(value: Option<&Value>, warnings: &mut Vec<String>) -> Result<Skin
         return Ok(radius);
     };
     let Value::Object(block) = value else {
-        return Err("radius must be an object".to_string());
+        return Err(t!("skin-radius-not-object"));
     };
     for (size, amount) in block {
         let target = match size.as_str() {
@@ -281,18 +284,24 @@ fn read_radius(value: Option<&Value>, warnings: &mut Vec<String>) -> Result<Skin
             "m" => &mut radius.m,
             "l" => &mut radius.l,
             _ => {
-                warnings.push(format!("radius.{size} is not a corner, and it is ignored"));
+                warnings.push(t!("skin-unknown-corner", size = size));
                 continue;
             }
         };
         let Some(pixels) = amount.as_f64() else {
-            return Err(format!(
-                "radius.{size}: {amount} is not a number of pixels, with no unit"
+            return Err(t!(
+                "skin-radius-not-number",
+                size = size,
+                value = amount.to_string()
             ));
         };
         if !(f64::from(RADIUS_MIN)..=f64::from(RADIUS_MAX)).contains(&pixels) {
-            return Err(format!(
-                "radius.{size}: {amount} is outside {RADIUS_MIN}–{RADIUS_MAX}"
+            return Err(t!(
+                "skin-radius-outside",
+                size = size,
+                value = amount.to_string(),
+                min = RADIUS_MIN.to_string(),
+                max = RADIUS_MAX.to_string()
             ));
         }
         *target = Some(pixels as f32);
@@ -315,43 +324,39 @@ fn is_id(id: &str) -> bool {
 /// values of the skin on the values of the Default skin.
 pub fn validate_skin(text: &str) -> Result<(Skin, Vec<String>), String> {
     if text.len() as u64 > MAX_SKIN_BYTES {
-        return Err(format!("it has more than {} KB", MAX_SKIN_BYTES / 1024));
+        return Err(t!("skin-file-too-large", size = MAX_SKIN_BYTES / 1024));
     }
     let Ok(data) = serde_json::from_str::<Value>(text) else {
-        return Err("the file is not JSON".to_string());
+        return Err(t!("skin-not-json"));
     };
     let Value::Object(data) = data else {
-        return Err("the file is not a JSON object".to_string());
+        return Err(t!("skin-not-object"));
     };
     match data.get("format") {
         Some(format) if format.as_u64() == Some(SKIN_FORMAT) => {}
         Some(format) if format.as_u64() == Some(1) => {
-            return Err(format!(
-                "format 1 is the format of an older version, and the format changed: \
-                 write the skin again in format {SKIN_FORMAT}. SKINS.md says how"
-            ));
+            return Err(t!("skin-format-old", format = SKIN_FORMAT));
         }
         format => {
-            return Err(format!(
-                "format {} is not supported: this version reads format {SKIN_FORMAT}. \
-                 See SKINS.md",
-                format.unwrap_or(&Value::Null)
+            return Err(t!(
+                "skin-format-unsupported",
+                found = format.unwrap_or(&Value::Null).to_string(),
+                format = SKIN_FORMAT
             ));
         }
     }
     let id = match data.get("id") {
         Some(Value::String(id)) if is_id(id) => id.clone(),
-        _ => return Err("id must be 1 to 40 characters: a–z, 0–9 and -".to_string()),
+        _ => return Err(t!("skin-bad-id")),
     };
-    let name = read_label(&data, "name")?.ok_or("name must be a text")?;
+    let name = read_label(&data, "name")?
+        .ok_or_else(|| t!("skin-field-not-text", field = "name"))?;
     let author = read_label(&data, "author")?;
 
     let mut warnings = Vec::new();
     for key in data.keys() {
         if !TOP_LEVEL.contains(&key.as_str()) {
-            warnings.push(format!(
-                "{key} is not a field of format {SKIN_FORMAT}, and it is ignored"
-            ));
+            warnings.push(t!("skin-unknown-field", key = key, format = SKIN_FORMAT));
         }
     }
 
@@ -361,7 +366,7 @@ pub fn validate_skin(text: &str) -> Result<(Skin, Vec<String>), String> {
     let mut read_mode = |mode: Mode, name: &str| -> Result<PartialColours, String> {
         let block = data
             .get(name)
-            .ok_or_else(|| format!("{name} is missing: a skin defines the two modes"))?;
+            .ok_or_else(|| t!("skin-mode-missing", mode = name))?;
         let colours = read_colours(block, name, &mut warnings)?;
         let mut complete = Theme::standard(mode).colours;
         colours.overlay(&mut complete);

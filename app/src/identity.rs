@@ -119,7 +119,7 @@ pub async fn resolve(
 
     progress.report(SyncProgress {
         store: "igdb".to_owned(),
-        stage: "joining identifiers",
+        stage: t!("shell-stage-joining"),
         done: 0,
         total,
     });
@@ -145,7 +145,7 @@ pub async fn resolve(
         }
         progress.report(SyncProgress {
             store: entry.store.as_str().to_owned(),
-            stage: "matching",
+            stage: t!("shell-stage-matching"),
             done: index,
             total,
         });
@@ -263,7 +263,7 @@ async fn family_identities(
     }
     progress.report(SyncProgress {
         store: "igdb".to_owned(),
-        stage: "steam family",
+        stage: t!("shell-stage-steam-family"),
         done: 0,
         total: missing.len(),
     });
@@ -309,7 +309,7 @@ async fn times_to_beat(
         }
         progress.report(SyncProgress {
             store: "igdb".to_owned(),
-            stage: "time to beat",
+            stage: t!("shell-stage-time-to-beat"),
             done: report.timed,
             total,
         });
@@ -373,7 +373,7 @@ pub async fn resolve_local(
         }
         progress.report(SyncProgress {
             store: entry.store.as_str().to_owned(),
-            stage: "grouping by title",
+            stage: t!("shell-stage-grouping"),
             done: index,
             total,
         });
