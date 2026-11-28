@@ -14,8 +14,9 @@ use crate::sync::{SyncProgress, SyncReport};
 
 /// What the strip says about a pass that the user stopped, when the caller
 /// gives no other text.
-pub const PASS_STOPPED: &str =
-    "The pass stopped. Work made to that point is kept; run it again to continue.";
+pub fn pass_stopped() -> String {
+    t!("common-activity-pass-stopped")
+}
 
 /// What the strip knows.
 #[derive(Debug, Clone, Copy, Default)]
@@ -68,12 +69,14 @@ impl ActivityState {
 pub struct OperationLine {
     pub label: String,
     /// `None` while the operation gives no total: the strip then says
-    /// [`WORKING`].
+    /// [`working`].
     pub progress: Option<ProgressLine>,
 }
 
 /// What the strip says while an operation gives no total.
-pub const WORKING: &str = "Working…";
+pub fn working() -> String {
+    t!("common-activity-working")
+}
 
 /// The progress of an operation that has a total.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,7 +93,7 @@ pub struct ProgressLine {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReportLine {
     pub warnings: bool,
-    pub heading: &'static str,
+    pub heading: String,
     pub summary: String,
     /// The notice about the copies with no record. The strip shows the
     /// "Match" button beside it.
@@ -156,10 +159,10 @@ pub fn activity(
         || !skipped.is_empty()
         || family_skipped.is_some()
         || !input.provider_problems.is_empty();
-    let pass_stopped = input.stopped_pass.or_else(|| {
+    let pass_stopped = input.stopped_pass.map(str::to_owned).or_else(|| {
         report
             .is_some_and(|report| report.cancelled)
-            .then_some(PASS_STOPPED)
+            .then(pass_stopped)
     });
     let idle = input.operation.is_none();
 
@@ -200,18 +203,18 @@ pub fn activity(
         can_cancel: input.operation.is_some_and(can_cancel),
         can_dismiss,
         operation: input.operation.map(|operation| OperationLine {
-            label: operation_label(operation).to_owned(),
+            label: operation_label(operation),
             progress: input.progress.and_then(progress_line),
         }),
-        pass_stopped: pass_stopped.filter(|_| idle).map(str::to_owned),
+        pass_stopped: pass_stopped.filter(|_| idle),
         report: report
             .filter(|report| !report.cancelled && idle)
             .map(|report| ReportLine {
                 warnings: has_warnings,
                 heading: if has_warnings {
-                    "Synchronisation completed with warnings"
+                    t!("common-activity-sync-warnings")
                 } else {
-                    "Synchronisation complete"
+                    t!("common-activity-sync-complete")
                 },
                 summary: report_summary(report),
                 unmatched: (input.unmatched > 0).then(|| unmatched_notice(input.unmatched)),
@@ -219,50 +222,50 @@ pub fn activity(
         error: input.error.map(str::to_owned),
         failures: failures
             .iter()
-            .map(|failure| format!("{}: {}", failure.store, failure.reason))
-            .collect(),
-        skipped: skipped
-            .iter()
-            .map(|store| {
-                format!(
-                    "{} was skipped because its connector is switched off.",
-                    store_name(store)
+            .map(|failure| {
+                t!(
+                    "common-activity-failure",
+                    store = &failure.store,
+                    reason = &failure.reason
                 )
             })
             .collect(),
-        family_skipped: family_skipped.map(|reason| {
-            format!(
-                "Steam Family was not updated: {reason}. Its marks are the marks of the last read."
-            )
-        }),
+        skipped: skipped
+            .iter()
+            .map(|store| t!("common-activity-skipped", store = store_name(store)))
+            .collect(),
+        family_skipped: family_skipped
+            .map(|reason| t!("common-activity-family-skipped", reason = reason)),
         provider_problems: input
             .provider_problems
             .iter()
             .map(|connector| provider_problem(connector, store_name))
             .collect(),
-        exported: input.exported_path.map(|path| format!("Written to {path}")),
+        exported: input
+            .exported_path
+            .map(|path| t!("common-activity-exported", path = path)),
         started_by_itself: input
             .started_by_itself
             .filter(|_| !idle)
-            .map(|reason| format!("Started by itself: {reason}")),
+            .map(|reason| t!("common-activity-started-by-itself", reason = reason)),
     })
 }
 
 /// The name of an operation while it runs. An operation that this list does
 /// not know shows its key: a strip with no text would hide that the
 /// application is busy.
-pub fn operation_label(operation: &str) -> &str {
+pub fn operation_label(operation: &str) -> String {
     match operation {
-        "sync" => "Synchronising",
-        "identity" => "Matching",
-        "prices" => "Updating prices",
-        "luna" => "Reading the Luna catalogue",
-        "steam-family" => "Reading the Steam family",
-        "disconnect" => "Disconnecting",
-        "connector" => "Updating connector",
-        "export-json" => "Exporting JSON",
-        "export-csv" => "Exporting CSV",
-        other => other,
+        "sync" => t!("common-operation-sync"),
+        "identity" => t!("common-operation-identity"),
+        "prices" => t!("common-operation-prices"),
+        "luna" => t!("common-operation-luna"),
+        "steam-family" => t!("common-operation-steam-family"),
+        "disconnect" => t!("common-operation-disconnect"),
+        "connector" => t!("common-operation-connector"),
+        "export-json" => t!("common-operation-export-json"),
+        "export-csv" => t!("common-operation-export-csv"),
+        other => other.to_owned(),
     }
 }
 
@@ -283,25 +286,30 @@ pub fn progress_line(progress: &SyncProgress) -> Option<ProgressLine> {
         done: progress.done,
         total: progress.total,
         percent,
-        label: format!(
-            "{} · {} of {} ({percent}%)",
-            progress.stage, progress.done, progress.total
+        label: t!(
+            "common-activity-progress",
+            stage = &progress.stage,
+            done = progress.done,
+            total = progress.total,
+            percent = percent
         ),
     })
 }
 
 /// One sentence with what a synchronisation wrote.
+///
+/// One message holds all of the sentence, thus a translation can put the
+/// parts in its own order: `removed` is zero when the pass removed nothing,
+/// and `family` selects the part of the Steam family.
 pub fn report_summary(report: &SyncReport) -> String {
-    let removed = if report.removed > 0 {
-        format!("; removed {} copies", report.removed)
-    } else {
-        String::new()
-    };
-    format!(
-        "Synchronised {} owned copies and {} wished-for copies{removed}{}.",
-        report.owned,
-        report.wishlist,
-        family_summary(report.family.as_ref())
+    let (family, games) = family_summary(report.family.as_ref());
+    t!(
+        "common-activity-sync-summary",
+        owned = report.owned,
+        wishlist = report.wishlist,
+        removed = report.removed,
+        family = family,
+        games = games
     )
 }
 
@@ -310,25 +318,17 @@ pub fn report_summary(report: &SyncReport) -> String {
 /// matching runs after each synchronisation; when it does not run to the end,
 /// this notice says why a wish that the store has is not on screen.
 pub fn unmatched_notice(count: u64) -> String {
-    if count == 1 {
-        "1 new copy has no record yet, and the library does not show it until you match it."
-            .to_owned()
-    } else {
-        format!(
-            "{count} new copies have no record yet, and the library does not show them until \
-             you match them."
-        )
-    }
+    t!("common-activity-unmatched", count = count)
 }
 
-/// The part of the summary that the stage of the family gives, when it ended.
-pub fn family_summary(family: Option<&FamilyOutcome>) -> String {
+/// What the stage of the family gives to the summary, when it ended: the key
+/// that the message `common-activity-sync-summary` selects on, and the games
+/// that the family can lend.
+pub fn family_summary(family: Option<&FamilyOutcome>) -> (&'static str, usize) {
     match family {
-        Some(FamilyOutcome::Updated { games }) => {
-            format!("; your Steam family can lend {games} games")
-        }
-        Some(FamilyOutcome::NotMember) => "; Steam says that you are in no family".to_owned(),
-        Some(FamilyOutcome::Skipped { .. }) | None => String::new(),
+        Some(FamilyOutcome::Updated { games }) => ("lends", *games),
+        Some(FamilyOutcome::NotMember) => ("no-family", 0),
+        Some(FamilyOutcome::Skipped { .. }) | None => ("none", 0),
     }
 }
 
@@ -337,13 +337,13 @@ fn provider_problem(
     store_name: &dyn Fn(&str) -> String,
 ) -> ProviderProblem {
     let text = if connector.enabled {
-        format!(
-            "could not synchronise: {}",
-            connector.last_error.as_deref().unwrap_or("unknown error")
-        )
+        let error = match connector.last_error.as_deref() {
+            Some(error) => error.to_owned(),
+            None => t!("common-activity-unknown-error"),
+        };
+        t!("common-activity-store-failed", error = error)
     } else {
-        "is switched off: it does not synchronise, and the data that it gave stays in the library."
-            .to_owned()
+        t!("common-activity-store-off")
     };
     ProviderProblem {
         store: store_name(connector.store.as_str()),
@@ -365,7 +365,7 @@ mod tests {
     fn progress() -> SyncProgress {
         SyncProgress {
             store: "steam".to_owned(),
-            stage: "Reading library",
+            stage: "Reading library".to_owned(),
             done: 4,
             total: 10,
         }
@@ -578,7 +578,7 @@ mod tests {
         )
         .expect("there is activity");
 
-        assert_eq!(shown.pass_stopped.as_deref(), Some(PASS_STOPPED));
+        assert_eq!(shown.pass_stopped, Some(pass_stopped()));
     }
 
     #[test]
@@ -660,6 +660,29 @@ mod tests {
     #[test]
     fn the_notice_about_one_copy_is_in_the_singular() {
         assert!(unmatched_notice(1).starts_with("1 new copy has no record yet"));
+    }
+
+    #[test]
+    fn the_summary_is_one_sentence_in_spanish_too() {
+        crate::i18n::set("es-ES");
+        let summary = report_summary(&SyncReport {
+            owned: 4,
+            wishlist: 2,
+            removed: 1,
+            family: Some(FamilyOutcome::Updated { games: 1 }),
+            ..SyncReport::default()
+        });
+        let plain = report_summary(&SyncReport::default());
+        crate::i18n::set("en");
+        assert_eq!(
+            summary,
+            "Sincronizado: 4 en propiedad y 2 en la lista de deseos; eliminada 1 copia; tu \
+             familia de Steam puede prestar 1 juego."
+        );
+        assert_eq!(
+            plain,
+            "Sincronizado: 0 en propiedad y 0 en la lista de deseos."
+        );
     }
 
     #[test]

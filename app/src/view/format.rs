@@ -66,11 +66,11 @@ pub fn grouped(count: i64) -> String {
 /// text gives the nearest whole hour.
 pub fn hours(minutes: i64) -> String {
     if minutes <= 0 {
-        "not played".to_owned()
+        t!("common-not-played")
     } else if minutes < 60 {
-        format!("{minutes} min")
+        t!("common-duration-minutes", minutes = minutes)
     } else {
-        format!("{} h", (minutes + 30) / 60)
+        t!("common-duration-hours", hours = (minutes + 30) / 60)
     }
 }
 

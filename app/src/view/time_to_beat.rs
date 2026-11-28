@@ -2,19 +2,23 @@
 
 use domain::TimeToBeat;
 
-use super::format::grouped;
-
 /// The names of the three durations, in the order in which a player reads
 /// them, with the names that HowLongToBeat made common. IGDB calls them
 /// `hastily`, `normally` and `completely`, which says less to a person who
 /// wants to know whether a game fits in a weekend.
-pub const DURATION_LABELS: [&str; 3] = ["Main story", "Main + extras", "Completionist"];
+pub fn duration_labels() -> [String; 3] {
+    [
+        t!("common-ttb-main-story"),
+        t!("common-ttb-main-extras"),
+        t!("common-ttb-completionist"),
+    ]
+}
 
 /// The three durations of a game with their names, in the order of
-/// [`DURATION_LABELS`]. A duration is in seconds, and `None` when no player
+/// [`duration_labels`]. A duration is in seconds, and `None` when no player
 /// reported it.
-pub fn durations(time: &TimeToBeat) -> [(&'static str, Option<i64>); 3] {
-    let [hastily, normally, completely] = DURATION_LABELS;
+pub fn durations(time: &TimeToBeat) -> [(String, Option<i64>); 3] {
+    let [hastily, normally, completely] = duration_labels();
     [
         (hastily, time.hastily),
         (normally, time.normally),
@@ -34,14 +38,14 @@ pub fn format_duration(seconds: Option<i64>) -> String {
     // To the nearest unit, and the half goes up.
     let minutes = seconds.saturating_add(30) / 60;
     if minutes < 60 {
-        return format!("{} min", minutes.max(1));
+        return t!("common-duration-minutes", minutes = minutes.max(1));
     }
     let halves = (minutes + 15) / 30;
     let whole = halves / 2;
     if halves % 2 == 0 {
-        format!("{whole} h")
+        t!("common-duration-hours", hours = whole)
     } else {
-        format!("{whole}½ h")
+        t!("common-duration-hours-and-a-half", hours = whole)
     }
 }
 
@@ -49,17 +53,9 @@ pub fn format_duration(seconds: Option<i64>) -> String {
 /// matters.
 pub fn submissions_label(time: &TimeToBeat) -> String {
     if time.submissions <= 0 {
-        return "Estimate from IGDB".to_owned();
+        return t!("common-ttb-estimate");
     }
-    let players = if time.submissions == 1 {
-        "player"
-    } else {
-        "players"
-    };
-    format!(
-        "Estimate from IGDB · {} {players}",
-        grouped(time.submissions)
-    )
+    t!("common-ttb-estimate-players", count = time.submissions)
 }
 
 #[cfg(test)]
@@ -112,9 +108,9 @@ mod tests {
         assert_eq!(
             durations(&time),
             [
-                ("Main story", Some(3600)),
-                ("Main + extras", None),
-                ("Completionist", Some(7200)),
+                ("Main story".to_owned(), Some(3600)),
+                ("Main + extras".to_owned(), None),
+                ("Completionist".to_owned(), Some(7200)),
             ]
         );
     }
