@@ -47,7 +47,15 @@ jobs:
       # The configuration is in `app/Cargo.toml`, under
       # `[package.metadata.packager]`.
       - name: Make the installers
+        if: matrix.os != 'windows-latest'
         run: cargo packager --release -p gamelibrarymanager
+      # On Windows, cargo-packager makes only the NSIS installer by default.
+      # The `.msi` (WiX) must be asked for. It is asked for here and not in
+      # `app/Cargo.toml`, because `formats` there applies to each system with
+      # no filter, and Linux and macOS cannot make an `.msi`.
+      - name: Make the installers (NSIS and MSI)
+        if: matrix.os == 'windows-latest'
+        run: cargo packager --release -p gamelibrarymanager --formats nsis,wix
       - name: Upload the installers to a draft release
         shell: bash
         env:
@@ -66,23 +74,24 @@ jobs:
           fi
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
 
-  # A release that has no Windows installer or no AppImage is not complete. The
-  # matrix does not stop the other systems when one fails (fail-fast: false), so
-  # this job examines the result and fails if one of the two is missing. A
-  # complete release is published here; an incomplete one stays a draft.
+  # A release that has no Windows installer, no `.msi` or no AppImage is not
+  # complete. The matrix does not stop the other systems when one fails
+  # (fail-fast: false), so this job examines the result and fails if one of the
+  # three is missing. A complete release is published here; an incomplete one
+  # stays a draft.
   assets:
     needs: release
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
-      - name: The release has the Windows installer and the AppImage
+      - name: The release has the Windows installers and the AppImage
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
           echo "$assets"
           missing=0
-          for pattern in '_x64-setup\.exe$' '\.AppImage$'; do
+          for pattern in '_x64-setup\.exe$' '\.msi$' '\.AppImage$'; do
             if ! grep -qE "$pattern" <<< "$assets"; then
               echo "::error::The release $TAG has no file that matches $pattern"
               missing=1
