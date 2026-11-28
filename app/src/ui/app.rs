@@ -16,6 +16,7 @@ use gpui::{
 use crate::commands::export::ExportFormat;
 use crate::commands::luna::LunaView;
 use crate::commands::{AccountView, skins};
+use crate::i18n::{self, LanguagePreference};
 use crate::login::SteamFamilyView;
 use crate::skin::{
     Preferences, SkinKey, SkinNotice, ThemePreference, UserSkinSet, load_user_skins,
@@ -26,6 +27,7 @@ use crate::ui::data::{Data, Operation, seconds_now, store_name};
 use crate::ui::kit::{
     self, Button, Select, SelectEvent, SelectOption, card, heading, hint, kicker, modal,
 };
+use crate::ui::language::{self, ActiveLanguage};
 use crate::ui::screens::ask::{AskEvent, AskScreen};
 use crate::ui::screens::library::LibraryScreen;
 use crate::ui::screens::review::ReviewScreen;
@@ -104,6 +106,7 @@ pub struct AppView {
     skin_notice: Option<String>,
     theme_select: Entity<Select>,
     skin_select: Entity<Select>,
+    language_select: Entity<Select>,
     luna_country: Entity<Select>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -116,6 +119,9 @@ impl AppView {
 
         let data_dir = Backend::state(cx).data_dir().to_path_buf();
         let preferences = Preferences::load(&data_dir);
+        // Before the screens: a screen writes some of its text when it is
+        // made.
+        language::apply(&preferences.language, cx);
 
         let ask = cx.new(|cx| AskScreen::new(data.clone(), window, cx));
         let library = cx.new(|cx| LibraryScreen::new(data.clone(), window, cx));
@@ -124,19 +130,10 @@ impl AppView {
         let first_setup = cx.new(|cx| SetupScreen::new(SetupTarget::Steam, false, window, cx));
         let unlock = cx.new(|cx| UnlockScreen::new(window, cx));
 
-        let theme_select = cx.new(|_| {
-            Select::new(
-                [
-                    ThemePreference::Light,
-                    ThemePreference::Dark,
-                    ThemePreference::System,
-                ]
-                .into_iter()
-                .map(|preference| SelectOption::new(theme_key(preference), preference.label()))
-                .collect(),
-                theme_key(preferences.theme),
-            )
-            .named("theme")
+        let theme_select =
+            cx.new(|_| Select::new(theme_options(), theme_key(preferences.theme)).named("theme"));
+        let language_select = cx.new(|_| {
+            Select::new(language_options(), preferences.language.key().to_owned()).named("language")
         });
         let skin_select =
             cx.new(|_| Select::new(Vec::new(), preferences.skin.clone()).named("skin"));
@@ -197,6 +194,14 @@ impl AppView {
                     this.apply_theme(window, cx);
                 }
             }),
+            cx.subscribe(&language_select, |this, _, event, cx| {
+                let SelectEvent::Changed(value) = event;
+                this.preferences.language = LanguagePreference::parse(value);
+                this.save_preferences(cx);
+                language::apply(&this.preferences.language, cx);
+            }),
+            // The text that the selectors keep, in the new language.
+            cx.observe_global::<ActiveLanguage>(|this, cx| this.relabel(cx)),
             cx.subscribe(&luna_country, |_, _, _: &SelectEvent, cx| cx.notify()),
             cx.observe_window_appearance(window, |this, window, cx| {
                 this.apply_theme(window, cx);
@@ -223,6 +228,7 @@ impl AppView {
             skin_notice: None,
             theme_select,
             skin_select,
+            language_select,
             luna_country,
             focus: cx.focus_handle(),
             _subscriptions: subscriptions,
@@ -268,7 +274,7 @@ impl AppView {
             });
         }
         let busy = self.data.read(cx).busy.is_some();
-        for select in [&self.theme_select, &self.skin_select] {
+        for select in [&self.theme_select, &self.skin_select, &self.language_select] {
             select.update(cx, |select, cx| select.set_disabled(false, cx));
         }
         self.luna_country
@@ -381,6 +387,22 @@ impl AppView {
             }
         }
 
+        self.set_skin_options(cx);
+        self.apply_theme(window, cx);
+        cx.notify();
+    }
+
+    /// The text of the selectors of Utilities, in the active language.
+    fn relabel(&mut self, cx: &mut Context<Self>) {
+        self.theme_select
+            .update(cx, |select, cx| select.set_options(theme_options(), cx));
+        self.language_select
+            .update(cx, |select, cx| select.set_options(language_options(), cx));
+        self.set_skin_options(cx);
+        cx.notify();
+    }
+
+    fn set_skin_options(&mut self, cx: &mut Context<Self>) {
         let choices = skin_choices(&self.user_skins);
         let mut options: Vec<SelectOption> = Vec::new();
         let grouped = !choices.user.is_empty();
@@ -405,8 +427,6 @@ impl AppView {
             select.set_options(options, cx);
             select.set_value(selected, cx);
         });
-        self.apply_theme(window, cx);
-        cx.notify();
     }
 
     fn open_skins_folder(&mut self, cx: &mut Context<Self>) {
@@ -1028,7 +1048,9 @@ impl AppView {
                     .child(kit::field_label("Theme", cx))
                     .child(self.theme_select.clone())
                     .child(kit::field_label("Skin", cx))
-                    .child(self.skin_select.clone()),
+                    .child(self.skin_select.clone())
+                    .child(kit::field_label(t!("utilities-language"), cx))
+                    .child(self.language_select.clone()),
             )
             .child(hint(
                 "System follows the operating-system theme. A skin changes the colours, the \
@@ -1519,6 +1541,33 @@ fn theme_key(preference: ThemePreference) -> &'static str {
         ThemePreference::Dark => "dark",
         ThemePreference::System => "system",
     }
+}
+
+/// Light, Dark and System, with their text in the active language.
+fn theme_options() -> Vec<SelectOption> {
+    [
+        ThemePreference::Light,
+        ThemePreference::Dark,
+        ThemePreference::System,
+    ]
+    .into_iter()
+    .map(|preference| SelectOption::new(theme_key(preference), preference.label()))
+    .collect()
+}
+
+/// "System", then each language of the binary by its own name: a user who
+/// cannot read the active language still finds theirs.
+fn language_options() -> Vec<SelectOption> {
+    std::iter::once(SelectOption::new(
+        LanguagePreference::System.key().to_owned(),
+        t!("utilities-language-system"),
+    ))
+    .chain(
+        i18n::languages()
+            .iter()
+            .map(|catalogue| SelectOption::new(catalogue.tag(), catalogue.name())),
+    )
+    .collect()
 }
 
 fn theme_from_key(key: &str) -> Option<ThemePreference> {

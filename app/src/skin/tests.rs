@@ -747,6 +747,10 @@ fn the_preferences_with_no_file_are_system_and_default() {
     assert_eq!(preferences.theme, ThemePreference::System);
     assert_eq!(preferences.skin, "default");
     assert_eq!(preferences.skin_key(), SkinKey::Default);
+    assert_eq!(
+        preferences.language,
+        crate::i18n::LanguagePreference::System
+    );
     // To read makes no file.
     assert!(!dir.path().join(PREFERENCES_FILE).exists());
 }
@@ -758,6 +762,7 @@ fn the_preferences_come_back_as_they_were_saved() {
     let data_dir = dir.path().join("data");
     let mut preferences = Preferences {
         theme: ThemePreference::Dark,
+        language: crate::i18n::LanguagePreference::Fixed("es-ES".to_owned()),
         ..Preferences::default()
     };
     preferences.set_skin(&SkinKey::User("neon-night".to_string()));
@@ -767,7 +772,12 @@ fn the_preferences_come_back_as_they_were_saved() {
     let text = std::fs::read_to_string(data_dir.join(PREFERENCES_FILE)).unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&text).unwrap(),
-        json!({ "theme": "dark", "skin": "user:neon-night", "auto_sync": true })
+        json!({
+            "theme": "dark",
+            "skin": "user:neon-night",
+            "auto_sync": true,
+            "language": "es-ES",
+        })
     );
     // The file was moved to its place, and nothing stays beside it.
     assert_eq!(std::fs::read_dir(&data_dir).unwrap().count(), 1);

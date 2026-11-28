@@ -1,0 +1,7 @@
+# Crowdin reads this file from the GitHub integration. The source is English,
+# and each translation goes in a folder of its language tag, beside it. See
+# TRANSLATING.md.
+"preserve_hierarchy": true
+files:
+  - source: /app/i18n/en/*.ftl
+    translation: /app/i18n/%locale%/%original_file_name%

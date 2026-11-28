@@ -35,17 +35,24 @@ pub fn date(seconds: i64) -> String {
     }
 }
 
-/// A count with a comma between each three digits, as English writes it:
-/// `1,412`.
+/// A count as the active language writes it: `1,412` in English, `1412` and
+/// `10.000` in Spanish of Spain. The catalogue gives the separator and the
+/// fewest digits that make a group: see `crate::i18n::NumberStyle`.
 pub fn grouped(count: i64) -> String {
+    let catalogue = crate::i18n::active();
+    let style = catalogue.number_style();
     let digits = count.unsigned_abs().to_string();
     let mut text = String::with_capacity(digits.len() + digits.len() / 3 + 1);
     if count < 0 {
         text.push('-');
     }
+    if digits.len() < 3 + style.minimum_grouping.max(1) {
+        text.push_str(&digits);
+        return text;
+    }
     for (at, digit) in digits.chars().enumerate() {
         if at > 0 && (digits.len() - at).is_multiple_of(3) {
-            text.push(',');
+            text.push_str(&style.group);
         }
         text.push(digit);
     }
