@@ -57,8 +57,19 @@ Before you write code, read also:
   `0002`, `0005`, `0006` and `0009` that were about CSS, and, from `0010`,
   which web view holds the session. It records the known losses and what was
   not verified.
+- `.agents/plans/0012-look-before-you-buy/plan.html` — the third redesign of
+  the interface, from proposal D of `.agents/proposals/2026-11-interface/`.
+  The home is one question, "Do I have it?", answered from the stores, the
+  review queue, the Steam family, Luna, IGDB and the prices. "On sale" and
+  "What I have" need no data that the user writes, and the data updates
+  itself when it is old. It reopens "the window opens at the library" and
+  "'Today' is a tab of its own" from the plan `0002` for this purpose only.
+  For the same purpose it moves the automatic read of Luna of `0008` to the
+  start, and an automatic synchronisation does not show the Steam sign in of
+  `0010`. It lists the decisions that it made for the owner.
 
-All of these plans are done. Their decisions are closed.
+The plans up to `0011` are done. The plan `0012` is agreed and not started.
+The decisions of all of them are closed.
 
 ## Conventions
 
