@@ -147,6 +147,9 @@ cargo test --workspace
 cargo run -p gamelibrarymanager        # the window must open
 ```
 
+CI runs `cargo test --workspace` on Linux, Windows and macOS. A test that
+passes on your machine can still fail on a different system.
+
 On Linux the build needs the libraries of the login window
 (`libwebkit2gtk-4.1-dev libsoup-3.0-dev libgtk-3-dev`) and of GPUI
 (`libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev

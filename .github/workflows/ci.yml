@@ -60,3 +60,10 @@ jobs:
             libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev \
             libfontconfig-dev libfreetype-dev libvulkan1
       - run: cargo build --workspace --locked
+      # The job `rust` already runs the tests on Ubuntu. Here they run on the
+      # two other systems of the release: a defect of one system shows in the
+      # pull request, and not in the hands of a user. A public repository pays
+      # nothing for these minutes.
+      - name: Tests on ${{ matrix.os }}
+        if: matrix.os != 'ubuntu-latest'
+        run: cargo test --workspace --locked
