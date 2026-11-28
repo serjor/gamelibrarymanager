@@ -25,7 +25,7 @@ use crate::login::{self, SteamFamilyView};
 use crate::state::AppState;
 use crate::sync::{SyncProgress, SyncReport};
 use crate::ui::backend::{self, ProgressSender};
-use crate::view::answer::Sources;
+use crate::view::answer::{FactAges, Sources};
 use crate::view::freshness::{DateLine, date_line};
 use crate::view::luna::luna_is_stale;
 
@@ -262,6 +262,16 @@ impl Data {
             self.luna.as_ref().and_then(|luna| luna.settings.as_ref()),
             now,
         )
+    }
+
+    /// The ages that the facts of a record say for the family and Luna.
+    pub fn fact_ages(&self, now: i64) -> FactAges {
+        let line = self.date_line(now);
+        FactAges {
+            family: line.family,
+            luna: line.luna,
+            now,
+        }
     }
 
     /// The row of a game, if the library shows it.

@@ -29,8 +29,11 @@ use domain::{Candidate, EntryKind, FamilyApp, FamilyIndex, LunaIndex, LunaOffer}
 use storage::repositories::{LibraryRow, PriceRow};
 
 use super::filters::is_no_longer_in_store;
+use super::freshness::{Age, age_label};
 use super::prices::has_pc_price;
+use super::prices::money;
 use super::text::{fold, folded};
+use super::time_to_beat::{durations, format_duration, submissions_label};
 use super::wishlist::{SaleGroup, sale_groups};
 use crate::commands::ReviewItem;
 
@@ -653,6 +656,210 @@ fn looked_in(sources: &Sources<'_>) -> LookedIn {
         wishes: sources.rows.iter().filter(|row| is_wished(row)).count(),
         family: sources.family.len(),
         luna: sources.luna_site.map(|_| sources.luna.len()),
+    }
+}
+
+/// The verdict of one record, with the same rules as [`answer`]: the record
+/// asks about its own title. It is the first line of the record of a game.
+///
+/// The record is always part of its answer, also when its title normalises
+/// to nothing or when it fits its title only through a copy.
+pub fn record_answer(at: usize, sources: &Sources<'_>) -> Answer {
+    let row = &sources.rows[at];
+    let mut found = answer(&row.title, sources).unwrap_or_else(|| Answer {
+        question: row.title.clone(),
+        verdict: Verdict::NotFound {
+            yet: sources.reading,
+        },
+        check: None,
+        owned: Vec::new(),
+        gone: Vec::new(),
+        wished: Vec::new(),
+        close: Vec::new(),
+        unchecked: Vec::new(),
+        family: None,
+        luna: None,
+        also: Vec::new(),
+        looked_in: looked_in(sources),
+        kept_price: None,
+        price: None,
+        named: None,
+        reading: sources.reading,
+    });
+    found.close.retain(|&close| close != at);
+    if has_owned(row) && !found.owned.contains(&at) {
+        found.owned.push(at);
+    }
+    if is_wished(row) && !found.wished.contains(&at) {
+        found.wished.push(at);
+    }
+    if is_no_longer_in_store(row) && !found.gone.contains(&at) {
+        found.gone.push(at);
+    }
+    if found.family.is_none() {
+        found.family = find_family(&found, &row.title, row.igdb_id, sources);
+    }
+    if found.luna.is_none() {
+        found.luna = find_luna(&found, &row.title, sources);
+    }
+    decide(&mut found, sources);
+    found
+}
+
+/// One fact of the record: what it says, and where it comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fact {
+    pub label: &'static str,
+    pub value: String,
+    /// Where the value comes from, and how old it is.
+    pub source: String,
+}
+
+/// The ages that the facts of the family and of Luna say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FactAges {
+    pub family: Age,
+    pub luna: Age,
+    pub now: i64,
+}
+
+/// The six facts of the record, from the stores, IGDB, the family, Luna and
+/// the prices: played, last played, time to beat, Steam Family, Luna, and the
+/// price. None of them needs data that the user writes.
+pub fn record_facts(at: usize, sources: &Sources<'_>, ages: FactAges) -> Vec<Fact> {
+    let row = &sources.rows[at];
+    let found = record_answer(at, sources);
+    let steam = row.owned_stores.iter().any(|store| store == "steam");
+    let others: Vec<&str> = row
+        .owned_stores
+        .iter()
+        .filter(|store| store.as_str() != "steam")
+        .map(|store| store_label(store))
+        .collect();
+    let now = ages.now;
+
+    let played = if steam {
+        Fact {
+            label: "Played",
+            value: hours(row.playtime_minutes),
+            source: match others.as_slice() {
+                [] => "Steam".to_owned(),
+                _ => format!("Steam only. {} publishes no hours.", others.join(", ")),
+            },
+        }
+    } else {
+        Fact {
+            label: "Played",
+            value: "No data".to_owned(),
+            source: "Only Steam reports hours. \"No data\" is not \"never played\".".to_owned(),
+        }
+    };
+    let last = Fact {
+        label: "Last played",
+        value: match row.last_played_at {
+            Some(at) => age_label(Some(at), now),
+            None => "No data".to_owned(),
+        },
+        source: if row.last_played_at.is_some() {
+            "Steam".to_owned()
+        } else {
+            "Only Steam publishes the last time played".to_owned()
+        },
+    };
+    let time = match &row.time_to_beat {
+        Some(time) => Fact {
+            label: "Time to beat",
+            value: durations(time)
+                .iter()
+                .map(|(_, seconds)| format_duration(*seconds))
+                .collect::<Vec<_>>()
+                .join(" · "),
+            source: format!("Main · extras · all. {}", submissions_label(time)),
+        },
+        None => Fact {
+            label: "Time to beat",
+            value: "Not known".to_owned(),
+            source: if row.igdb_id.is_some() {
+                "IGDB has no time for it".to_owned()
+            } else {
+                "The record has no IGDB identity".to_owned()
+            },
+        },
+    };
+    let family = Fact {
+        label: "Steam Family",
+        value: match (ages.family, found.family) {
+            (Age::Off, _) => "Switched off".to_owned(),
+            (_, Some(app)) => {
+                let names: Vec<&str> = sources.family[app]
+                    .owners
+                    .iter()
+                    .filter_map(|owner| owner.name.as_deref())
+                    .collect();
+                if names.is_empty() {
+                    "A member can lend it".to_owned()
+                } else {
+                    format!("{} can lend it", names.join(", "))
+                }
+            }
+            (_, None) => "No member owns it".to_owned(),
+        },
+        source: format!("Read {}", ages.family.label(now)),
+    };
+    let luna = Fact {
+        label: "Luna",
+        value: match (ages.luna, found.luna) {
+            (Age::Off, _) => "Switched off".to_owned(),
+            (_, Some(_)) => "In the catalogue".to_owned(),
+            (_, None) => "Not in the catalogue".to_owned(),
+        },
+        source: format!("Read {}", ages.luna.label(now)),
+    };
+    let price = if has_owned(row) {
+        Fact {
+            label: "Price",
+            value: "Not asked".to_owned(),
+            source: "You own it: no price to watch".to_owned(),
+        }
+    } else if let Some(price) = found.kept_price.map(|at| &sources.prices[at]) {
+        Fact {
+            label: "Price",
+            value: format!("{} at {}", money(price.amount, &price.currency), price.shop),
+            source: format!(
+                "IsThereAnyDeal, read {}",
+                age_label(Some(price.captured_at), now)
+            ),
+        }
+    } else if is_wished(row) {
+        Fact {
+            label: "Price",
+            value: "None".to_owned(),
+            source: "No kept price: a wish for a console only, or no ITAD answer".to_owned(),
+        }
+    } else {
+        Fact {
+            label: "Price",
+            value: "Not asked".to_owned(),
+            source: "Ask \"Do I have it?\" for the price of today".to_owned(),
+        }
+    };
+    vec![played, last, time, family, luna, price]
+}
+
+fn hours(minutes: i64) -> String {
+    match minutes {
+        0 => "0 h".to_owned(),
+        m if m < 60 => format!("{m} min"),
+        m => format!("{} h", m / 60),
+    }
+}
+
+fn store_label(store: &str) -> &str {
+    match store {
+        "steam" => "Steam",
+        "gog" => "GOG",
+        "epic" => "Epic",
+        other => other,
     }
 }
 
@@ -1587,5 +1794,127 @@ mod tests {
 
         assert_eq!(found, Found::default());
         assert!(found.is_empty());
+    }
+
+    #[test]
+    fn the_record_starts_with_the_verdict_of_the_answer() {
+        let world = World {
+            rows: vec![row("Starfall Drift"), wished("Starfall Drift Remastered")],
+            queue: vec![queued("Hollow Crown", "epic", EntryKind::Owned)],
+            family: vec![family_app("1", "Orchard Signal", "Ana", None)],
+            ..World::default()
+        };
+        let sources = world.sources();
+
+        for (at, record) in world.rows.iter().enumerate() {
+            let title = &record.title;
+            let asked = answer(title, &sources).expect("a title");
+            assert_eq!(
+                record_answer(at, &sources).verdict,
+                asked.verdict,
+                "{title}"
+            );
+        }
+        // The wished remaster sees the original that the user owns.
+        assert_eq!(record_answer(1, &sources).verdict, Verdict::Check);
+
+        // A record whose title normalises to nothing still has its verdict.
+        let odd = World {
+            rows: vec![row("™")],
+            ..World::default()
+        };
+        let found = record_answer(0, &odd.sources());
+        assert_eq!(found.verdict, Verdict::Owned);
+        assert_eq!(found.owned, [0]);
+    }
+
+    #[test]
+    fn an_owned_record_asks_no_price() {
+        let world = World {
+            rows: vec![LibraryRow {
+                wishlist_stores: vec!["epic".to_owned()],
+                ..row("Saltmarsh")
+            }],
+            ..World::default()
+        };
+
+        let found = record_answer(0, &world.sources());
+
+        assert_eq!(found.verdict, Verdict::Owned);
+        assert_eq!(found.price, None);
+        let ages = FactAges {
+            family: Age::Off,
+            luna: Age::Off,
+            now: 1_800_000_000,
+        };
+        let price = &record_facts(0, &world.sources(), ages)[5];
+        assert_eq!(
+            (price.value.as_str(), price.source.as_str()),
+            ("Not asked", "You own it: no price to watch")
+        );
+    }
+
+    #[test]
+    fn the_facts_say_where_each_one_comes_from() {
+        let now = 1_800_000_000;
+        let record = LibraryRow {
+            owned_stores: vec!["gog".to_owned(), "steam".to_owned()],
+            playtime_minutes: 720,
+            last_played_at: Some(now - 3 * 86_400),
+            ..row("Hollow Crown")
+        };
+        let wish = wished("Kestrel Point");
+        let world = World {
+            prices: vec![PriceRow {
+                amount: 749,
+                captured_at: now - 3 * 3600,
+                ..price(&wish)
+            }],
+            rows: vec![
+                record,
+                wish,
+                LibraryRow {
+                    owned_stores: vec!["gog".to_owned()],
+                    ..row("Only GOG")
+                },
+            ],
+            family: vec![family_app("1", "Hollow Crown", "Marco", None)],
+            ..World::default()
+        };
+        let ages = FactAges {
+            family: Age::At(now - 86_400 - 60),
+            luna: Age::Off,
+            now,
+        };
+
+        let facts = record_facts(0, &world.sources(), ages);
+        let labels: Vec<&str> = facts.iter().map(|f| f.label).collect();
+        assert_eq!(
+            labels,
+            [
+                "Played",
+                "Last played",
+                "Time to beat",
+                "Steam Family",
+                "Luna",
+                "Price"
+            ]
+        );
+        assert_eq!(facts[0].value, "12 h");
+        assert_eq!(facts[0].source, "Steam only. GOG publishes no hours.");
+        assert_eq!(facts[1].value, "3 days ago");
+        assert_eq!(facts[1].source, "Steam");
+        assert_eq!(facts[2].value, "Not known");
+        assert_eq!(facts[3].value, "Marco can lend it");
+        assert_eq!(facts[3].source, "Read yesterday");
+        assert_eq!(facts[4].value, "Switched off");
+
+        let wish = record_facts(1, &world.sources(), ages);
+        assert_eq!(wish[5].value, "€7.49 at GOG");
+        assert_eq!(wish[5].source, "IsThereAnyDeal, read 3 h ago");
+
+        let gog = record_facts(2, &world.sources(), ages);
+        assert_eq!(gog[0].value, "No data");
+        assert!(gog[0].source.starts_with("Only Steam reports hours."));
     }
 }

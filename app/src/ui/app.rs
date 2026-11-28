@@ -159,7 +159,11 @@ impl AppView {
                 &ask,
                 window,
                 |this, _, event: &AskEvent, window, cx| match event {
-                    AskEvent::Review(_) => this.set_tab(Tab::Review, cx),
+                    AskEvent::Review(entry) => {
+                        this.set_tab(Tab::Review, cx);
+                        this.review
+                            .update(cx, |review, cx| review.focus_entry(entry, cx));
+                    }
                     AskEvent::OnSale => this.set_tab(Tab::OnSale, cx),
                     AskEvent::AddWish(title) => {
                         this.set_tab(Tab::OnSale, cx);
@@ -269,6 +273,10 @@ impl AppView {
     }
 
     fn set_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        // The copies put for later in Review come back at the next visit.
+        if tab == Tab::Review && self.tab != Tab::Review {
+            self.review.update(cx, |review, cx| review.reopened(cx));
+        }
         self.tab = tab;
         if tab == Tab::OnSale {
             self.refresh_stale_luna(cx);

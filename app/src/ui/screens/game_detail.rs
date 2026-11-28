@@ -1,5 +1,8 @@
-//! The record of one game: the metadata, the stores that have the copy, and
-//! the only data that the user writes.
+//! The record of one game. It starts with the same verdict as the answer to
+//! "Do I have it?", then six facts from the stores, IGDB, the family, Luna and
+//! the prices. The only data that the user writes — the status, the rating
+//! and the notes — is a folded box, "Your part · optional": it opens by
+//! itself when one of the three has a value, and no screen needs it.
 //!
 //! The save is explicit so that a note that is half written does not go away
 //! when the panel closes.
@@ -9,10 +12,10 @@
 //! a new `GameDetail` when the game changes, thus nothing must copy the row to
 //! the form a second time.
 //!
-//! There is only one call to `commands::set_user_state` in all of the file,
-//! and that is the proof that the two presentations save through the same
-//! path: there is no second place where one of them could start to validate
-//! differently from the other.
+//! There is only one call to the use case that saves the user state in all of
+//! the file, and that is the proof that the two presentations save through
+//! the same path: there is no second place where one of them could start to
+//! validate differently from the other.
 
 use domain::{GameId, PlayStatus};
 use gpui::{
@@ -24,13 +27,15 @@ use storage::repositories::LibraryRow;
 use crate::commands;
 use crate::ui::app::Escape;
 use crate::ui::backend;
-use crate::ui::data::Data;
+use crate::ui::data::{Data, seconds_now};
 use crate::ui::game::{family_mark, game_art, luna_mark};
 use crate::ui::kit::{
     Button, InputEvent, Select, SelectOption, TextInput, error_text, field_label, heading, hint,
 };
+use crate::ui::screens::ask::{headline, verdict_word};
 use crate::ui::screens::library::gone_badge;
 use crate::ui::theme::{E_1, E_2, E_3, E_5, T_L, T_M, T_XS, theme};
+use crate::view::answer::{record_answer, record_facts};
 use crate::view::artwork::ArtworkSurface;
 use crate::view::filters::is_no_longer_in_store;
 use crate::view::format::hours;
@@ -187,6 +192,9 @@ pub struct GameDetail {
     notes: Entity<TextInput>,
     busy: bool,
     error: Option<String>,
+    /// The box "Your part · optional" is open. It starts open when the row
+    /// has a status, a rating or a note. To open it writes nothing.
+    pub(crate) your_part_open: bool,
     /// Why IGDB did not give the time to beat when the record opened.
     time_error: Option<String>,
     focus: FocusHandle,
@@ -209,6 +217,10 @@ impl GameDetail {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let your_part_open = data
+            .read(cx)
+            .row(game_id)
+            .is_some_and(crate::view::filters::is_marked);
         let (status, rating, notes) = match data.read(cx).row(game_id) {
             Some(row) => (
                 row.status.map_or(NOT_MARKED, status_key),
@@ -275,6 +287,7 @@ impl GameDetail {
             notes,
             busy: false,
             error: None,
+            your_part_open,
             time_error: None,
             focus,
             _subscriptions: subscriptions,
@@ -309,6 +322,13 @@ impl GameDetail {
 
     fn close(&mut self, cx: &mut Context<Self>) {
         cx.emit(DetailEvent::Closed);
+    }
+
+    /// Opens the box of the user's part. It writes nothing: the save stays
+    /// explicit.
+    pub(crate) fn open_your_part(&mut self, cx: &mut Context<Self>) {
+        self.your_part_open = true;
+        cx.notify();
     }
 
     /// What the form holds, as the save writes it.
@@ -384,6 +404,75 @@ impl GameDetail {
         );
 
         card.push(hint(facts_line(row), cx).into_any_element());
+
+        // The verdict, as the answer card says it, and the six facts.
+        let (word, line, facts) = {
+            let data = self.data.read(cx);
+            let sources = data.sources();
+            let ages = data.fact_ages(seconds_now());
+            match data.rows.iter().position(|r| r.game_id == row.game_id) {
+                Some(at) => {
+                    let found = record_answer(at, &sources);
+                    (
+                        verdict_word(&found),
+                        headline(&found, &sources),
+                        record_facts(at, &sources, ages),
+                    )
+                }
+                None => ("", String::new(), Vec::new()),
+            }
+        };
+        if !word.is_empty() {
+            card.push(
+                div()
+                    .debug_selector(|| "record-verdict".to_owned())
+                    .flex()
+                    .flex_col()
+                    .gap(E_1)
+                    .px(E_3)
+                    .py(E_2)
+                    .rounded(theme.radius_m)
+                    .bg(colours.surface_sunken)
+                    .child(
+                        div()
+                            .text_size(T_XS)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(colours.text)
+                            .child(word.to_uppercase()),
+                    )
+                    .child(div().text_size(T_M).text_color(colours.text).child(line))
+                    .into_any_element(),
+            );
+        }
+        let mut grid = div()
+            .debug_selector(|| "record-facts".to_owned())
+            .flex()
+            .flex_wrap()
+            .gap(E_3);
+        for fact in facts {
+            grid = grid.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .flex_basis(px(180.))
+                    .child(
+                        div()
+                            .text_size(T_XS)
+                            .text_color(colours.text_muted)
+                            .child(fact.label),
+                    )
+                    .child(
+                        div()
+                            .text_size(T_M)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(colours.text)
+                            .child(fact.value),
+                    )
+                    .child(hint(fact.source, cx)),
+            );
+        }
+        card.push(grid.into_any_element());
 
         card.push(if is_no_longer_in_store(row) {
             div()
@@ -519,23 +608,59 @@ impl GameDetail {
             }
         }
 
-        card.push(field_label("Status", cx).into_any_element());
-        card.push(self.status.clone().into_any_element());
-        card.push(field_label("Rating (1-10)", cx).into_any_element());
-        card.push(self.rating.clone().into_any_element());
-        card.push(field_label("Notes", cx).into_any_element());
-        card.push(self.notes.clone().into_any_element());
-
-        if let Some(error) = &self.error {
-            card.push(error_text(error.clone(), cx).into_any_element());
+        // Your part: the status, the rating and the notes. They stay in the
+        // record and in the export; nothing in "Do I have it?" or "On sale"
+        // reads them.
+        let mut part = div()
+            .debug_selector(|| "record-your-part".to_owned())
+            .flex()
+            .flex_col()
+            .gap(E_2)
+            .mt(E_2)
+            .p(E_3)
+            .rounded(theme.radius_m)
+            .border_1()
+            .border_color(colours.border)
+            .child(
+                div()
+                    .text_size(T_M)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(colours.text)
+                    .child("Your part · optional"),
+            );
+        if self.your_part_open {
+            part = part
+                .child(hint(
+                    "The status, the rating and the notes are yours. They stay in the record \
+                     and in the export.",
+                    cx,
+                ))
+                .child(field_label("Status", cx))
+                .child(self.status.clone())
+                .child(field_label("Rating (1-10)", cx))
+                .child(self.rating.clone())
+                .child(field_label("Notes", cx))
+                .child(self.notes.clone());
+            if let Some(error) = &self.error {
+                part = part.child(error_text(error.clone(), cx));
+            }
+            part = part.child(
+                Button::new("save-record", if self.busy { "Saving…" } else { "Save" })
+                    .disabled(self.busy)
+                    .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
+            );
+        } else {
+            part = part
+                .child(hint("You wrote nothing here. No screen needs it.", cx))
+                .child(
+                    div().flex().child(
+                        Button::new("open-your-part", "Open")
+                            .link()
+                            .on_click(cx.listener(|this, _, _, cx| this.open_your_part(cx))),
+                    ),
+                );
         }
-
-        card.push(
-            Button::new("save-record", if self.busy { "Saving…" } else { "Save" })
-                .disabled(self.busy)
-                .on_click(cx.listener(|this, _, _, cx| this.save(cx)))
-                .into_any_element(),
-        );
+        card.push(part.into_any_element());
         card
     }
 }
@@ -810,5 +935,63 @@ mod tests {
         detail.update(&mut cx, |detail, cx| detail.close(cx));
         cx.run_until_parked();
         assert_eq!(closed.get(), 1);
+    }
+
+    #[gpui::test]
+    fn your_part_opens_by_itself_only_when_it_has_a_value(cx: &mut TestAppContext) {
+        let _dir = init(cx);
+        let empty = row("Prey");
+        let noted = LibraryRow {
+            notes: Some("the mimic".to_owned()),
+            ..row("Hades")
+        };
+        let rated = LibraryRow {
+            rating: Some(8),
+            ..row("Celeste")
+        };
+        let (empty_id, noted_id, rated_id) = (empty.game_id, noted.game_id, rated.game_id);
+        let data = data_with(cx, vec![empty, noted, rated]);
+
+        for (id, open) in [(empty_id, false), (noted_id, true), (rated_id, true)] {
+            let window = cx.add_window({
+                let data = data.clone();
+                move |window, cx| GameDetail::new(id, Presentation::Sheet, data, window, cx)
+            });
+            let detail = window.root(cx).expect("the record");
+            draw(cx, window.into());
+            detail.read_with(cx, |detail, _| assert_eq!(detail.your_part_open, open));
+            let mut vcx = VisualTestContext::from_window(window.into(), cx);
+            assert!(vcx.debug_bounds("record-verdict").is_some());
+            assert!(vcx.debug_bounds("record-facts").is_some());
+            assert!(vcx.debug_bounds("record-your-part").is_some());
+        }
+    }
+
+    #[gpui::test]
+    fn to_open_your_part_writes_nothing(cx: &mut TestAppContext) {
+        let _dir = init(cx);
+        let game = row("Prey");
+        let id = game.game_id;
+        let data = data_with(cx, vec![game.clone()]);
+        let window = cx.add_window({
+            let data = data.clone();
+            move |window, cx| GameDetail::new(id, Presentation::Sheet, data, window, cx)
+        });
+        let detail = window.root(cx).expect("the record");
+        draw(cx, window.into());
+        let before = data.read_with(cx, |data, _| data.revision);
+
+        detail.update(cx, |detail, cx| detail.open_your_part(cx));
+        cx.run_until_parked();
+        draw(cx, window.into());
+
+        detail.read_with(cx, |detail, _| {
+            assert!(detail.your_part_open);
+            assert!(!detail.busy, "no save started");
+        });
+        data.read_with(cx, |data, _| {
+            assert_eq!(data.revision, before, "the data did not move");
+            assert_eq!(data.rows[0], game);
+        });
     }
 }
