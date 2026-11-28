@@ -2,12 +2,18 @@
 
 ## 💡 Convention
 
-A record with no owned store and no wishlist store stays in the library.
-The interface marks it as `No longer in a store`.
+A record with no owned store, no wishlist store and no wish that the user added
+by hand stays in the library. The table and the wall mark it as
+`Not in a store`, and the record of the game as `No longer in a store`.
 The record keeps the status, the rating and the notes of the user.
 
+One function decides it: `is_no_longer_in_store` in
+[`app/src/view/filters.rs`](../../app/src/view/filters.rs). The filter, the
+table, the wall and the record all call that function. No screen writes the
+condition again.
+
 "Today" does not propose this record.
-The record is not a wishlist item because no store has it on the wishlist.
+The record is not a wishlist item, because nobody wishes for it.
 
 ## 🏆 Benefits
 
@@ -20,51 +26,71 @@ The record is not a wishlist item because no store has it on the wishlist.
 
 ### ✅ Good
 
-```ts
-export function isNoLongerInStore(row: LibraryRow): boolean {
-  return row.owned_stores.length === 0 && row.wishlist_stores.length === 0;
+```rust
+/// A record with no owned copy and no wishlist copy left the stores.
+pub fn is_no_longer_in_store(row: &LibraryRow) -> bool {
+    row.owned_stores.is_empty() && row.wishlist_stores.is_empty() && row.manual_wishes.is_empty()
 }
 ```
 
-```tsx
-{isNoLongerInStore(row) ? (
-  <span className="status gone">No longer in a store</span>
-) : (
-  <span className="hint">{row.owned_stores.join(" · ")}</span>
-)}
+```rust
+// The record of the game.
+card.push(if is_no_longer_in_store(row) {
+    div()
+        .flex()
+        .child(crate::ui::screens::library::gone_badge("No longer in a store", cx))
+        .into_any_element()
+} else {
+    hint(stores_line(row), cx).into_any_element()
+});
 ```
 
 ### ❌ Bad
 
-```ts
+```rust
 // A record with no owned copy is always a wishlist record.
-if (row.owned_stores.length === 0) return "only in the wishlist";
+if row.owned_stores.is_empty() {
+    return "Only in the wishlist";
+}
 ```
 
 This code hides a record after every store removes its copy.
 It also gives the record the wrong meaning.
 
+```rust
+// The condition written again in a screen. It forgets the wishes added by
+// hand, thus a wish for a console shows as a game that left the stores.
+if row.owned_stores.is_empty() && row.wishlist_stores.is_empty() {
+    /* … */
+}
+```
+
 ## 🧐 Real world examples
 
-- [`src/features/library/filters.ts`](../../src/features/library/filters.ts)
-  defines the rule and applies the availability filter.
-- [`src/features/library/LibraryTable.tsx`](../../src/features/library/LibraryTable.tsx)
-  marks the record in the table.
-- [`src/features/library/LibraryWall.tsx`](../../src/features/library/LibraryWall.tsx)
-  marks the same record in the wall of covers.
-- [`src/features/game/GameDetail.tsx`](../../src/features/game/GameDetail.tsx)
-  shows the state in the record.
-- [`src/features/today/shelves.ts`](../../src/features/today/shelves.ts)
-  excludes records with no live owned copy.
-- [`src/features/library/filters.test.ts`](../../src/features/library/filters.test.ts)
-  tests the filter and the distinction from a wishlist record.
-- [`src/features/today/shelves.test.ts`](../../src/features/today/shelves.test.ts)
-  tests that "Today" does not propose the record.
+- [`app/src/view/filters.rs`](../../app/src/view/filters.rs) defines the rule
+  in `is_no_longer_in_store` and applies it in the filter
+  `Availability::Gone`. The test `finds_a_record_that_has_left_every_store`
+  examines the filter and the difference from a wishlist record.
+- [`app/src/ui/screens/library/mod.rs`](../../app/src/ui/screens/library/mod.rs)
+  has `gone_badge`, and
+  [`table.rs`](../../app/src/ui/screens/library/table.rs) and
+  [`wall.rs`](../../app/src/ui/screens/library/wall.rs) mark the record with it
+  in the table and in the wall of covers.
+- [`app/src/ui/screens/game_detail.rs`](../../app/src/ui/screens/game_detail.rs)
+  shows the same mark in the record.
+- [`app/src/view/shelves.rs`](../../app/src/view/shelves.rs) — `has_live_copy`
+  keeps out each record with no owned copy, and the test
+  `a_record_that_left_every_store_is_not_proposed` examines it.
+- [`app/src/ui/screens/today.rs`](../../app/src/ui/screens/today.rs) — the test
+  `a_record_with_no_live_copy_is_not_proposed_and_is_on_no_shelf` examines the
+  plan of the screen.
 
 ## 🔗 Related agreements
 
 - [One state for the two view modes](one-state-for-the-two-view-modes.md) — the
-  table and the wall receive the same filtered rows.
-- [No component declares a colour](tokens-as-the-only-source-of-colour.md) —
-  the marker uses a palette token and does not declare a literal color.
+  table and the wall get the same filtered rows.
+- [No element declares a colour: all of them come from the tokens](tokens-as-the-only-source-of-colour.md)
+  — the mark uses a token and does not declare a literal colour.
+- [Disconnecting a store keeps what the user wrote](../connectors/disconnecting-a-store-keeps-user-state.md)
+  — the most frequent way that a record loses all of its copies.
 - [`AGENTS.md`](../../AGENTS.md) — the index of the repository conventions.

@@ -343,7 +343,7 @@ footer p{margin:0}
     <p class="kicker">Hint book &middot; Chapter 1</p>
     <h2>What it is</h2>
     <p class="lead">Game Library Manager puts the games you own in different stores into one library. The same game bought on two stores is one record. You add your own backlog status to each game.</p>
-    <p>It is a desktop app for Windows, Linux and macOS. Version 0.14.0. It is built with Tauri 2, Rust and React. It never downloads or launches games. It is a library, not a launcher.</p>
+    <p>It is a desktop app for Windows, Linux and macOS. Version 0.15.0. It is built with Rust and GPUI. It never downloads or launches games. It is a library, not a launcher.</p>
     <p>The Today screen proposes what to play next. The library has two view modes: a cover wall and a table. The theme is Light, Dark or System, and you select one of eleven skins or write your own.</p>
 
     <p class="kicker">Chapter 2</p>
@@ -391,7 +391,7 @@ footer p{margin:0}
       <li><details><summary>6. Why is it not a website?</summary><p>Store logins can only be defended on your own machine. See chapter 4.</p></details></li>
       <li><details><summary>7. Where is my data?</summary><p>In one SQLite file on your machine. You can export it at any time.</p></details></li>
       <li><details><summary>8. Under which licence is it?</summary><p>GPL-3.0-or-later. You can read the code, change it and share it under that licence.</p></details></li>
-      <li><details><summary>9. Can I build it myself?</summary><p>Yes. Run <code>bun install</code>, then <code>bun run tauri dev</code>. The source is on GitHub.</p></details></li>
+      <li><details><summary>9. Can I build it myself?</summary><p>Yes. Run <code>cargo run -p gamelibrarymanager</code>. The source is on GitHub.</p></details></li>
     </ol>
 
     <p class="kicker">Chapter 7</p>
@@ -415,14 +415,14 @@ footer p{margin:0}
     <p style="margin-top:1.2em">On Linux, run this in a terminal:</p>
 <pre>chmod +x Game.Library.Manager_*_amd64.AppImage
 ./Game.Library.Manager_*_amd64.AppImage</pre>
-    <p>Build from source: <code>bun install</code>, then <code>bun run tauri dev</code>.</p>
+    <p>Build from source: <code>cargo run -p gamelibrarymanager</code>.</p>
   </article>
 
 </main>
 
 <footer>
   <div class="wrap">
-    <p>Game Library Manager 0.14.0. Licensed under GPL-3.0-or-later.</p>
+    <p>Game Library Manager 0.15.0. Licensed under GPL-3.0-or-later.</p>
     <p><a href="https://github.com/serjor/gamelibrarymanager">github.com/serjor/gamelibrarymanager</a></p>
     <p>Shop names are used only to say where a game comes from.</p>
   </div>

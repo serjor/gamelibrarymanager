@@ -119,7 +119,7 @@ games.upsert(&game).await?;
 - [`crates/storage/tests/prices.rs`](../../crates/storage/tests/prices.rs) — an
   offer that ended disappears, and neither the copy of the store nor the state
   of the user moves.
-- [`src-tauri/tests/prices.rs`](../../src-tauri/tests/prices.rs) — buying a
+- [`app/tests/prices.rs`](../../app/tests/prices.rs) — buying a
   wished game removes its price on the next pass.
 - [`migrations/0010_luna.up.sql`](../../migrations/0010_luna.up.sql) and
   [`crates/storage/src/repositories/luna.rs`](../../crates/storage/src/repositories/luna.rs)

@@ -13,6 +13,15 @@ The eight phases of the plan are complete: Steam, GOG, Epic, IGDB metadata,
 deduplication between stores, the backlog, and the prices of the wishlist with
 IsThereAnyDeal.
 
+Since version 0.15.0 the interface is drawn with [GPUI](https://crates.io/crates/gpui),
+in Rust, and not in a web view. The application is one program with no
+browser engine inside its window. When you sign in to a store, its page opens
+in a window of its own: the same program, started again for that one page.
+The plan
+[`.agents/plans/0011-gpui-migration/plan.html`](.agents/plans/0011-gpui-migration/plan.html)
+records the decisions and what this version lost: there are no screen-reader
+semantics, the buttons are operated with the pointer, and dates show in UTC.
+
 You can start with Steam only. It is the one store with an official method, and
 it needs your API key. You connect GOG and Epic on their own login page in the
 application; your password does not come through here. Neither of the two lets
@@ -66,8 +75,9 @@ by IGDB, then by the exact title. The family is read again at each
 synchronisation, after the stores. This is the one part of Steam that does not
 accept your API key: Steam wants a session of its store. Thus the application
 opens the sign in page of Steam, and you sign in there; your password does not
-come through here. The session stays in the application, as in a browser, and
-it only reads your family. Switching the family off, or disconnecting Steam,
+come through here. The session stays in the data of the sign in window, as in
+a browser, and it only reads your family. The session of a version before
+0.15.0 is not read again: sign in to the Steam store one more time. Switching the family off, or disconnecting Steam,
 removes the session. When the session expires, the synchronisation shows the
 sign in again; if you close it, the stores synchronise and the family keeps the
 marks of its last read. The family is not a store here: it gives no copy, and a
@@ -79,7 +89,8 @@ dark mode. A skin changes the colours, the fonts and the corners, and never the
 layout. You can also write a skin, a small JSON file, and put it in the skins
 folder. [`SKINS.md`](SKINS.md) tells how. The application examines each skin
 before it applies it, and a skin with text that is hard to read is refused
-with the reason.
+with the reason. Version 0.15.0 reads skins of format 2 only: a skin written
+for an earlier version must be written again.
 
 None of these credentials leaves your computer. They live in the keyring of the
 system, or in an encrypted file if your desktop has no keyring.
@@ -95,47 +106,63 @@ the files for each system:
 
 | System | File |
 | --- | --- |
-| Windows | `Game.Library.Manager_<version>_x64-setup.exe` |
-| Linux | `Game.Library.Manager_<version>_amd64.AppImage` |
-| macOS | `Game.Library.Manager_<version>_aarch64.dmg` |
+| Windows | The file that ends in `_x64-setup.exe`. |
+| Linux | The file that ends in `.AppImage`. |
+| macOS | The file that ends in `.dmg`. |
 
 On Linux, make the AppImage executable and start it:
 
 ```sh
-chmod +x Game.Library.Manager_*_amd64.AppImage
-./Game.Library.Manager_*_amd64.AppImage
+chmod +x ./*.AppImage
+./*.AppImage
 ```
 
-The release also has a `.msi` for Windows, and a `.deb` and a `.rpm` for Linux.
+The release also has a `.msi` for Windows and a `.deb` for Linux. There is no
+`.rpm` now. The names of the files changed with version 0.15.0, because
+[`cargo-packager`](https://github.com/crabnebula-dev/cargo-packager) makes them
+and not the bundler of Tauri.
+
 A tag `v*` starts `release.yml`, which makes the release as a draft. When the
 release has the Windows installer and the AppImage, the workflow publishes it.
 If one of the two is missing, the release stays a draft and the workflow fails.
+The configuration of the installers is in `[package.metadata.packager]` of
+[`app/Cargo.toml`](app/Cargo.toml).
 
 ## Development
 
-You need stable Rust, [Bun](https://bun.sh) and, on Linux, the Tauri system
-dependencies (`libwebkit2gtk-4.1-dev`, `libsoup-3.0-dev`, `librsvg2-dev`,
-`libayatana-appindicator3-dev`).
+You need stable Rust. On Linux you also need the libraries of the sign in
+window and of GPUI:
 
 ```sh
-bun install
-bun run tauri dev
+sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libgtk-3-dev \
+  libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev \
+  libfontconfig-dev libfreetype-dev libvulkan1
 ```
 
-On Wayland, if the window stops at the start with `Error 71 (Protocol error)
-dispatching to Wayland display`, the cause is the dmabuf renderer of WebKitGTK
-and not the application:
+The first three are for the sign in windows of the stores, which use the web
+view of the system. The others are for GPUI. Bun and Node are not necessary.
 
 ```sh
-WEBKIT_DISABLE_DMABUF_RENDERER=1 bun run tauri dev
+cargo run -p gamelibrarymanager
 ```
 
-These are the checks, the same checks that CI runs:
+`Cargo.lock` holds `libc` at 0.2.189 and `mio` at 1.2.2. Do not update the two:
+`xattr` 0.2.3, which `gpui` 0.2.2 uses, does not compile with a later `libc`.
+
+On Wayland with the NVIDIA driver, the DMA-BUF renderer of WebKitGTK can stop a
+sign in window with `Error 71 (Protocol error) dispatching to Wayland display`.
+This is about the sign in windows only: GPUI draws the main window. The
+program turns that renderer off itself, in `app/src/main.rs`, before GTK
+starts. If you want the renderer, start the program with
+`WEBKIT_DISABLE_DMABUF_RENDERER=0`.
+
+These are the checks. CI runs the first three; the last one needs a desktop:
 
 ```sh
-cargo fmt --check && cargo clippy --all-targets --workspace -- -D warnings && cargo test --workspace
-bunx tsc --noEmit && bun run lint && bun test
-bun run build && bun run visual
+cargo fmt --all --check
+cargo clippy --all-targets --workspace -- -D warnings
+cargo test --workspace
+cargo run -p gamelibrarymanager        # the window must open
 ```
 
 The only check that CI cannot make needs a desktop session with secret-service:
@@ -154,28 +181,29 @@ three from your distribution, and then:
 ```sh
 rustup target add x86_64-pc-windows-msvc
 cargo install --locked cargo-xwin
-bun run tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --no-bundle
+cargo xwin build --release -p gamelibrarymanager --target x86_64-pc-windows-msvc
 ```
 
 The result is
 `target/x86_64-pc-windows-msvc/release/gamelibrarymanager.exe`. It is the
-complete application in one file, and it uses the WebView2 that Windows 10 and
-11 already have. It is not an installer. If you remove `--no-bundle` and
-`makensis` is installed (the package `nsis`), Tauri also makes the `-setup.exe`.
-The `.msi` needs WiX, which operates only on Windows. Use this build to test on
-Windows; the release workflow makes the installers that people download.
+complete application in one file. The sign in windows of the stores use the
+WebView2 that Windows 10 and 11 already have. It is not an installer. Use this
+build to test on Windows; the release workflow makes the installers that people
+download.
+
+This build was not run after the change to GPUI in version 0.15.0. Before
+that version it was made with the Tauri command line.
 
 ## Architecture
 
 | Crate | Responsibility |
 | --- | --- |
-| `crates/domain` | The entities and the rules. No network, no database, no Tauri. CI examines this. |
+| `crates/domain` | The entities and the rules. No network, no database, no interface. CI examines this. |
 | `crates/storage` | SQLite and the migrations. All of the SQL of the project is here. |
 | `crates/connectors` | The stores (Steam, GOG, Epic), only authentication and lists. Never downloads. |
 | `crates/metadata` | The external providers: records (IGDB), prices (ITAD) and the Luna catalogue. |
 | `crates/secrets` | The native keyring of the operating system. |
-| `src-tauri` | The application shell and the commands: they control, they do not decide. |
-| `src` | The interface in React, in one directory for each feature. |
+| `app` | The application: the use cases in `src/commands/` and `src/login/`, which control and do not decide, and the interface in GPUI in `src/ui/`, with the logic of the screens in `src/view/`. |
 
 ### Why this is a desktop application and not a web application
 

@@ -21,8 +21,8 @@ the same for all users. To call it "your key" would be false; to put it inside
 the binary would break the rule for convenience.
 
 The program also **never** asks for the user name and the password of a store.
-Steam uses an API key of the user. GOG uses its own login page in a webview, and
-the program takes only the `code` of the redirect.
+Steam uses an API key of the user. GOG uses its own login page in a window of
+its own, and the program takes only the `code` of the redirect.
 
 There is a practical result: the credential that the connector gives is an
 **opaque** block (`StoreSession::credential`). The remainder of the system moves
@@ -94,17 +94,17 @@ const GOG_CLIENT_SECRET: &str = "9d85c43b1482497dbbce61f6e4aa173a4337…";
 sqlx::query("UPDATE store_account SET api_key = ? WHERE id = ?")
 ```
 
-```tsx
+```rust
 // To ask for the password of the store. The terms of use of Steam prohibit it
 // clearly, and for GOG and Epic it is unnecessary.
-<label>GOG password</label>
+field_label("GOG password", cx)
 ```
 
-```tsx
+```rust
 // To say something false about what the screen asks for. The Galaxy pair does
 // not belong to the user and it is identical for all users: to say so is part of
 // the convention.
-<p>Write your private GOG key</p>
+hint("Write your private GOG key", cx)
 ```
 
 ## 🧐 Real world examples
@@ -115,15 +115,17 @@ sqlx::query("UPDATE store_account SET api_key = ? WHERE id = ?")
 - [`crates/connectors/src/gog/mod.rs`](../../crates/connectors/src/gog/mod.rs) —
   `GogCredential` and the exchange of the code; none of this is kept in the
   binary.
-- [`src-tauri/src/commands/gog.rs`](../../src-tauri/src/commands/gog.rs) — it
-  opens the real GOG page and sees only the `code`; the password does not come
-  through the process.
-- [`src/features/onboarding/GogSetup.tsx`](../../src/features/onboarding/GogSetup.tsx)
-  — the screen that says clearly that the pair does not belong to the user.
+- [`app/src/login/mod.rs`](../../app/src/login/mod.rs) — `connect_gog` opens
+  the real GOG page in a login window and gets only the `code`; the password
+  does not come through the application.
+- [`app/src/login/window.rs`](../../app/src/login/window.rs) — the login
+  window, which looks only at the address of the redirect.
+- [`app/src/ui/screens/setup.rs`](../../app/src/ui/screens/setup.rs) — the
+  screen that says clearly that the pair does not belong to the user.
 - [`crates/secrets/src/lib.rs`](../../crates/secrets/src/lib.rs) — `SecretStore`
   and `detect`, which really examines whether the keyring answers and does not
   assume the answer from the platform.
-- [`src-tauri/tests/sync.rs`](../../src-tauri/tests/sync.rs) — it reads the bytes
+- [`app/tests/sync.rs`](../../app/tests/sync.rs) — it reads the bytes
   of the SQLite file to examine that the API key does not appear in the database.
 - [`NOTICE`](../../NOTICE) — it records where the Galaxy pair comes from and says
   clearly that the program does not carry it inside.
@@ -132,5 +134,5 @@ sqlx::query("UPDATE store_account SET api_key = ? WHERE id = ?")
 
 - [Verify the unofficial endpoints before you write the connector](verify-unofficial-endpoints.md)
   — the second half of what you need to add a store.
-- [Each interface link needs explicit scope in the capability](../tauri/url-scope-in-capabilities.md)
-  — minimum privilege applied to the permissions of the window.
+- [Every address that the interface opens goes through an allow-list](../shell/links-go-through-an-allow-list.md)
+  — minimum privilege applied to what the interface can open.

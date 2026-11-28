@@ -129,5 +129,6 @@ let id: String = product.id;
 
 - [No store credential goes inside the binary](credentials-outside-the-binary.md)
   — the second half of what you need to add a store.
-- [Each interface link needs explicit scope in the capability](../tauri/url-scope-in-capabilities.md)
-  — examine and do not assume, applied to the permissions.
+- [Every address that the interface opens goes through an allow-list](../shell/links-go-through-an-allow-list.md)
+  — examine and do not assume, applied to the addresses that the interface
+  opens.
