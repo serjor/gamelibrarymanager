@@ -380,6 +380,9 @@ impl AskScreen {
             DetailEvent::Closed => this.close(cx),
         }));
         self.opened = Some((game_id, detail));
+        // The list of suggestions is deferred and the sheet is not: an open
+        // list would be drawn over the sheet.
+        self.list_open = false;
         window.focus(&self.focus);
         cx.notify();
     }

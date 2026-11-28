@@ -20,7 +20,7 @@
 use domain::{GameId, PlayStatus};
 use gpui::{
     AnyElement, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, MouseButton,
-    SharedString, Subscription, Window, anchored, deferred, div, point, prelude::*, px, relative,
+    SharedString, Subscription, Window, anchored, div, point, prelude::*, px, relative,
 };
 use storage::repositories::LibraryRow;
 
@@ -762,8 +762,12 @@ impl Render for GameDetail {
                             )))
                             .child(div().flex().flex_col().gap(E_2).p(E_5).children(card)),
                     );
-                deferred(anchored().position(point(px(0.), px(0.))).child(scrim))
-                    .with_priority(1)
+                // Not deferred: the screen puts the sheet as its last child,
+                // thus it is on top, and the list of the status inside it is
+                // deferred. GPUI cannot defer a draw inside a deferred draw.
+                anchored()
+                    .position(point(px(0.), px(0.)))
+                    .child(scrim)
                     .into_any_element()
             }
         }

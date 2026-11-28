@@ -45,6 +45,8 @@ pub struct Select {
     selected: SharedString,
     open: bool,
     disabled: bool,
+    /// The name that a test finds the button, the list and each choice by.
+    name: &'static str,
 }
 
 impl EventEmitter<SelectEvent> for Select {}
@@ -56,7 +58,19 @@ impl Select {
             selected: selected.into(),
             open: false,
             disabled: false,
+            name: "select",
         }
+    }
+
+    /// Names the list for the tests: the button is `<name>-trigger`, the list
+    /// `<name>-list` and each choice `<name>-option-<value>`.
+    pub fn named(mut self, name: &'static str) -> Self {
+        self.name = name;
+        self
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.open
     }
 
     pub fn value(&self) -> &SharedString {
@@ -108,8 +122,10 @@ impl Render for Select {
         let theme = theme(cx).clone();
         let colours = theme.colours.clone();
 
+        let name = self.name;
         let trigger = div()
             .id("select-trigger")
+            .debug_selector(move || format!("{name}-trigger"))
             .flex()
             .items_center()
             .justify_between()
@@ -149,6 +165,7 @@ impl Render for Select {
         if self.open {
             let mut list = div()
                 .id("select-list")
+                .debug_selector(move || format!("{name}-list"))
                 .flex()
                 .flex_col()
                 .min_w(px(160.))
@@ -182,6 +199,10 @@ impl Render for Select {
                 list = list.child(
                     div()
                         .id(("select-option", index))
+                        .debug_selector({
+                            let value = value.clone();
+                            move || format!("{name}-option-{value}")
+                        })
                         .px(E_3)
                         .py(E_1)
                         .text_size(T_M)
@@ -233,4 +254,55 @@ pub fn new_select(
 ) -> gpui::Entity<Select> {
     let selected = selected.into();
     cx.new(|_| Select::new(options, selected))
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
+
+    use super::*;
+    use crate::ui::kit::modal;
+    use crate::ui::testing::{draw, init};
+
+    /// A screen with a list of choices inside a modal, as Utilities and the
+    /// form of a wish have.
+    struct InModal {
+        select: Entity<Select>,
+    }
+
+    impl Render for InModal {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .child(modal("test-modal", self.select.clone(), cx, |_, _| {}))
+        }
+    }
+
+    #[gpui::test]
+    fn a_list_of_choices_opens_inside_a_modal(cx: &mut TestAppContext) {
+        let _dir = init(cx);
+        let window = cx.add_window(|_, cx| InModal {
+            select: cx.new(|_| {
+                Select::new(options([("light", "Light"), ("dark", "Dark")]), "light").named("theme")
+            }),
+        });
+        draw(cx, window.into());
+        let select = window
+            .read_with(cx, |view, _| view.select.clone())
+            .expect("the window");
+
+        let mut vcx = VisualTestContext::from_window(window.into(), cx);
+        let trigger = vcx.debug_bounds("theme-trigger").expect("the button");
+        vcx.simulate_click(trigger.center(), Modifiers::none());
+        draw(&mut vcx, window.into());
+        assert!(select.read_with(&vcx, |select, _| select.is_open()));
+
+        let dark = vcx.debug_bounds("theme-option-dark").expect("the choice");
+        vcx.simulate_click(dark.center(), Modifiers::none());
+        draw(&mut vcx, window.into());
+        select.read_with(&vcx, |select, _| {
+            assert!(!select.is_open());
+            assert_eq!(select.value(), "dark");
+        });
+    }
 }
