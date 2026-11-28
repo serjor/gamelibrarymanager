@@ -41,7 +41,6 @@ use crate::view::answer::{
     found_by_itself, suggestions, with_igdb,
 };
 use crate::view::artwork::ArtworkSurface;
-use crate::view::format::grouped;
 use crate::view::freshness::age_label;
 use crate::view::prices::{PriceVerdict, best_deal, money, price_verdict};
 use crate::view::shelves::lately_on_steam;
@@ -84,7 +83,7 @@ const CARD_MAX_WIDTH: f32 = 880.;
 /// What the card says, as text, so that the card is made with no borrow of
 /// the data.
 struct CardWords {
-    word: &'static str,
+    word: String,
     headline: String,
     reading: bool,
     evidence: Vec<String>,
@@ -95,7 +94,7 @@ struct CardWords {
     also: Vec<String>,
     /// The names of IGDB, and whether the user owns each one when there are
     /// two.
-    named: Vec<(String, Option<&'static str>)>,
+    named: Vec<(String, Option<String>)>,
     price: Option<String>,
     note: Option<String>,
     looked_in: String,
@@ -136,7 +135,7 @@ impl AskScreen {
     pub fn new(data: Entity<Data>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let field = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder("Type the title of a game")
+                .placeholder(t!("ask-field-placeholder"))
                 .named("ask-input")
         });
         let subscriptions = vec![
@@ -402,35 +401,31 @@ impl AskScreen {
     pub(crate) fn network_note(&self, cx: &App) -> Option<String> {
         let found = self.answer.as_ref()?;
         let data = self.data.read(cx);
-        let mut not_asked = Vec::new();
-        if !data.has_igdb {
-            not_asked.push("IGDB");
-        }
-        if found.price.is_some() && !data.has_itad {
-            not_asked.push("the prices");
-        }
+        let no_igdb = !data.has_igdb;
+        let no_prices = found.price.is_some() && !data.has_itad;
         let mut notes = Vec::new();
-        match not_asked.as_slice() {
-            [] => {}
-            [one] => notes.push(format!("{one} was not asked: no key")),
-            many => notes.push(format!("{} were not asked: no key", many.join(" and "))),
+        match (no_igdb, no_prices) {
+            (false, false) => {}
+            (true, false) => notes.push(t!("ask-note-igdb-not-asked")),
+            (false, true) => notes.push(t!("ask-note-prices-not-asked")),
+            (true, true) => notes.push(t!("ask-note-both-not-asked")),
         }
         match &self.igdb {
-            Network::Asking => notes.push("Asking IGDB…".to_owned()),
-            Network::Failed(error) => notes.push(format!("IGDB did not answer: {error}")),
+            Network::Asking => notes.push(t!("ask-note-asking-igdb")),
+            Network::Failed(error) => notes.push(t!("ask-note-igdb-failed", error = error)),
             Network::NotAsked | Network::Done(_) => {}
         }
         match &self.itad {
-            Network::Asking => notes.push("Asking the prices…".to_owned()),
-            Network::Failed(error) => notes.push(format!("The prices did not answer: {error}")),
+            Network::Asking => notes.push(t!("ask-note-asking-prices")),
+            Network::Failed(error) => notes.push(t!("ask-note-prices-failed", error = error)),
             Network::NotAsked | Network::Done(_) => {}
         }
         if notes.is_empty() {
             return None;
         }
         let mut text = notes.join(". ");
-        if matches!(found.verdict, Verdict::NotFound { .. }) && !not_asked.is_empty() {
-            text = format!("Not in your library, family or Luna. {text}");
+        if matches!(found.verdict, Verdict::NotFound { .. }) && (no_igdb || no_prices) {
+            text = t!("ask-note-not-found", notes = text);
         }
         Some(text)
     }
@@ -460,11 +455,8 @@ impl AskScreen {
                     .flex()
                     .justify_between()
                     .gap(E_4)
-                    .child(kit::hint(
-                        "Type a title before you buy. Enter answers, Escape clears.",
-                        cx,
-                    ))
-                    .child(kit::hint("Ctrl L from any screen", cx)),
+                    .child(kit::hint(t!("ask-field-hint"), cx))
+                    .child(kit::hint(t!("ask-field-shortcut"), cx)),
             )
             .child(
                 div()
@@ -481,7 +473,7 @@ impl AskScreen {
                 div()
                     .text_size(T_S)
                     .text_color(colours.text_muted)
-                    .child("Stores, wishlist, family, Luna — then IGDB and the prices on Enter."),
+                    .child(t!("ask-field-sources")),
             )
             .child(
                 div()
@@ -515,8 +507,8 @@ impl AskScreen {
                 .iter()
                 .map(|suggestion| match suggestion.source {
                     Source::Network => (
-                        format!("Search IGDB and the prices for “{}”", typed.trim()),
-                        "Enter on this row, or Ctrl Enter".to_owned(),
+                        t!("ask-list-network", text = typed.trim()),
+                        t!("ask-list-network-keys"),
                     ),
                     _ => (
                         suggestion.title(&sources).unwrap_or_default().to_owned(),
@@ -592,11 +584,10 @@ impl AskScreen {
                     (
                         copy.at,
                         item.store_entry_id.clone(),
-                        format!(
-                            "One copy is not checked: “{}” in your {} library. It is not \
-                             joined to a game yet. Until you check it, it counts as yours.",
-                            item.title,
-                            store_name(item.store)
+                        t!(
+                            "ask-card-unchecked",
+                            title = &item.title,
+                            store = store_name(item.store)
                         ),
                     )
                 })
@@ -604,11 +595,7 @@ impl AskScreen {
             family: found.family.map(|at| {
                 let app = &sources.family[at];
                 (
-                    format!(
-                        "Steam Family · {}. Steam lends a game to one person at a time: if the \
-                         owner plays it, you wait.",
-                        owners(app)
-                    ),
+                    t!("ask-card-family", owners = owners(app)),
                     format!("https://store.steampowered.com/app/{}", app.app_id),
                 )
             }),
@@ -616,11 +603,7 @@ impl AskScreen {
                 (Some(at), Some(site)) => {
                     let offer = &sources.luna[at];
                     Some((
-                        format!(
-                            "On Luna · {}, in the catalogue that Prime includes. It can leave \
-                             the catalogue at the end of a month.",
-                            offer.title
-                        ),
+                        t!("ask-card-luna", title = &offer.title),
                         format!("https://{site}{}", offer.path),
                     ))
                 }
@@ -628,15 +611,17 @@ impl AskScreen {
             },
             also: also_lines(found, &sources),
             named: match &found.named {
-                Some(Named::One(pick)) => vec![(format!("IGDB: {}", pick_name(pick)), None)],
+                Some(Named::One(pick)) => {
+                    vec![(t!("ask-card-igdb-names", name = pick_name(pick)), None)]
+                }
                 Some(Named::Two(pair)) => pair
                     .iter()
                     .map(|pick| {
                         (
                             pick_name(pick),
                             Some(match pick.owned {
-                                Some(_) => "You own it",
-                                None => "Not in your library",
+                                Some(_) => t!("ask-card-pick-owned"),
+                                None => t!("ask-card-pick-not-owned"),
                             }),
                         )
                     })
@@ -645,7 +630,7 @@ impl AskScreen {
             },
             price: price_line(found, &sources, &self.itad, now),
             note: self.network_note(cx),
-            looked_in: format!("Looked in: {}", found.looked_in.label()),
+            looked_in: t!("ask-card-looked-in", places = found.looked_in.label()),
             date_line: line.label(now),
             old: line.old,
             record: found
@@ -716,7 +701,7 @@ impl AskScreen {
                         .child(words.headline),
                 )
                 .when(words.reading, |verdict| {
-                    verdict.child(text("A synchronisation is in progress.".to_owned()))
+                    verdict.child(text(t!("ask-card-reading")))
                 }),
         );
 
@@ -727,6 +712,11 @@ impl AskScreen {
         }
         card = card.child(evidence);
         for (at, entry, line) in words.unchecked {
+            let check = Button::new(
+                SharedString::from(format!("check-{at}")),
+                t!("ask-card-check-now"),
+            )
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(AskEvent::Review(entry.clone()))));
             card = card.child(
                 div()
                     .flex()
@@ -738,21 +728,26 @@ impl AskScreen {
                     .rounded(theme.radius_m)
                     .bg(colours.surface_backlog)
                     .child(text(line).flex_1().min_w(px(240.)))
-                    .child(
-                        Button::new(SharedString::from(format!("check-{at}")), "Check it now")
-                            .on_click(cx.listener(move |_, _, _, cx| {
-                                cx.emit(AskEvent::Review(entry.clone()))
-                            })),
-                    ),
+                    .child(check),
             );
         }
 
         // The family and Luna, with their pages.
         if let Some((line, url)) = words.family {
-            card = card.child(link_row(text(line), "Steam page", url, "ask-family-page"));
+            card = card.child(link_row(
+                text(line),
+                t!("ask-card-steam-page"),
+                url,
+                "ask-family-page",
+            ));
         }
         if let Some((line, url)) = words.luna {
-            card = card.child(link_row(text(line), "On Luna", url, "ask-luna-page"));
+            card = card.child(link_row(
+                text(line),
+                t!("ask-card-luna-page"),
+                url,
+                "ask-luna-page",
+            ));
         }
 
         // What is also true.
@@ -762,7 +757,7 @@ impl AskScreen {
                     .text_size(T_S)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(colours.text_muted)
-                    .child("Also"),
+                    .child(t!("ask-card-also")),
             );
             for line in words.also {
                 block = block.child(text(line));
@@ -792,7 +787,7 @@ impl AskScreen {
                         .rounded(theme.radius_m)
                         .border_1()
                         .border_color(colours.border)
-                        .child(text(owned.to_owned()));
+                        .child(text(owned));
                 }
                 side = side.child(pick);
             }
@@ -828,14 +823,15 @@ impl AskScreen {
         // What to do next.
         let mut actions = kit::row().flex_wrap();
         if let Some(game_id) = words.record {
-            actions =
-                actions.child(Button::new("ask-open-record", "Open the record").on_click(
+            actions = actions.child(
+                Button::new("ask-open-record", t!("ask-card-open-record")).on_click(
                     cx.listener(move |this, _, window, cx| this.open(game_id, window, cx)),
-                ));
+                ),
+            );
         }
         if let Some(title) = words.add_wish {
             actions = actions.child(
-                Button::new("ask-add-wish", "Add a wish by hand")
+                Button::new("ask-add-wish", t!("ask-card-add-wish"))
                     .link()
                     .on_click(
                         cx.listener(move |_, _, _, cx| cx.emit(AskEvent::AddWish(title.clone()))),
@@ -861,12 +857,7 @@ impl AskScreen {
             if !found.lowest.is_empty() {
                 lines.push((
                     "found-lowest",
-                    count_text(
-                        found.lowest.len(),
-                        "wish is",
-                        "wishes are",
-                        "at its lowest price ever",
-                    ),
+                    t!("ask-found-lowest", count = found.lowest.len()),
                     titles(&found.lowest),
                     true,
                 ));
@@ -874,11 +865,9 @@ impl AskScreen {
             if !found.without_buying.is_empty() {
                 lines.push((
                     "found-without-buying",
-                    count_text(
-                        found.without_buying.len(),
-                        "wish",
-                        "wishes",
-                        "you can play without buying: the family or Luna",
+                    t!(
+                        "ask-found-without-buying",
+                        count = found.without_buying.len()
                     ),
                     titles(&found.without_buying),
                     true,
@@ -887,12 +876,7 @@ impl AskScreen {
             if !found.already_yours.is_empty() {
                 lines.push((
                     "found-yours",
-                    count_text(
-                        found.already_yours.len(),
-                        "wish",
-                        "wishes",
-                        "you already own",
-                    ),
+                    t!("ask-found-yours", count = found.already_yours.len()),
                     titles(&found.already_yours),
                     true,
                 ));
@@ -900,8 +884,8 @@ impl AskScreen {
             if found.to_check > 0 {
                 lines.push((
                     "found-to-check",
-                    count_text(found.to_check, "copy is", "copies are", "not checked yet"),
-                    "They count as yours in every answer until you check them".to_owned(),
+                    t!("ask-found-to-check", count = found.to_check),
+                    t!("ask-found-to-check-detail"),
                     false,
                 ));
             }
@@ -916,8 +900,8 @@ impl AskScreen {
             .gap(E_3)
             .w_full()
             .max_w(px(CARD_MAX_WIDTH))
-            .child(kit::heading("Found by itself", cx))
-            .child(kit::hint("None of it needs you now.", cx));
+            .child(kit::heading(t!("ask-found-heading"), cx))
+            .child(kit::hint(t!("ask-found-hint"), cx));
         if lines.is_empty() {
             return panel
                 .child(
@@ -925,17 +909,17 @@ impl AskScreen {
                         .debug_selector(|| "ask-nothing-to-do".into())
                         .text_size(T_M)
                         .text_color(colours.text)
-                        .child("Nothing to do."),
+                        .child(t!("ask-found-nothing")),
                 )
                 .into_any_element();
         }
         for (id, line, detail, sale) in lines {
             let button = if sale {
-                Button::new(id, "On sale")
+                Button::new(id, t!("ask-found-on-sale"))
                     .link()
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(AskEvent::OnSale)))
             } else {
-                Button::new(id, "Review")
+                Button::new(id, t!("ask-found-review"))
                     .link()
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(AskEvent::Review(String::new()))))
             };
@@ -1036,11 +1020,8 @@ impl AskScreen {
                 .gap(E_3)
                 .w_full()
                 .max_w(px(CARD_MAX_WIDTH))
-                .child(kit::heading("Lately on Steam", cx))
-                .child(kit::hint(
-                    "From the last time played that Steam publishes. GOG and Epic publish none.",
-                    cx,
-                ))
+                .child(kit::heading(t!("ask-lately-heading"), cx))
+                .child(kit::hint(t!("ask-lately-hint"), cx))
                 .child(tiles)
                 .into_any_element(),
         )
@@ -1157,17 +1138,19 @@ fn verdict_colours(verdict: Verdict, colours: &crate::ui::theme::Colours) -> (Rg
 }
 
 /// The word of the verdict.
-pub(crate) fn verdict_word(found: &Answer) -> &'static str {
+pub(crate) fn verdict_word(found: &Answer) -> String {
     match found.verdict {
-        Verdict::Check if found.check == Some(CheckReason::TwoGames) => "Check which one",
-        Verdict::Check => "Check",
-        Verdict::Owned => "You own it",
-        Verdict::WasHere => "It was here",
-        Verdict::Borrow => "Borrow it",
-        Verdict::OnLuna => "On Luna",
-        Verdict::Wished => "In your wishlist",
-        Verdict::NotFound { yet: false } => "You do not have it",
-        Verdict::NotFound { yet: true } => "Not found — yet",
+        Verdict::Check if found.check == Some(CheckReason::TwoGames) => {
+            t!("ask-word-check-which-one")
+        }
+        Verdict::Check => t!("ask-word-check"),
+        Verdict::Owned => t!("ask-word-owned"),
+        Verdict::WasHere => t!("ask-word-was-here"),
+        Verdict::Borrow => t!("ask-word-borrow"),
+        Verdict::OnLuna => t!("ask-word-on-luna"),
+        Verdict::Wished => t!("ask-word-wished"),
+        Verdict::NotFound { yet: false } => t!("ask-word-not-found"),
+        Verdict::NotFound { yet: true } => t!("ask-word-not-found-yet"),
     }
 }
 
@@ -1175,48 +1158,29 @@ pub(crate) fn verdict_word(found: &Answer) -> &'static str {
 pub(crate) fn headline(found: &Answer, sources: &Sources<'_>) -> String {
     match found.verdict {
         Verdict::Check => match found.check {
-            Some(CheckReason::Unchecked) => "A copy that is not checked can be this game. \
-                                             Until you check it, it counts as yours."
-                .to_owned(),
-            Some(CheckReason::OnlyClose) => {
-                "You own a game with a close name. It is a different game: check which one you \
-                 are about to buy."
-                    .to_owned()
-            }
-            Some(CheckReason::TwoGames) | None => {
-                "Two games have this name. You own one, maybe both.".to_owned()
-            }
+            Some(CheckReason::Unchecked) => t!("ask-headline-unchecked"),
+            Some(CheckReason::OnlyClose) => t!("ask-headline-only-close"),
+            Some(CheckReason::TwoGames) | None => t!("ask-headline-two-games"),
         },
-        Verdict::Owned => {
-            let stores = owned_stores(found, sources);
-            match stores.len() {
-                0 | 1 => format!("Yes — you have it{}.", on_stores(&stores)),
-                n => format!("Yes — you have it {n} times{}.", on_stores(&stores)),
-            }
-        }
-        Verdict::WasHere => {
-            "It was in your library or your wishlist; no store lists it now.".to_owned()
-        }
-        Verdict::Borrow => {
-            let app = found.family.map(|at| &sources.family[at]);
-            format!(
-                "You do not own it. {} can lend it to you.",
-                app.map_or_else(|| "Your Steam family".to_owned(), owners)
-            )
-        }
-        Verdict::OnLuna => {
-            "You do not own it. Prime includes it on Luna: you can play it today.".to_owned()
-        }
-        Verdict::Wished => "You do not own it. It is in your wishlist.".to_owned(),
-        Verdict::NotFound { yet: false } => {
-            "Not in your library, and nobody can lend it.".to_owned()
-        }
-        Verdict::NotFound { yet: true } => {
-            "The stores are read now, and a game that you bought last night is not in the data \
-             yet. This answer updates by itself when the read ends. Until then, it is not a \
-             “no”."
-                .to_owned()
-        }
+        Verdict::Owned => match &owned_stores(found, sources)[..] {
+            [] => t!("ask-headline-owned"),
+            [one] => t!("ask-headline-owned-on", store = store_name(one)),
+            [rest @ .., last] => t!(
+                "ask-headline-owned-times",
+                count = rest.len() + 1,
+                stores = store_names(rest),
+                last = store_name(last)
+            ),
+        },
+        Verdict::WasHere => t!("ask-headline-was-here"),
+        Verdict::Borrow => match found.family {
+            Some(at) => t!("ask-headline-borrow", owners = owners(&sources.family[at])),
+            None => t!("ask-headline-borrow-family"),
+        },
+        Verdict::OnLuna => t!("ask-headline-on-luna"),
+        Verdict::Wished => t!("ask-headline-wished"),
+        Verdict::NotFound { yet: false } => t!("ask-headline-not-found"),
+        Verdict::NotFound { yet: true } => t!("ask-headline-not-found-yet"),
     }
 }
 
@@ -1241,19 +1205,13 @@ fn owned_stores(found: &Answer, sources: &Sources<'_>) -> Vec<String> {
     stores
 }
 
-fn on_stores(stores: &[String]) -> String {
-    match stores {
-        [] => String::new(),
-        [one] => format!(" on {}", store_name(one)),
-        [rest @ .., last] => format!(
-            " on {} and on {}",
-            rest.iter()
-                .map(|s| store_name(s))
-                .collect::<Vec<_>>()
-                .join(", "),
-            store_name(last)
-        ),
-    }
+/// The names of the stores, joined with ", ".
+fn store_names(stores: &[String]) -> String {
+    stores
+        .iter()
+        .map(|s| store_name(s))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// One line for each record of the answer: its title, where it is, and the
@@ -1273,30 +1231,22 @@ pub(crate) fn evidence_lines(found: &Answer, sources: &Sources<'_>) -> Vec<Strin
         }
         for store in &row.owned_stores {
             parts.push(if store == "steam" {
-                format!("Steam: {}", hours(row.playtime_minutes))
+                t!("ask-evidence-steam", played = hours(row.playtime_minutes))
             } else {
-                format!(
-                    "{}: no hours, {} does not publish them",
-                    store_name(store),
-                    store_name(store)
-                )
+                t!("ask-evidence-no-hours", store = store_name(store))
             });
         }
         if !row.wishlist_stores.is_empty() {
-            parts.push(format!(
-                "wished on {}",
-                row.wishlist_stores
-                    .iter()
-                    .map(|s| store_name(s))
-                    .collect::<Vec<_>>()
-                    .join(", ")
+            parts.push(t!(
+                "ask-evidence-wished-on",
+                stores = store_names(&row.wishlist_stores)
             ));
         }
         if !row.manual_wishes.is_empty() {
-            parts.push("added by hand".to_owned());
+            parts.push(t!("ask-evidence-by-hand"));
         }
         if found.gone.contains(&at) {
-            parts.push("no store lists it now".to_owned());
+            parts.push(t!("ask-evidence-gone"));
         }
         lines.push(parts.join(" · "));
     }
@@ -1309,51 +1259,45 @@ pub(crate) fn also_lines(found: &Answer, sources: &Sources<'_>) -> Vec<String> {
         .also
         .iter()
         .map(|also| match *also {
-            Also::Verdict(Verdict::Owned) => {
-                let stores = owned_stores(found, sources);
-                format!("You own it{}.", on_stores(&stores))
-            }
-            Also::Verdict(Verdict::WasHere) => "A record of it left every store.".to_owned(),
-            Also::Verdict(Verdict::Borrow) => match found.family {
-                Some(at) => format!(
-                    "{} of your Steam family can lend it.",
-                    owners(&sources.family[at])
+            Also::Verdict(Verdict::Owned) => match &owned_stores(found, sources)[..] {
+                [] => t!("ask-also-owned"),
+                [one] => t!("ask-also-owned-on", store = store_name(one)),
+                [rest @ .., last] => t!(
+                    "ask-also-owned-on-many",
+                    stores = store_names(rest),
+                    last = store_name(last)
                 ),
-                None => "Your Steam family can lend it.".to_owned(),
             },
-            Also::Verdict(Verdict::OnLuna) => "Prime includes it on Luna.".to_owned(),
-            Also::Verdict(Verdict::Wished) => "It is in your wishlist.".to_owned(),
+            Also::Verdict(Verdict::WasHere) => t!("ask-also-was-here"),
+            Also::Verdict(Verdict::Borrow) => match found.family {
+                Some(at) => t!("ask-also-borrow", owners = owners(&sources.family[at])),
+                None => t!("ask-also-borrow-family"),
+            },
+            Also::Verdict(Verdict::OnLuna) => t!("ask-also-on-luna"),
+            Also::Verdict(Verdict::Wished) => t!("ask-also-wished"),
             Also::Verdict(Verdict::Check | Verdict::NotFound { .. }) => String::new(),
             Also::CloseRecord(at) => {
                 let row = &sources.rows[at];
-                let place = if !row.owned_stores.is_empty() {
-                    "you own it"
+                if !row.owned_stores.is_empty() {
+                    t!("ask-also-close-owned", title = &row.title)
                 } else if !row.wishlist_stores.is_empty() || !row.manual_wishes.is_empty() {
-                    "it is in your wishlist"
+                    t!("ask-also-close-wished", title = &row.title)
                 } else {
-                    "it was in your library"
-                };
-                format!(
-                    "{} has a close name: {place}. It is a different game.",
-                    row.title
-                )
+                    t!("ask-also-close-was-here", title = &row.title)
+                }
             }
-            Also::CloseUnchecked(at) => format!(
-                "“{}” waits in Review as a wish: it has a close name.",
-                sources.queue[at].title
-            ),
+            Also::CloseUnchecked(at) => {
+                t!("ask-also-close-unchecked", title = &sources.queue[at].title)
+            }
             Also::CloseFamily(at) => {
                 let app = &sources.family[at];
-                format!(
-                    "{} of your Steam family owns {}. It is a different game.",
-                    owners(app),
-                    app.title
+                t!(
+                    "ask-also-close-family",
+                    owners = owners(app),
+                    title = &app.title
                 )
             }
-            Also::CloseLuna(at) => format!(
-                "{} is on Luna. It is a different game.",
-                sources.luna[at].title
-            ),
+            Also::CloseLuna(at) => t!("ask-also-close-luna", title = &sources.luna[at].title),
         })
         .filter(|line| !line.is_empty())
         .collect()
@@ -1369,62 +1313,61 @@ pub(crate) fn price_line(
     if let Some(at) = found.kept_price {
         let price = &sources.prices[at];
         let verdict = price_verdict(price.amount, price.low_all_time, price.captured_at, now);
-        let mut line = format!(
-            "{} at {} · −{} %",
-            money(price.amount, &price.currency),
-            price.shop,
-            price.cut
-        );
+        let mut parts = vec![t!(
+            "ask-price-kept-at",
+            price = money(price.amount, &price.currency),
+            shop = &price.shop,
+            cut = price.cut
+        )];
         if let Some(low) = price.low_all_time {
-            line.push_str(&format!(" · lowest ever {}", money(low, &price.currency)));
+            parts.push(t!(
+                "ask-price-lowest-ever",
+                price = money(low, &price.currency)
+            ));
         }
-        line.push_str(&format!(
-            " · {} · kept {}",
-            verdict_text(verdict, &price.currency),
-            age_label(Some(price.captured_at), now)
+        parts.push(verdict_text(verdict, &price.currency));
+        parts.push(t!(
+            "ask-price-kept-age",
+            age = age_label(Some(price.captured_at), now)
         ));
-        return Some(line);
+        return Some(parts.join(" · "));
     }
     match itad {
         Network::Done(Some(lookup)) => {
             let Some(prices) = &lookup.prices else {
-                return Some(format!(
-                    "IsThereAnyDeal knows “{}”, and no shop sells it now.",
-                    lookup.game.title
-                ));
+                return Some(t!("ask-price-no-shop", title = &lookup.game.title));
             };
             let best = best_deal(prices)?;
             let currency = &best.deal.price.currency;
             let low = prices.low_all_time.as_ref().map(|low| low.cents);
             let verdict = price_verdict(best.deal.price.cents, low, now, now);
-            let mut line = format!(
-                "{} today at {} · {} {} sell it",
-                money(best.deal.price.cents, currency),
-                best.deal.shop,
-                grouped(i64::try_from(best.shops).unwrap_or(i64::MAX)),
-                if best.shops == 1 { "shop" } else { "shops" }
-            );
+            let mut parts = vec![
+                t!(
+                    "ask-price-today-at",
+                    price = money(best.deal.price.cents, currency),
+                    shop = &best.deal.shop
+                ),
+                t!("ask-price-shops", count = best.shops),
+            ];
             if let Some(low) = low {
-                line.push_str(&format!(" · lowest ever {}", money(low, currency)));
+                parts.push(t!("ask-price-lowest-ever", price = money(low, currency)));
             }
-            line.push_str(&format!(
-                " · {} · IsThereAnyDeal names it “{}” · asked now, not kept",
-                verdict_text(verdict, currency),
-                lookup.game.title
-            ));
-            Some(line)
+            parts.push(verdict_text(verdict, currency));
+            parts.push(t!("ask-price-itad-names", title = &lookup.game.title));
+            parts.push(t!("ask-price-asked-now"));
+            Some(parts.join(" · "))
         }
-        Network::Done(None) => Some("IsThereAnyDeal does not know this game.".to_owned()),
+        Network::Done(None) => Some(t!("ask-price-unknown")),
         _ => None,
     }
 }
 
 fn verdict_text(verdict: PriceVerdict, currency: &str) -> String {
     match verdict {
-        PriceVerdict::Lowest => "Lowest price".to_owned(),
-        PriceVerdict::Wait { was } => format!("Wait · was {}", money(was, currency)),
-        PriceVerdict::OnlyPrice => "no history".to_owned(),
-        PriceVerdict::Old { .. } => "no word on an old price".to_owned(),
+        PriceVerdict::Lowest => t!("ask-price-verdict-lowest"),
+        PriceVerdict::Wait { was } => t!("ask-price-verdict-wait", price = money(was, currency)),
+        PriceVerdict::OnlyPrice => t!("ask-price-verdict-no-history"),
+        PriceVerdict::Old { .. } => t!("ask-price-verdict-old"),
     }
 }
 
@@ -1433,25 +1376,24 @@ fn source_label(suggestion: &Suggestion, sources: &Sources<'_>) -> String {
         Source::Library => {
             let row = &sources.rows[suggestion.at];
             if row.owned_stores.is_empty() {
-                "No longer in a store".to_owned()
+                t!("ask-source-gone")
             } else {
-                format!(
-                    "In your library · {}",
-                    row.owned_stores
-                        .iter()
-                        .map(|s| store_name(s))
-                        .collect::<Vec<_>>()
-                        .join(", ")
+                t!(
+                    "ask-source-library",
+                    stores = store_names(&row.owned_stores)
                 )
             }
         }
-        Source::Unchecked => format!(
-            "Not checked · {}",
-            store_name(sources.queue[suggestion.at].store)
+        Source::Unchecked => t!(
+            "ask-source-unchecked",
+            store = store_name(sources.queue[suggestion.at].store)
         ),
-        Source::Wishlist => "In your wishlist".to_owned(),
-        Source::Family => format!("Steam Family · {}", owners(&sources.family[suggestion.at])),
-        Source::Luna => "On Luna".to_owned(),
+        Source::Wishlist => t!("ask-source-wishlist"),
+        Source::Family => t!(
+            "ask-source-family",
+            owners = owners(&sources.family[suggestion.at])
+        ),
+        Source::Luna => t!("ask-source-luna"),
         Source::Network => String::new(),
     }
 }
@@ -1463,7 +1405,7 @@ fn owners(app: &domain::FamilyApp) -> String {
         .filter_map(|owner| owner.name.as_deref())
         .collect();
     if names.is_empty() {
-        "A member".to_owned()
+        t!("ask-owners-a-member")
     } else {
         names.join(", ")
     }
@@ -1477,17 +1419,10 @@ fn pick_name(pick: &crate::view::answer::Pick) -> String {
 }
 
 fn hours(minutes: i64) -> String {
-    format!("{} h", minutes / 60)
+    t!("ask-hours", hours = minutes / 60)
 }
 
-fn count_text(count: usize, one: &str, many: &str, rest: &str) -> String {
-    match count {
-        1 => format!("One {one} {rest}"),
-        n => format!("{n} {many} {rest}"),
-    }
-}
-
-fn link_row(text: gpui::Div, label: &'static str, url: String, id: &'static str) -> AnyElement {
+fn link_row(text: gpui::Div, label: String, url: String, id: &'static str) -> AnyElement {
     div()
         .flex()
         .flex_wrap()

@@ -193,31 +193,18 @@ impl LookedIn {
     /// "Your library (486 games, 3 unchecked copies) · your wishlist (38
     /// wishes) · your Steam family (212 games) · Luna (96 games)".
     pub fn label(&self) -> String {
-        let library = match self.unchecked {
-            0 => format!("Your library ({})", games(self.library)),
-            1 => format!("Your library ({}, 1 unchecked copy)", games(self.library)),
-            n => format!(
-                "Your library ({}, {n} unchecked copies)",
-                games(self.library)
-            ),
-        };
-        let wishes = match self.wishes {
-            1 => "your wishlist (1 wish)".to_owned(),
-            n => format!("your wishlist ({n} wishes)"),
-        };
-        let family = format!("your Steam family ({})", games(self.family));
+        let library = t!(
+            "ask-looked-in-library",
+            games = self.library,
+            unchecked = self.unchecked
+        );
+        let wishes = t!("ask-looked-in-wishlist", count = self.wishes);
+        let family = t!("ask-looked-in-family", count = self.family);
         let luna = self.luna.map_or_else(
-            || "Luna (switched off)".to_owned(),
-            |size| format!("Luna ({})", games(size)),
+            || t!("ask-looked-in-luna-off"),
+            |size| t!("ask-looked-in-luna", count = size),
         );
         format!("{library} · {wishes} · {family} · {luna}")
-    }
-}
-
-fn games(count: usize) -> String {
-    match count {
-        1 => "1 game".to_owned(),
-        n => format!("{n} games"),
     }
 }
 
@@ -709,7 +696,7 @@ pub fn record_answer(at: usize, sources: &Sources<'_>) -> Answer {
 /// One fact of the record: what it says, and where it comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fact {
-    pub label: &'static str,
+    pub label: String,
     pub value: String,
     /// Where the value comes from, and how old it is.
     pub source: String,
@@ -740,56 +727,59 @@ pub fn record_facts(at: usize, sources: &Sources<'_>, ages: FactAges) -> Vec<Fac
 
     let played = if steam {
         Fact {
-            label: "Played",
+            label: t!("ask-fact-played"),
             value: hours(row.playtime_minutes),
             source: match others.as_slice() {
                 [] => "Steam".to_owned(),
-                _ => format!("Steam only. {} publishes no hours.", others.join(", ")),
+                _ => t!("ask-fact-played-steam-only", stores = others.join(", ")),
             },
         }
     } else {
         Fact {
-            label: "Played",
-            value: "No data".to_owned(),
-            source: "Only Steam reports hours. \"No data\" is not \"never played\".".to_owned(),
+            label: t!("ask-fact-played"),
+            value: t!("ask-fact-no-data"),
+            source: t!("ask-fact-played-only-steam"),
         }
     };
     let last = Fact {
-        label: "Last played",
+        label: t!("ask-fact-last-played"),
         value: match row.last_played_at {
             Some(at) => age_label(Some(at), now),
-            None => "No data".to_owned(),
+            None => t!("ask-fact-no-data"),
         },
         source: if row.last_played_at.is_some() {
             "Steam".to_owned()
         } else {
-            "Only Steam publishes the last time played".to_owned()
+            t!("ask-fact-last-played-only-steam")
         },
     };
     let time = match &row.time_to_beat {
         Some(time) => Fact {
-            label: "Time to beat",
+            label: t!("ask-fact-time-to-beat"),
             value: durations(time)
                 .iter()
                 .map(|(_, seconds)| format_duration(*seconds))
                 .collect::<Vec<_>>()
                 .join(" · "),
-            source: format!("Main · extras · all. {}", submissions_label(time)),
+            source: t!(
+                "ask-fact-time-to-beat-source",
+                submissions = submissions_label(time)
+            ),
         },
         None => Fact {
-            label: "Time to beat",
-            value: "Not known".to_owned(),
+            label: t!("ask-fact-time-to-beat"),
+            value: t!("ask-fact-not-known"),
             source: if row.igdb_id.is_some() {
-                "IGDB has no time for it".to_owned()
+                t!("ask-fact-time-to-beat-no-time")
             } else {
-                "The record has no IGDB identity".to_owned()
+                t!("ask-fact-time-to-beat-no-identity")
             },
         },
     };
     let family = Fact {
-        label: "Steam Family",
+        label: t!("ask-fact-steam-family"),
         value: match (ages.family, found.family) {
-            (Age::Off, _) => "Switched off".to_owned(),
+            (Age::Off, _) => t!("ask-fact-switched-off"),
             (_, Some(app)) => {
                 let names: Vec<&str> = sources.family[app]
                     .owners
@@ -797,60 +787,66 @@ pub fn record_facts(at: usize, sources: &Sources<'_>, ages: FactAges) -> Vec<Fac
                     .filter_map(|owner| owner.name.as_deref())
                     .collect();
                 if names.is_empty() {
-                    "A member can lend it".to_owned()
+                    t!("ask-fact-family-a-member")
                 } else {
-                    format!("{} can lend it", names.join(", "))
+                    t!("ask-fact-family-can-lend", names = names.join(", "))
                 }
             }
-            (_, None) => "No member owns it".to_owned(),
+            (_, None) => t!("ask-fact-family-no-member"),
         },
-        source: format!("Read {}", ages.family.label(now)),
+        source: t!("ask-fact-read", age = ages.family.label(now)),
     };
     let luna = Fact {
-        label: "Luna",
+        // A name of a service: it is not translated.
+        label: "Luna".to_owned(),
         value: match (ages.luna, found.luna) {
-            (Age::Off, _) => "Switched off".to_owned(),
-            (_, Some(_)) => "In the catalogue".to_owned(),
-            (_, None) => "Not in the catalogue".to_owned(),
+            (Age::Off, _) => t!("ask-fact-switched-off"),
+            (_, Some(_)) => t!("ask-fact-luna-in"),
+            (_, None) => t!("ask-fact-luna-not-in"),
         },
-        source: format!("Read {}", ages.luna.label(now)),
+        source: t!("ask-fact-read", age = ages.luna.label(now)),
     };
     let price = if has_owned(row) {
         Fact {
-            label: "Price",
-            value: "Not asked".to_owned(),
-            source: "You own it: no price to watch".to_owned(),
+            label: t!("ask-fact-price"),
+            value: t!("ask-fact-not-asked"),
+            source: t!("ask-fact-price-owned"),
         }
     } else if let Some(price) = found.kept_price.map(|at| &sources.prices[at]) {
         Fact {
-            label: "Price",
-            value: format!("{} at {}", money(price.amount, &price.currency), price.shop),
-            source: format!(
-                "IsThereAnyDeal, read {}",
-                age_label(Some(price.captured_at), now)
+            label: t!("ask-fact-price"),
+            value: t!(
+                "ask-fact-price-at",
+                price = money(price.amount, &price.currency),
+                shop = &price.shop
+            ),
+            source: t!(
+                "ask-fact-price-source",
+                age = age_label(Some(price.captured_at), now)
             ),
         }
     } else if is_wished(row) {
         Fact {
-            label: "Price",
-            value: "None".to_owned(),
-            source: "No kept price: a wish for a console only, or no ITAD answer".to_owned(),
+            label: t!("ask-fact-price"),
+            value: t!("ask-fact-price-none"),
+            source: t!("ask-fact-price-not-kept"),
         }
     } else {
         Fact {
-            label: "Price",
-            value: "Not asked".to_owned(),
-            source: "Ask \"Do I have it?\" for the price of today".to_owned(),
+            label: t!("ask-fact-price"),
+            value: t!("ask-fact-not-asked"),
+            source: t!("ask-fact-price-ask"),
         }
     };
     vec![played, last, time, family, luna, price]
 }
 
+/// The time played, in minutes below one hour and in whole hours above it.
 fn hours(minutes: i64) -> String {
     match minutes {
-        0 => "0 h".to_owned(),
-        m if m < 60 => format!("{m} min"),
-        m => format!("{} h", m / 60),
+        0 => t!("ask-hours", hours = 0),
+        m if m < 60 => t!("ask-minutes", minutes = m),
+        m => t!("ask-hours", hours = m / 60),
     }
 }
 
@@ -1888,7 +1884,7 @@ mod tests {
         };
 
         let facts = record_facts(0, &world.sources(), ages);
-        let labels: Vec<&str> = facts.iter().map(|f| f.label).collect();
+        let labels: Vec<&str> = facts.iter().map(|f| f.label.as_str()).collect();
         assert_eq!(
             labels,
             [
