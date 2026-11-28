@@ -95,7 +95,9 @@ fn read_one(path: &Path, name: String) -> UserSkinFile {
     // the machine, and the folder is for skins only.
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
-        Err(e) => return UserSkinFile::failed(name, t!("skin-file-read-failed", error = e.to_string())),
+        Err(e) => {
+            return UserSkinFile::failed(name, t!("skin-file-read-failed", error = e.to_string()));
+        }
     };
     if metadata.file_type().is_symlink() {
         return UserSkinFile::failed(name, t!("skin-file-is-link"));

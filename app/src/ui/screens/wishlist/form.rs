@@ -18,11 +18,11 @@ use crate::commands::manual_wish::{AddWishInput, add_manual_wish, search_manual_
 use crate::ui::app::Escape;
 use crate::ui::backend;
 use crate::ui::data::{Data, change_wish};
-use crate::ui::language::ActiveLanguage;
 use crate::ui::kit::{
     Button, InputEvent, Select, SelectEvent, SelectOption, TextInput, error_text, field_label,
     heading, hint,
 };
+use crate::ui::language::ActiveLanguage;
 use crate::ui::theme::{E_2, E_3, E_4, E_5, T_M, theme};
 use crate::view::text::{contains_folded, fold};
 

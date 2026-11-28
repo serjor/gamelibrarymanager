@@ -207,9 +207,8 @@ pub async fn open_window(
     request: &WindowRequest,
     cancelled: impl Fn() -> bool,
 ) -> Result<WindowOutcome, AppError> {
-    let program = std::env::current_exe().map_err(|e| {
-        AppError::Message(t!("login-no-program", error = e.to_string()))
-    })?;
+    let program = std::env::current_exe()
+        .map_err(|e| AppError::Message(t!("login-no-program", error = e.to_string())))?;
     let webview_dir = data_dir.join(WEBVIEW_DIR);
     std::fs::create_dir_all(&webview_dir)
         .map_err(|e| AppError::Message(t!("login-no-webview-folder", error = e.to_string())))?;
@@ -393,10 +392,9 @@ pub fn token_from_outcome(outcome: WindowOutcome) -> Result<Option<StoreToken>, 
         WindowOutcome::SignedOut => Err(AppError::Message(t!("login-steam-signed-out"))),
         WindowOutcome::TimedOut => Err(AppError::Message(t!("login-steam-timed-out"))),
         WindowOutcome::Cancelled => Err(AppError::Message(t!("login-steam-cancelled"))),
-        WindowOutcome::Failed { reason } => Err(AppError::Message(t!(
-            "login-steam-failed",
-            reason = reason
-        ))),
+        WindowOutcome::Failed { reason } => {
+            Err(AppError::Message(t!("login-steam-failed", reason = reason)))
+        }
         WindowOutcome::Unreadable | WindowOutcome::Code { .. } | WindowOutcome::Forgotten => {
             Err(AppError::Message(t!("login-steam-no-token")))
         }

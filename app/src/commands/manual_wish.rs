@@ -186,7 +186,10 @@ fn game_from_metadata(meta: GameMetadata) -> Game {
 fn valid_title(raw: &str) -> Result<String, AppError> {
     let title = raw.trim();
     if title.is_empty() || title.chars().count() > 200 || matching::normalize(title).is_empty() {
-        return Err(AppError::Message(t!("wishlist-error-title-length", max = 200)));
+        return Err(AppError::Message(t!(
+            "wishlist-error-title-length",
+            max = 200
+        )));
     }
     Ok(title.to_owned())
 }
@@ -194,7 +197,10 @@ fn valid_title(raw: &str) -> Result<String, AppError> {
 fn valid_model(family: PlatformFamily, raw: &str) -> Result<String, AppError> {
     let model = raw.trim();
     if model.chars().count() > 80 || (family == PlatformFamily::Other && model.is_empty()) {
-        return Err(AppError::Message(t!("wishlist-error-model-length", max = 80)));
+        return Err(AppError::Message(t!(
+            "wishlist-error-model-length",
+            max = 80
+        )));
     }
     Ok(model.to_owned())
 }

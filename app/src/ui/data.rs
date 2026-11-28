@@ -679,8 +679,7 @@ impl Data {
                     this.load(cx);
                 }
                 Err(error) => {
-                    this.luna_notice =
-                        Some(t!("shell-luna-notice", error = error.to_string()));
+                    this.luna_notice = Some(t!("shell-luna-notice", error = error.to_string()));
                     // Nothing comes after Luna, but the order asks again.
                     let auto_sync = this.auto_sync;
                     this.start_if_stale(seconds_now(), auto_sync, cx);
@@ -726,21 +725,22 @@ impl Data {
         backend::run(
             cx,
             move |state| async move {
-                let summary = commands::summary(&state.db).await.map_err(|e| {
-                    t!("shell-wish-saved-summary-failed", error = e.to_string())
-                })?;
-                let prices = if has_itad {
-                    let refreshed: Result<Vec<PriceRow>, AppError> = async {
-                        commands::refresh_prices(&state, &|_| {}).await?;
-                        Ok(PriceRepository(&state.db).all().await?)
-                    }
-                    .await;
-                    Some(refreshed.map_err(|e| {
-                        t!("shell-wish-saved-prices-failed", error = e.to_string())
-                    }))
-                } else {
-                    None
-                };
+                let summary = commands::summary(&state.db)
+                    .await
+                    .map_err(|e| t!("shell-wish-saved-summary-failed", error = e.to_string()))?;
+                let prices =
+                    if has_itad {
+                        let refreshed: Result<Vec<PriceRow>, AppError> = async {
+                            commands::refresh_prices(&state, &|_| {}).await?;
+                            Ok(PriceRepository(&state.db).all().await?)
+                        }
+                        .await;
+                        Some(refreshed.map_err(|e| {
+                            t!("shell-wish-saved-prices-failed", error = e.to_string())
+                        }))
+                    } else {
+                        None
+                    };
                 Ok::<_, String>((summary, prices))
             },
             |this, result, cx| {

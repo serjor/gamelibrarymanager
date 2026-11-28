@@ -40,9 +40,8 @@ pub async fn enable(
     client: &LunaClient,
     country: &str,
 ) -> Result<LunaReport, AppError> {
-    let region = LunaRegion::find(country).ok_or_else(|| {
-        AppError::Message(t!("error-luna-country", country = country))
-    })?;
+    let region = LunaRegion::find(country)
+        .ok_or_else(|| AppError::Message(t!("error-luna-country", country = country)))?;
     let catalog = fetch(client, &region).await?;
 
     let luna = LunaRepository(db);
@@ -62,9 +61,10 @@ pub async fn enable(
 /// database goes up as it is.
 pub async fn refresh(db: &Database, client: &LunaClient) -> Result<LunaReport, AppError> {
     let luna = LunaRepository(db);
-    let settings = luna.settings().await?.ok_or_else(|| {
-        AppError::Message(t!("error-luna-off"))
-    })?;
+    let settings = luna
+        .settings()
+        .await?
+        .ok_or_else(|| AppError::Message(t!("error-luna-off")))?;
     let region = LunaRegion::find(&settings.country).ok_or_else(|| {
         AppError::Message(t!("error-luna-no-longer", country = &settings.country))
     })?;

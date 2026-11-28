@@ -812,9 +812,13 @@ impl AppView {
                 None => row.child(hint(working(), cx)),
             };
             if shown.can_cancel {
-                row = row.child(Button::new("activity-cancel", t!("shell-cancel")).link().on_click(
-                    cx.listener(|this, _, _, cx| this.data.update(cx, |data, cx| data.cancel(cx))),
-                ));
+                row = row.child(
+                    Button::new("activity-cancel", t!("shell-cancel"))
+                        .link()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.data.update(cx, |data, cx| data.cancel(cx))
+                        })),
+                );
             }
             strip = strip.child(row);
         }
@@ -872,11 +876,15 @@ impl AppView {
             );
         }
         if shown.can_dismiss {
-            strip = strip.child(div().flex().child(
-                Button::new("activity-dismiss", t!("shell-activity-dismiss")).link().on_click(
-                    cx.listener(|this, _, _, cx| this.data.update(cx, |data, cx| data.dismiss(cx))),
+            strip = strip.child(
+                div().flex().child(
+                    Button::new("activity-dismiss", t!("shell-activity-dismiss"))
+                        .link()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.data.update(cx, |data, cx| data.dismiss(cx))
+                        })),
                 ),
-            ));
+            );
         }
         Some(strip)
     }
@@ -1166,11 +1174,11 @@ impl AppView {
                         ("disconnect", index),
                         t!("utilities-disconnect", store = &store),
                     )
-                        .link()
-                        .disabled(is_busy)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.disconnect(&for_click, window, cx)
-                        })),
+                    .link()
+                    .disabled(is_busy)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.disconnect(&for_click, window, cx)
+                    })),
                 ),
             );
         }
@@ -1359,50 +1367,51 @@ impl AppView {
                     ),
             );
 
-        let panel =
-            card(cx)
-                .w(px(720.))
-                .max_w_full()
-                .max_h_full()
-                .gap(E_4)
-                .child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .items_start()
-                        .justify_between()
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .child(kicker(t!("utilities-kicker"), cx))
-                                .child(kit::title(t!("utilities-title"), cx)),
-                        )
-                        .child(Button::new("close-utilities", t!("utilities-close")).link().on_click(
-                            cx.listener(|this, _, _, cx| {
+        let panel = card(cx)
+            .w(px(720.))
+            .max_w_full()
+            .max_h_full()
+            .gap(E_4)
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_start()
+                    .justify_between()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(kicker(t!("utilities-kicker"), cx))
+                            .child(kit::title(t!("utilities-title"), cx)),
+                    )
+                    .child(
+                        Button::new("close-utilities", t!("utilities-close"))
+                            .link()
+                            .on_click(cx.listener(|this, _, _, cx| {
                                 this.utilities_open = false;
                                 cx.notify();
-                            }),
-                        )),
-                )
-                .child(
-                    div()
-                        .id("utility-content")
-                        .debug_selector(|| "utility-content".to_owned())
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_y_scroll()
-                        .gap(E_5)
-                        .pr(E_3)
-                        .child(operations)
-                        .child(appearance)
-                        .child(account_section)
-                        .child(providers)
-                        .child(connector_section)
-                        .child(export),
-                );
+                            })),
+                    ),
+            )
+            .child(
+                div()
+                    .id("utility-content")
+                    .debug_selector(|| "utility-content".to_owned())
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .gap(E_5)
+                    .pr(E_3)
+                    .child(operations)
+                    .child(appearance)
+                    .child(account_section)
+                    .child(providers)
+                    .child(connector_section)
+                    .child(export),
+            );
 
         let this = cx.entity().downgrade();
         modal("utility-dialog", panel, cx, move |_, cx| {
@@ -1462,9 +1471,12 @@ impl AppView {
             Some(settings) => {
                 if country != settings.country && !country.is_empty() {
                     actions = actions.child(
-                        Button::new("luna-change", t!("utilities-luna-change", country = &country))
-                            .disabled(is_busy)
-                            .on_click(cx.listener(move |this, _, _, cx| set_country(this, cx))),
+                        Button::new(
+                            "luna-change",
+                            t!("utilities-luna-change", country = &country),
+                        )
+                        .disabled(is_busy)
+                        .on_click(cx.listener(move |this, _, _, cx| set_country(this, cx))),
                     );
                 }
                 actions = actions
@@ -1815,7 +1827,10 @@ mod tests {
             wishlist = 2,
             review = 3
         );
-        assert_eq!(text, "1 ficha · 1412 copias en propiedad · 2 deseadas · 3 por revisar");
+        assert_eq!(
+            text,
+            "1 ficha · 1412 copias en propiedad · 2 deseadas · 3 por revisar"
+        );
         assert_eq!(Tab::Ask.label(), "¿Lo tengo?");
         assert_eq!(Tab::Ask.element_name(), "Do I have it?");
         crate::i18n::set("en");

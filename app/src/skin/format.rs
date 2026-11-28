@@ -198,12 +198,7 @@ fn read_colours(
             return Err(t!("skin-colour-not-string", mode = mode, key = key));
         };
         let Some(colour) = parse_colour(text) else {
-            return Err(t!(
-                "skin-bad-colour",
-                mode = mode,
-                key = key,
-                value = text
-            ));
+            return Err(t!("skin-bad-colour", mode = mode, key = key, value = text));
         };
         colours.insert(token, colour);
     }
@@ -349,8 +344,8 @@ pub fn validate_skin(text: &str) -> Result<(Skin, Vec<String>), String> {
         Some(Value::String(id)) if is_id(id) => id.clone(),
         _ => return Err(t!("skin-bad-id")),
     };
-    let name = read_label(&data, "name")?
-        .ok_or_else(|| t!("skin-field-not-text", field = "name"))?;
+    let name =
+        read_label(&data, "name")?.ok_or_else(|| t!("skin-field-not-text", field = "name"))?;
     let author = read_label(&data, "author")?;
 
     let mut warnings = Vec::new();

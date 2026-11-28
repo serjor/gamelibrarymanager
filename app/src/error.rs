@@ -35,7 +35,9 @@ impl fmt::Display for AppError {
             Self::Metadata(error) => fmt::Display::fmt(error, f),
             Self::MissingIgdbCredentials => f.write_str(&t!("error-missing-igdb")),
             Self::MissingItadCredentials => f.write_str(&t!("error-missing-itad")),
-            Self::Serde(error) => f.write_str(&t!("error-unreadable-data", error = error.to_string())),
+            Self::Serde(error) => {
+                f.write_str(&t!("error-unreadable-data", error = error.to_string()))
+            }
             Self::Busy => f.write_str(&t!("error-busy")),
         }
     }

@@ -110,9 +110,10 @@ pub async fn enable(
     if let Err(reason) = steam_account(db).await? {
         return Err(AppError::Message(reason));
     }
-    let token = tokens.token().await?.ok_or_else(|| {
-        AppError::Message(t!("error-family-closed"))
-    })?;
+    let token = tokens
+        .token()
+        .await?
+        .ok_or_else(|| AppError::Message(t!("error-family-closed")))?;
 
     let family = SteamFamilyRepository(db);
     family.enable().await?;

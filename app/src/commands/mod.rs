@@ -142,9 +142,7 @@ pub async fn disconnect_account_for(
         .await?
         .into_iter()
         .find(|account| account.store == store && account.account_ref == account_ref)
-        .ok_or_else(|| {
-            AppError::Message(t!("error-no-account-ref", store = store.as_str()))
-        })?;
+        .ok_or_else(|| AppError::Message(t!("error-no-account-ref", store = store.as_str())))?;
 
     StoreAccountRepository(db).soft_delete(account.id).await?;
     if store == StoreId::Steam {

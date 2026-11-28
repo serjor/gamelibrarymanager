@@ -812,7 +812,10 @@ impl WishlistScreen {
                 price_cell = price_cell.child(amount).child(detail(shop, cx));
                 if let Some(low) = price.low_all_time {
                     price_cell = price_cell.child(detail(
-                        t!("wishlist-price-lowest-ever", low = money(low, &price.currency)),
+                        t!(
+                            "wishlist-price-lowest-ever",
+                            low = money(low, &price.currency)
+                        ),
                         cx,
                     ));
                 }
