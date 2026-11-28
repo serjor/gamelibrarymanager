@@ -15,16 +15,20 @@ use domain::ConnectorState;
 use storage::repositories::{LunaSettings, PriceRow, SteamFamilySettings};
 
 use crate::commands::AccountView;
-use crate::view::luna::LUNA_STALE_SECONDS;
+use crate::view::luna::{LUNA_STALE_SECONDS, luna_is_stale};
 
 const MINUTE: i64 = 60;
 const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
 
-/// The library is old after one day.
+/// The library is old after one day, and an automatic synchronisation is
+/// attempted at most once a day in one run of the application.
 pub const AUTO_SYNC_AFTER: i64 = DAY;
-/// The prices are old after twelve hours.
+/// The prices are old after twelve hours, and attempted at most once in
+/// twelve hours.
 pub const AUTO_PRICES_AFTER: i64 = 12 * HOUR;
+/// How often the window asks again whether something is old.
+pub const CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(3600);
 
 /// How long ago `at` was, in words, or "not read yet" with no date. `now` and
 /// `at` are seconds from the epoch.
@@ -196,6 +200,114 @@ pub fn date_line(
     }
 }
 
+/// What [`due`] reads.
+#[derive(Debug, Clone, Copy)]
+pub struct DueInput<'a> {
+    /// The switch "Synchronise and update the prices when they are old". It
+    /// covers the synchronisation and the prices, and not Luna.
+    pub auto_sync: bool,
+    pub accounts: &'a [AccountView],
+    pub connectors: &'a [ConnectorState],
+    pub has_itad: bool,
+    /// One wish or more that a price of a PC store says something about.
+    pub has_price_targets: bool,
+    /// The newest `captured_at` of the kept prices.
+    pub newest_price: Option<i64>,
+    /// `None` when Luna is switched off.
+    pub luna: Option<&'a LunaSettings>,
+    /// A long operation runs: nothing starts.
+    pub busy: bool,
+    /// When the last automatic attempt of each one started, in this run of
+    /// the application. They are kept in memory, not in a file.
+    pub last_sync_attempt: Option<i64>,
+    pub last_prices_attempt: Option<i64>,
+    pub last_luna_attempt: Option<i64>,
+}
+
+/// What is old enough to start by itself now. One operation at a time: the
+/// window starts the first one that is due, in the order synchronisation (and
+/// its matching), prices, Luna, and asks again when it ends.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Due {
+    pub sync: bool,
+    pub prices: bool,
+    pub luna: bool,
+}
+
+/// What is due at `now`.
+///
+/// A synchronisation is due when an account of a switched-on store was never
+/// read or was read more than [`AUTO_SYNC_AFTER`] ago. A switched-off store does
+/// not make the library old: it is not read anyway. At most one automatic
+/// attempt each [`AUTO_SYNC_AFTER`], counted from the start of the last
+/// attempt, also when it failed: the date of an account moves only on success,
+/// and a store that fails each day would start a synchronisation each hour.
+///
+/// The prices are due with an ITAD key and a wish to price, when the newest
+/// price is older than [`AUTO_PRICES_AFTER`] or there is none; at most one
+/// attempt each [`AUTO_PRICES_AFTER`], because a wishlist that ITAD does not
+/// know has no price and would look old forever. They wait for a
+/// synchronisation that is due.
+///
+/// Luna is due with the rule of plan 0008 ([`LUNA_STALE_SECONDS`]), at most one
+/// attempt each day, after the others. The switch does not cover it.
+pub fn due(input: &DueInput<'_>, now: i64) -> Due {
+    if input.busy {
+        return Due::default();
+    }
+    let free = |last: Option<i64>, every: i64| last.is_none_or(|at| now - at >= every);
+    let switched_on = |account: &&AccountView| {
+        input
+            .connectors
+            .iter()
+            .find(|c| c.store.as_str() == account.store)
+            .is_none_or(|c| c.enabled)
+    };
+
+    let library_old = input.accounts.iter().filter(switched_on).any(|account| {
+        account
+            .last_sync_at
+            .is_none_or(|at| now - at > AUTO_SYNC_AFTER)
+    });
+    let sync = input.auto_sync && library_old && free(input.last_sync_attempt, AUTO_SYNC_AFTER);
+
+    let prices_old = input
+        .newest_price
+        .is_none_or(|at| now - at > AUTO_PRICES_AFTER);
+    let prices = !sync
+        && input.auto_sync
+        && input.has_itad
+        && input.has_price_targets
+        && prices_old
+        && free(input.last_prices_attempt, AUTO_PRICES_AFTER);
+
+    let luna = !sync
+        && !prices
+        && luna_is_stale(input.luna, now)
+        && free(input.last_luna_attempt, LUNA_STALE_SECONDS);
+
+    Due { sync, prices, luna }
+}
+
+/// Why a synchronisation started by itself, for the strip: "the library was
+/// 26 hours old", or "a store was never read".
+pub fn why_old(accounts: &[AccountView], connectors: &[ConnectorState], now: i64) -> String {
+    match date_line(accounts, connectors, None, None, None, now).library {
+        Age::At(at) => format!("the library was {} old", duration_hours(now - at)),
+        Age::NotRead => "a store was never read".to_owned(),
+        Age::Off => "the library is old".to_owned(),
+    }
+}
+
+fn duration_hours(seconds: i64) -> String {
+    let hours = seconds.max(0) / HOUR;
+    if hours < 48 {
+        format!("{hours} hours")
+    } else {
+        format!("{} days", seconds / DAY)
+    }
+}
+
 /// The name of a store as the line writes it.
 fn store_label(store: &str) -> String {
     match store {
@@ -345,5 +457,200 @@ mod tests {
             date_line(&[], &[], Some(&[]), None, None, NOW).prices,
             Age::NotRead
         );
+    }
+
+    fn input<'a>(accounts: &'a [AccountView], connectors: &'a [ConnectorState]) -> DueInput<'a> {
+        DueInput {
+            auto_sync: true,
+            accounts,
+            connectors,
+            has_itad: true,
+            has_price_targets: true,
+            newest_price: Some(NOW - HOUR),
+            luna: None,
+            busy: false,
+            last_sync_attempt: None,
+            last_prices_attempt: None,
+            last_luna_attempt: None,
+        }
+    }
+
+    #[test]
+    fn an_old_library_is_due_and_a_new_one_is_not() {
+        let old = [account("steam", Some(NOW - 26 * HOUR))];
+        assert!(due(&input(&old, &[]), NOW).sync);
+        let new = [account("steam", Some(NOW - 2 * HOUR))];
+        assert_eq!(due(&input(&new, &[]), NOW), Due::default());
+        assert_eq!(why_old(&old, &[], NOW), "the library was 26 hours old");
+        // No account: nothing to synchronise.
+        assert!(!due(&input(&[], &[]), NOW).sync);
+    }
+
+    #[test]
+    fn an_account_never_read_is_due() {
+        let accounts = [account("steam", Some(NOW)), account("gog", None)];
+        assert!(due(&input(&accounts, &[]), NOW).sync);
+        assert_eq!(why_old(&accounts, &[], NOW), "a store was never read");
+    }
+
+    #[test]
+    fn a_switched_off_store_does_not_make_the_library_old() {
+        let accounts = [
+            account("steam", Some(NOW - HOUR)),
+            account("epic", Some(NOW - 9 * DAY)),
+        ];
+        let off = [ConnectorState {
+            store: StoreId::Epic,
+            enabled: false,
+            last_error: None,
+        }];
+        assert!(!due(&input(&accounts, &off), NOW).sync);
+    }
+
+    #[test]
+    fn a_failed_attempt_is_not_repeated_for_a_day() {
+        // The store failed: its date did not move, and the attempt did.
+        let accounts = [account("gog", Some(NOW - 3 * DAY))];
+        let tried = DueInput {
+            last_sync_attempt: Some(NOW - 5 * HOUR),
+            ..input(&accounts, &[])
+        };
+        assert!(!due(&tried, NOW).sync);
+        let a_day_later = DueInput {
+            last_sync_attempt: Some(NOW - DAY),
+            ..input(&accounts, &[])
+        };
+        assert!(due(&a_day_later, NOW).sync);
+    }
+
+    #[test]
+    fn prices_wait_for_the_synchronisation_and_its_matching() {
+        let old = [account("steam", Some(NOW - 2 * DAY))];
+        let both_old = DueInput {
+            newest_price: Some(NOW - DAY),
+            ..input(&old, &[])
+        };
+        assert_eq!(
+            due(&both_old, NOW),
+            Due {
+                sync: true,
+                prices: false,
+                luna: false
+            }
+        );
+        // The matching runs as a long operation: the prices wait for it too.
+        let matching = DueInput {
+            busy: true,
+            last_sync_attempt: Some(NOW),
+            ..both_old
+        };
+        assert_eq!(due(&matching, NOW), Due::default());
+        // When it ended, the prices come.
+        let ended = DueInput {
+            busy: false,
+            ..matching
+        };
+        assert!(due(&ended, NOW).prices);
+    }
+
+    #[test]
+    fn prices_with_no_key_or_no_wish_are_never_due() {
+        let fresh = [account("steam", Some(NOW))];
+        let base = DueInput {
+            newest_price: None,
+            ..input(&fresh, &[])
+        };
+        assert!(due(&base, NOW).prices);
+        assert!(
+            !due(
+                &DueInput {
+                    has_itad: false,
+                    ..base
+                },
+                NOW
+            )
+            .prices
+        );
+        assert!(
+            !due(
+                &DueInput {
+                    has_price_targets: false,
+                    ..base
+                },
+                NOW
+            )
+            .prices
+        );
+    }
+
+    #[test]
+    fn prices_with_no_captured_at_are_due_once() {
+        let fresh = [account("steam", Some(NOW))];
+        let unknown = DueInput {
+            newest_price: None,
+            ..input(&fresh, &[])
+        };
+        assert!(due(&unknown, NOW).prices);
+        // ITAD knew none of the wishes: there is still no price, and the next
+        // attempt waits twelve hours.
+        let tried = DueInput {
+            last_prices_attempt: Some(NOW - HOUR),
+            ..unknown
+        };
+        assert!(!due(&tried, NOW).prices);
+        let later = DueInput {
+            last_prices_attempt: Some(NOW - AUTO_PRICES_AFTER),
+            ..unknown
+        };
+        assert!(due(&later, NOW).prices);
+    }
+
+    #[test]
+    fn the_switch_stops_the_synchronisation_and_the_prices_and_not_luna() {
+        let luna = LunaSettings {
+            country: "ES".to_owned(),
+            site: "luna.amazon.es".to_owned(),
+            territory: None,
+            refreshed_at: Some(NOW - 2 * DAY),
+        };
+        let old = [account("steam", Some(NOW - 2 * DAY))];
+        let off = DueInput {
+            auto_sync: false,
+            newest_price: None,
+            luna: Some(&luna),
+            ..input(&old, &[])
+        };
+        assert_eq!(
+            due(&off, NOW),
+            Due {
+                sync: false,
+                prices: false,
+                luna: true
+            }
+        );
+        // Luna has its own attempt of a day.
+        let tried = DueInput {
+            last_luna_attempt: Some(NOW - HOUR),
+            ..off
+        };
+        assert!(!due(&tried, NOW).luna);
+    }
+
+    #[test]
+    fn nothing_is_due_while_an_operation_runs() {
+        let luna = LunaSettings {
+            country: "ES".to_owned(),
+            site: "luna.amazon.es".to_owned(),
+            territory: None,
+            refreshed_at: None,
+        };
+        let old = [account("steam", None)];
+        let busy = DueInput {
+            busy: true,
+            newest_price: None,
+            luna: Some(&luna),
+            ..input(&old, &[])
+        };
+        assert_eq!(due(&busy, NOW), Due::default());
     }
 }

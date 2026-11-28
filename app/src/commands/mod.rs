@@ -212,15 +212,40 @@ impl ProgressSink for WindowProgress<'_> {
     }
 }
 
+/// Whether the family stage of a synchronisation can show the sign in of the
+/// Steam store.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignIn {
+    /// The button "Synchronise": the window of the sign in shows itself when
+    /// the store has no session, as in 0.15.0.
+    Ask,
+    /// A synchronisation that started by itself: no window ever shows. An
+    /// expired session ends the family stage with "sign in again", and the
+    /// stores are already written.
+    Never,
+}
+
 /// The synchronisation runs in the Tokio runtime and sends progress, thus the
 /// window continues to answer while it runs.
-pub async fn sync_now(state: &AppState, report: &ProgressFn) -> Result<SyncReport, AppError> {
+pub async fn sync_now(
+    state: &AppState,
+    report: &ProgressFn,
+    sign_in: SignIn,
+) -> Result<SyncReport, AppError> {
     // The guard lives to the end of the command, and it is what clears the
     // cancel flag when the command goes away.
     let _guard = state.try_begin().ok_or(AppError::Busy)?;
     let progress = WindowProgress { report, state };
-    let tokens = crate::login::WindowTokens { state };
-    sync::sync_all(state, &progress, &tokens).await
+    match sign_in {
+        SignIn::Ask => {
+            let tokens = crate::login::WindowTokens { state };
+            sync::sync_all(state, &progress, &tokens).await
+        }
+        SignIn::Never => {
+            let tokens = crate::login::QuietTokens { state };
+            sync::sync_all(state, &progress, &tokens).await
+        }
+    }
 }
 
 /// This applies to the three long operations: all of them stop at the next safe

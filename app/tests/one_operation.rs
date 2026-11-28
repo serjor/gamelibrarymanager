@@ -138,3 +138,23 @@ async fn a_price_lookup_does_not_take_the_guard() {
         "the lookup takes no guard: {result:?}"
     );
 }
+
+/// The automatic start takes the guard as the button does: while one
+/// synchronisation runs, the other one — from the button or by itself — is
+/// told "busy", and there are never two runs.
+#[tokio::test]
+async fn an_automatic_synchronisation_and_the_button_get_busy_and_not_two_runs() {
+    use gamelibrarymanager_lib::commands::{SignIn, sync_now};
+
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let state = state(dir.path()).await;
+
+    let _running = begin(&state).expect("a synchronisation runs");
+    for sign_in in [SignIn::Never, SignIn::Ask] {
+        let result = sync_now(&state, &|_| {}, sign_in).await;
+        assert!(
+            matches!(result, Err(AppError::Busy)),
+            "{sign_in:?} is told that the application is busy: {result:?}"
+        );
+    }
+}

@@ -767,7 +767,7 @@ fn the_preferences_come_back_as_they_were_saved() {
     let text = std::fs::read_to_string(data_dir.join(PREFERENCES_FILE)).unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(&text).unwrap(),
-        json!({ "theme": "dark", "skin": "user:neon-night" })
+        json!({ "theme": "dark", "skin": "user:neon-night", "auto_sync": true })
     );
     // The file was moved to its place, and nothing stays beside it.
     assert_eq!(std::fs::read_dir(&data_dir).unwrap().count(), 1);
@@ -814,6 +814,38 @@ fn one_bad_preference_does_not_remove_the_other() {
 
     std::fs::write(&file, r#"{ "theme": "dark", "skin": "souls" }"#).unwrap();
     assert_eq!(Preferences::load(dir.path()).skin, "default");
+}
+
+#[test]
+fn a_file_with_no_switch_gives_the_switch_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join(PREFERENCES_FILE);
+    // The file of a version before 0.16.0 has no switch.
+    std::fs::write(&file, r#"{ "theme": "dark", "skin": "default" }"#).unwrap();
+    let preferences = Preferences::load(dir.path());
+    assert!(preferences.auto_sync);
+    assert_eq!(preferences.theme, ThemePreference::Dark);
+    assert!(Preferences::default().auto_sync);
+
+    std::fs::write(&file, r#"{ "auto_sync": false }"#).unwrap();
+    assert!(!Preferences::load(dir.path()).auto_sync);
+}
+
+#[test]
+fn a_bad_switch_does_not_touch_the_theme() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join(PREFERENCES_FILE);
+    std::fs::write(
+        &file,
+        r#"{ "theme": "light", "skin": "builtin:souls", "auto_sync": "sometimes" }"#,
+    )
+    .unwrap();
+
+    let preferences = Preferences::load(dir.path());
+
+    assert!(preferences.auto_sync, "a bad value gives the default");
+    assert_eq!(preferences.theme, ThemePreference::Light);
+    assert_eq!(preferences.skin, "builtin:souls");
 }
 
 #[test]

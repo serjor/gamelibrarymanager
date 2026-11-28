@@ -37,6 +37,7 @@ use crate::view::activity::{Activity, ActivityInput, ActivityState, WORKING, act
 use crate::view::family::family_label;
 use crate::view::filters::have_summary;
 use crate::view::format::date_time;
+use crate::view::freshness::CHECK_EVERY;
 use crate::view::luna::luna_catalogue_label;
 
 actions!(shell, [Escape, FocusNext, FocusPrevious, FocusQuestion]);
@@ -84,6 +85,8 @@ pub struct AppView {
     /// The field of the question got the focus the first time that the
     /// workspace was drawn.
     question_focused: bool,
+    /// The first ask of the automatic start happened, after the first read.
+    started_once: bool,
     /// A setup screen opened on top of the library. None of them blocks the
     /// application: you go to them when you want.
     setup: Option<Entity<SetupScreen>>,
@@ -207,6 +210,7 @@ impl AppView {
             data,
             tab: Tab::Ask,
             question_focused: false,
+            started_once: false,
             setup: None,
             first_setup,
             unlock,
@@ -228,6 +232,18 @@ impl AppView {
             _subscriptions: subscriptions,
         };
         this.reload_skins(window, cx);
+        // Each hour while the window is open, the same question. The timer
+        // waits on the executor of GPUI; the use cases still go through
+        // `backend::run`.
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(CHECK_EVERY).await;
+                if this.update(cx, |this, cx| this.check_stale(cx)).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
         this
     }
 
@@ -261,15 +277,37 @@ impl AppView {
         }
         self.luna_country
             .update(cx, |select, cx| select.set_disabled(busy, cx));
-        if self.tab == Tab::OnSale {
-            self.refresh_stale_luna(cx);
+        // After the first read, the data that is old updates itself.
+        let read = self
+            .data
+            .read(cx)
+            .info
+            .as_ref()
+            .is_some_and(|info| info.unlocked);
+        if read && !self.started_once {
+            self.started_once = true;
+            self.check_stale(cx);
         }
     }
 
-    fn refresh_stale_luna(&mut self, cx: &mut Context<Self>) {
-        let now = time::OffsetDateTime::now_utc().unix_timestamp();
-        self.data
-            .update(cx, |data, cx| data.refresh_stale_luna(now, cx));
+    /// Asks whether something is old, and starts it: at the first read and
+    /// then each hour while the window is open.
+    fn check_stale(&mut self, cx: &mut Context<Self>) {
+        let auto_sync = self.preferences.auto_sync;
+        self.data.update(cx, |data, cx| {
+            data.start_if_stale(seconds_now(), auto_sync, cx)
+        });
+    }
+
+    /// The switch of Utilities: "Synchronise and update the prices when they
+    /// are old". It is kept in `preferences.json`, as the theme.
+    fn set_auto_sync(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.preferences.auto_sync = on;
+        self.save_preferences(cx);
+        if on {
+            self.check_stale(cx);
+        }
+        cx.notify();
     }
 
     fn set_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
@@ -278,9 +316,6 @@ impl AppView {
             self.review.update(cx, |review, cx| review.reopened(cx));
         }
         self.tab = tab;
-        if tab == Tab::OnSale {
-            self.refresh_stale_luna(cx);
-        }
         cx.notify();
     }
 
@@ -742,6 +777,9 @@ impl AppView {
             }
             strip = strip.child(row);
         }
+        if let Some(text) = &shown.started_by_itself {
+            strip = strip.child(hint(text.clone(), cx));
+        }
         if let Some(text) = &shown.pass_stopped {
             strip = strip.child(
                 line()
@@ -820,6 +858,7 @@ impl AppView {
                 provider_problems: &problems,
                 exported_path: data.exported_path.as_deref(),
                 unmatched,
+                started_by_itself: data.started_by_itself.as_deref(),
             },
             &|store| store_name(store),
         )
@@ -965,6 +1004,23 @@ impl AppView {
             .child(hint(
                 "Synchronise reads the stores and then matches the new copies, so that they \
                  appear in the library. Match runs the matching again alone.",
+                cx,
+            ))
+            .child(kit::checkbox(
+                "auto-sync",
+                self.preferences.auto_sync,
+                "Synchronise and update the prices when they are old",
+                cx,
+                cx.listener(|this, _, _, cx| {
+                    let on = !this.preferences.auto_sync;
+                    this.set_auto_sync(on, cx);
+                }),
+            ))
+            .child(hint(
+                "At the start and each hour, when a store was read more than a day ago, the \
+                 stores synchronise by themselves, then the new copies are matched, then the \
+                 prices update if they are more than 12 hours old. No sign in window opens by \
+                 itself. Luna is read again after a day, also with this switch off.",
                 cx,
             ));
 

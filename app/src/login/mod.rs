@@ -60,6 +60,10 @@ pub enum WindowRequest {
     /// The token of the Steam store. The window stays hidden when the store
     /// already has a session.
     SteamToken,
+    /// The token of the Steam store, for a synchronisation that started by
+    /// itself: the window never becomes visible, and a store with no session
+    /// answers [`WindowOutcome::SignedOut`].
+    SteamTokenQuiet,
     /// Removes the cookies of Steam from the web view, and only those.
     ForgetSteam,
 }
@@ -76,6 +80,7 @@ impl WindowRequest {
             Self::Gog { client_id } => vec!["gog".to_owned(), dir, client_id.clone()],
             Self::Epic { client_id } => vec!["epic".to_owned(), dir, client_id.clone()],
             Self::SteamToken => vec!["steam-token".to_owned(), dir],
+            Self::SteamTokenQuiet => vec!["steam-token-quiet".to_owned(), dir],
             Self::ForgetSteam => vec!["forget-steam".to_owned(), dir],
         }
     }
@@ -92,6 +97,7 @@ impl WindowRequest {
                 client_id: args.get(2)?.clone(),
             },
             "steam-token" => Self::SteamToken,
+            "steam-token-quiet" => Self::SteamTokenQuiet,
             "forget-steam" => Self::ForgetSteam,
             _ => return None,
         };
@@ -119,6 +125,9 @@ pub enum WindowOutcome {
     TimedOut,
     /// The cookies of Steam are gone.
     Forgotten,
+    /// The quiet window found no session of the Steam store, and did not show
+    /// the sign in.
+    SignedOut,
     /// The window could not do its work, with the reason.
     Failed {
         reason: String,
@@ -139,6 +148,7 @@ impl std::fmt::Debug for WindowOutcome {
             Self::Closed => "Closed",
             Self::TimedOut => "TimedOut",
             Self::Forgotten => "Forgotten",
+            Self::SignedOut => "SignedOut",
             Self::Failed { reason } => return write!(f, "Failed({reason})"),
             Self::Cancelled => "Cancelled",
         };
@@ -320,6 +330,28 @@ impl FamilyTokenSource for WindowTokens<'_> {
     }
 }
 
+/// The token of the store from a window that never shows itself: for a
+/// synchronisation that started by itself. A window that opens by itself at
+/// the start of the application is a surprise, and a login page that appears
+/// with no action of the user teaches the user to type a password where he
+/// did not expect one.
+pub struct QuietTokens<'a> {
+    pub state: &'a AppState,
+}
+
+#[async_trait]
+impl FamilyTokenSource for QuietTokens<'_> {
+    async fn token(&self) -> Result<Option<StoreToken>, AppError> {
+        let outcome = open_window(
+            self.state.data_dir(),
+            &WindowRequest::SteamTokenQuiet,
+            || self.state.operation_cancelled(),
+        )
+        .await?;
+        token_from_outcome(outcome)
+    }
+}
+
 /// What the family does with each end of the window.
 ///
 /// A closed window is a decision of the user and not a failure: the stores
@@ -336,6 +368,10 @@ pub fn token_from_outcome(outcome: WindowOutcome) -> Result<Option<StoreToken>, 
             expires_at,
         })),
         WindowOutcome::Closed => Ok(None),
+        WindowOutcome::SignedOut => Err(AppError::Message(
+            "the Steam store session expired: press Synchronise in Utilities to sign in again"
+                .to_owned(),
+        )),
         WindowOutcome::TimedOut => Err(AppError::Message(
             "the Steam store did not answer in 30 seconds: the family was not updated".to_owned(),
         )),
@@ -431,6 +467,7 @@ mod tests {
                 client_id: "34a".to_owned(),
             },
             WindowRequest::SteamToken,
+            WindowRequest::SteamTokenQuiet,
             WindowRequest::ForgetSteam,
         ] {
             let args = request.args(dir);
@@ -473,6 +510,29 @@ mod tests {
             parse_outcome("Segmentation fault\n"),
             WindowOutcome::Failed { .. }
         ));
+    }
+
+    #[test]
+    fn the_quiet_request_and_its_answer_have_their_words() {
+        let dir = Path::new("/data/webview");
+        assert_eq!(
+            WindowRequest::SteamTokenQuiet.args(dir),
+            ["steam-token-quiet", "/data/webview"]
+        );
+        assert_eq!(
+            parse_outcome("{\"outcome\":\"signed_out\"}\n"),
+            WindowOutcome::SignedOut
+        );
+    }
+
+    #[test]
+    fn a_signed_out_quiet_window_is_a_reason_and_not_a_window() {
+        let Err(reason) = token_from_outcome(WindowOutcome::SignedOut) else {
+            panic!("an expired session is a reason of the stage");
+        };
+        let reason = reason.to_string();
+        assert!(reason.contains("sign in again"), "{reason}");
+        assert!(reason.contains("Synchronise"), "{reason}");
     }
 
     #[test]
