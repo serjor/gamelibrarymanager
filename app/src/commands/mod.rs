@@ -2,6 +2,7 @@
 //! translate types: the logic lives in the domain and adapter crates.
 
 pub mod export;
+pub mod lookup;
 pub mod luna;
 pub mod manual_wish;
 pub mod skins;
@@ -211,15 +212,40 @@ impl ProgressSink for WindowProgress<'_> {
     }
 }
 
+/// Whether the family stage of a synchronisation can show the sign in of the
+/// Steam store.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignIn {
+    /// The button "Synchronise": the window of the sign in shows itself when
+    /// the store has no session, as in 0.15.0.
+    Ask,
+    /// A synchronisation that started by itself: no window ever shows. An
+    /// expired session ends the family stage with "sign in again", and the
+    /// stores are already written.
+    Never,
+}
+
 /// The synchronisation runs in the Tokio runtime and sends progress, thus the
 /// window continues to answer while it runs.
-pub async fn sync_now(state: &AppState, report: &ProgressFn) -> Result<SyncReport, AppError> {
+pub async fn sync_now(
+    state: &AppState,
+    report: &ProgressFn,
+    sign_in: SignIn,
+) -> Result<SyncReport, AppError> {
     // The guard lives to the end of the command, and it is what clears the
     // cancel flag when the command goes away.
     let _guard = state.try_begin().ok_or(AppError::Busy)?;
     let progress = WindowProgress { report, state };
-    let tokens = crate::login::WindowTokens { state };
-    sync::sync_all(state, &progress, &tokens).await
+    match sign_in {
+        SignIn::Ask => {
+            let tokens = crate::login::WindowTokens { state };
+            sync::sync_all(state, &progress, &tokens).await
+        }
+        SignIn::Never => {
+            let tokens = crate::login::QuietTokens { state };
+            sync::sync_all(state, &progress, &tokens).await
+        }
+    }
 }
 
 /// This applies to the three long operations: all of them stop at the next safe
@@ -552,6 +578,12 @@ pub struct ReviewItem {
     pub cover_url: Option<String>,
     pub store_url: Option<String>,
     pub candidates: Vec<ScoredCandidate>,
+    /// Whether the copy is owned or only wished. An owned copy that waits here
+    /// counts as owned in the answer to "Do I have it?": the library cannot see
+    /// a copy with no link, and without this field each new copy of each
+    /// synchronisation would be a false "you do not have it" until the
+    /// matching ends.
+    pub kind: EntryKind,
     /// The two best candidates have the same score.
     ///
     /// This is clearly the most common reason to come to this queue, and it does
@@ -589,6 +621,7 @@ pub async fn review_queue(state: &AppState) -> Result<Vec<ReviewItem>, AppError>
             title: entry.title.clone(),
             cover_url: entry.cover_url.clone(),
             store_url: entry.store_url.clone(),
+            kind: entry.kind,
             tie: is_tie(&found),
             candidates: found,
         });

@@ -3,8 +3,8 @@
 ## 💡 Convention
 
 The window is the frame. In each screen there is **exactly one** element that
-scrolls the content of the screen — the list, the queue or "Today" — and that
-element **reaches the two edges** of the workspace.
+scrolls the content of the screen — the list, the queue or the region of the
+home — and that element **reaches the two edges** of the workspace.
 
 GPUI makes the first half easy: a window does not scroll, and an element
 scrolls only if it has `overflow_y_scroll()` or if it is a `uniform_list`. Thus
@@ -25,7 +25,9 @@ Three concrete rules come from that:
   spaces moves nothing.
 - **A header stays out of the region.** GPUI has no `position: sticky`. The
   header of a table is the element before the region, in the same column, and
-  thus it stays in its place.
+  thus it stays in its place. The field of the home stays above its region in
+  the same way, and the column of the facets of "What I have" is beside the
+  region and does not scroll: an empty facet is visible before a click.
 
 A layer on top of the screen — a dialog, the record sheet, the form of a wish —
 and a side panel with a fixed width, the inspector, can scroll inside their own
@@ -68,36 +70,22 @@ div()
     .child(div().flex().flex_col().flex_1().min_h_0().child(screen))
 ```
 
-The screen keeps the header out of the region, and the list is the region:
-
-```rust
-div()
-    .flex()
-    .flex_col()
-    .flex_1()
-    .min_h_0()
-    .child(self.render_header(cx))
-    .child(
-        uniform_list("wishlist-rows", self.visible.len(), cx.processor(/* … */))
-            .track_scroll(self.scroll.clone())
-            .flex_1()
-            .min_h_0()
-            .w_full(),
-    )
-```
-
-"Today" has no maximum width on its region. The proposal sets its own:
+The home keeps the field out of the region, and the region has no maximum
+width. The card, the panel and the shelf set their own:
 
 ```rust
 let region = div()
-    .id("today")
+    .id("ask-region")
     .flex()
     .flex_col()
     .flex_1()
     .min_h_0()
-    .overflow_y_scroll();
-// …and inside it, the piece:
-div().w_full().max_w(px(FEATURED_MAX_WIDTH))
+    .overflow_y_scroll()
+    .children(card)
+    .child(found)
+    .children(lately);
+// …and inside it, each piece:
+div().w_full().max_w(px(CARD_MAX_WIDTH))
 ```
 
 ### ❌ Bad
@@ -133,13 +121,15 @@ also the rows that nobody sees.
   [`app/src/ui/screens/setup.rs`](../../app/src/ui/screens/setup.rs) sets the
   maximum width, `FRAME_MAX_WIDTH`.
 - [`app/src/ui/screens/wishlist/mod.rs`](../../app/src/ui/screens/wishlist/mod.rs)
-  — the header of the table is out of the region, the region is the
-  `uniform_list` `wishlist-rows`, and the table sets `TABLE_MAX`.
-- [`app/src/ui/screens/today.rs`](../../app/src/ui/screens/today.rs) — the
-  region `today` has no maximum width, and the proposal sets
-  `FEATURED_MAX_WIDTH`. The test
-  `the_proposal_keeps_its_height_above_the_shelves` measures that the shelves
-  do not compress the proposal and that it obeys its maximum.
+  — the bar is out of the region, the region is the `list` of the groups, and
+  each row sets `LIST_MAX` (line 66).
+- [`app/src/ui/screens/ask/mod.rs`](../../app/src/ui/screens/ask/mod.rs) — the
+  region `ask-region` (line 1060) has no maximum width, and the field stays
+  above it. The test `the_field_stays_above_the_one_region_that_scrolls` in
+  [`ask/tests.rs`](../../app/src/ui/screens/ask/tests.rs) (line 210) measures
+  it.
+- [`app/src/ui/screens/library/tests.rs`](../../app/src/ui/screens/library/tests.rs)
+  — `the_facet_column_does_not_scroll_and_the_wall_does` (line 609).
 - [`app/src/ui/screens/game_detail.rs`](../../app/src/ui/screens/game_detail.rs)
   — the inspector and the record sheet scroll inside their own frame, with
   `max_h_full()`.

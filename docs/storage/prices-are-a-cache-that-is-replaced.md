@@ -15,7 +15,10 @@ tables, and the list is closed:
 | `luna_catalog` | Amazon Luna | The whole catalogue that Prime includes. |
 | `steam_family_app` | Steam | The whole list of the games that the family of the user can lend. |
 
-The prices are the example of this document, because they were the first.
+The prices are the example of this document, because they were the first. A
+price that "Do I have it?" asks for a game that is not wished is not a row of
+the cache: it goes to the card and nowhere else (see
+[A question about a game keeps nothing](../shell/a-question-about-a-game-keeps-nothing.md)).
 
 The rule that forbids physical deletion protects what the user cannot get back.
 A copy that left a store keeps its state, its notes and its history, and a device

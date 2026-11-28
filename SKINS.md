@@ -156,6 +156,8 @@ is refused, and Utilities shows the pair and the ratio:
 | `on-accent` | `accent`, `command-accent` and `command-accent-hover` | 4.5:1 |
 | `error` | `surface-error` | 4.5:1 |
 | `price-low` | `surface` | 4.5:1 |
+| `archive-accent-strong`, `text` | `archive-surface` | 4.5:1 |
+| `text` | `surface-accent`, `surface-backlog` and `surface-sunken` | 4.5:1 |
 | `focus` | `background` | 3:1 |
 
 4.5:1 is the WCAG AA minimum for usual text. A colour with alpha is measured

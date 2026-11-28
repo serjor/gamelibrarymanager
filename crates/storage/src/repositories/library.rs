@@ -63,8 +63,10 @@ pub struct LibraryRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub steam_family: Option<FamilyMark>,
     /// The titles of the live copies of the record, as each store writes them.
-    /// They are only for the match with Luna and with the family, and the
-    /// interface never sees them.
+    /// They are for the match with Luna and with the family, and for the
+    /// answer to "Do I have it?" (`view::answer` in the application), which
+    /// finds a record by the title that a store gives its copy. No screen shows
+    /// them.
     #[serde(skip)]
     pub store_titles: Vec<String>,
     /// The Steam appids of the live copies of the record, and its IGDB record.

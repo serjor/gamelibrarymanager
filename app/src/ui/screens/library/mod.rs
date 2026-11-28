@@ -1,6 +1,12 @@
-//! The library: two ways to look at the same games, not two sets of games.
+//! "What I have": two ways to look at the same games, not two sets of games.
 //!
-//! The library has two presentations — a table and a wall of covers — and
+//! It shows the records with a live owned copy and the records that left
+//! every store (`view::filters::in_what_i_have`); a record that is only wished
+//! lives in "On sale". A count in plain words at the top says what the library
+//! holds, and a column of facets that need no input — store, played, copies,
+//! genre, and the marks of the user — shows each count before a click.
+//!
+//! The library has two presentations — a wall of covers and a table — and
 //! **one state**. The filter, the sort, the selection and the open record live
 //! in [`LibraryScreen`]. It applies the filter and the sort **one time** and
 //! the view in use shows the result already calculated. A view does not
@@ -35,7 +41,8 @@ use crate::ui::kit::{InputEvent, Select, SelectEvent, SelectOption, TextInput, h
 use crate::ui::screens::game_detail::{DetailEvent, GameDetail, Presentation};
 use crate::ui::theme::{Colours, E_1, E_2, E_3, E_4, E_5, E_7, T_L, T_S, T_XS, theme};
 use crate::view::filters::{
-    Availability, Filters, StatusFilter, apply_filters, collect_genres, collect_stores,
+    Availability, FacetCounts, Filters, HaveSummary, Played, StatusFilter, apply_filters,
+    collect_genres, facet_counts, have_summary, in_what_i_have,
 };
 use crate::view::sort::{Sort, SortField, sort_positions};
 use crate::view::status::status_label;
@@ -111,15 +118,6 @@ pub(crate) fn presentation_for(view: View, window_width: Pixels) -> Presentation
     }
 }
 
-/// How many games the filters show, of how many.
-fn filter_count(shown: usize, total: usize) -> String {
-    if shown == total {
-        format!("{total} games")
-    } else {
-        format!("{shown} of {total}")
-    }
-}
-
 /// A click on the column that already sorts inverts the direction; a change
 /// of column always starts with the ascending direction.
 fn next_sort(current: Sort, field: SortField) -> Sort {
@@ -169,13 +167,25 @@ pub fn gone_badge(text: impl Into<SharedString>, cx: &App) -> Div {
     mark_shape(text, colours.text_muted, colours.border_strong, cx)
 }
 
+/// The text of the empty card of "What I have" when the library has wishes and
+/// no owned record: the wishes are in "On sale".
+pub(crate) fn wishes_elsewhere(wishes: usize) -> Option<String> {
+    match wishes {
+        0 => None,
+        1 => Some("You own no game here yet. Your 1 wish is in \"On sale\".".to_owned()),
+        n => Some(format!(
+            "You own no game here yet. Your {n} wishes are in \"On sale\"."
+        )),
+    }
+}
+
 /// The card that says why the view has no game, and what to do next.
-fn empty_state(total: usize, cx: &App) -> Div {
+fn empty_state(total: usize, wishes: usize, cx: &App) -> Div {
     let theme = theme(cx);
     let (title, text) = if total == 0 {
         (
             "Your library is empty",
-            "Synchronise a store to bring your owned and wished-for games into this archive.",
+            "Synchronise a store to bring your owned games into this archive.",
         )
     } else {
         (
@@ -209,6 +219,12 @@ fn empty_state(total: usize, cx: &App) -> Div {
         .when(total > 0, |card| {
             card.child(hint("Change or clear a filter to see more games.", cx))
         })
+        .when_some(
+            (total == 0).then(|| wishes_elsewhere(wishes)).flatten(),
+            |card, text| {
+                card.child(hint(text, cx).debug_selector(|| "library-wishes-elsewhere".to_owned()))
+            },
+        )
 }
 
 /// The record that is open, and the game that it shows.
@@ -228,13 +244,13 @@ pub struct LibraryScreen {
     /// The rows that the filters show, in order, as positions in the rows of
     /// `seen_revision`. The two views show this list and no other.
     visible: Vec<usize>,
-    stores: Vec<String>,
     genres: Vec<String>,
+    /// The counts of the facets for the filters of this moment.
+    facets: FacetCounts,
+    summary: HaveSummary,
     selection: Selection,
     opened: Option<Opened>,
     search: Entity<TextInput>,
-    store_select: Entity<Select>,
-    availability_select: Entity<Select>,
     status_select: Entity<Select>,
     genre_select: Entity<Select>,
     bulk: Bulk,
@@ -255,17 +271,7 @@ impl Focusable for LibraryScreen {
 
 impl LibraryScreen {
     pub fn new(data: Entity<Data>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| TextInput::new(cx).placeholder("Search in the library"));
-        let store_select = cx.new(|_| Select::new(store_options(&[]), ""));
-        let availability_select = cx.new(|_| {
-            Select::new(
-                vec![
-                    SelectOption::new("", "All games"),
-                    SelectOption::new("gone", "No longer in a store"),
-                ],
-                "",
-            )
-        });
+        let search = cx.new(|cx| TextInput::new(cx).placeholder("Filter these titles"));
         let status_select = cx.new(|_| {
             Select::new(
                 std::iter::once(SelectOption::new("", "Any status"))
@@ -291,16 +297,6 @@ impl LibraryScreen {
                     this.change_filters(cx, |filters| filters.search = text);
                 }
             }),
-            cx.subscribe(&store_select, |this, _, event: &SelectEvent, cx| {
-                let SelectEvent::Changed(value) = event;
-                let store = (!value.is_empty()).then(|| value.to_string());
-                this.change_filters(cx, |filters| filters.store = store);
-            }),
-            cx.subscribe(&availability_select, |this, _, event: &SelectEvent, cx| {
-                let SelectEvent::Changed(value) = event;
-                let availability = (value.as_ref() == "gone").then_some(Availability::Gone);
-                this.change_filters(cx, |filters| filters.availability = availability);
-            }),
             cx.subscribe(&status_select, |this, _, event: &SelectEvent, cx| {
                 let SelectEvent::Changed(value) = event;
                 let status = status_filter_from(value);
@@ -321,17 +317,17 @@ impl LibraryScreen {
         let mut this = Self {
             data,
             seen_revision: None,
-            view: View::Table,
+            // The wall first: the covers with the facets beside them.
+            view: View::Wall,
             filters: Filters::default(),
             sort: Sort::default(),
             visible: Vec::new(),
-            stores: Vec::new(),
             genres: Vec::new(),
+            facets: FacetCounts::default(),
+            summary: HaveSummary::default(),
             selection: Selection::default(),
             opened: None,
             search,
-            store_select,
-            availability_select,
             status_select,
             genre_select,
             bulk: Bulk::new(cx),
@@ -360,21 +356,24 @@ impl LibraryScreen {
 
         {
             let rows = &self.data.read(cx).rows;
-            self.stores = collect_stores(rows);
             self.genres = collect_genres(rows);
+            self.summary = have_summary(rows);
         }
-        let stores = store_options(&self.stores);
-        self.store_select
-            .update(cx, |select, cx| select.set_options(stores, cx));
         let genres = genre_options(&self.genres);
         self.genre_select
             .update(cx, |select, cx| select.set_options(genres, cx));
 
         self.refresh_visible(cx);
 
-        // A record that is no longer in the library has nothing to show.
+        // A record that is no longer here has nothing to show: it left the
+        // library, or it became a record that is only wished, which lives in
+        // "On sale".
         if let Some(opened) = &self.opened
-            && self.data.read(cx).row(opened.game_id).is_none()
+            && self
+                .data
+                .read(cx)
+                .row(opened.game_id)
+                .is_none_or(|row| !in_what_i_have(row))
         {
             self.opened = None;
         }
@@ -389,6 +388,7 @@ impl LibraryScreen {
         let mut visible = apply_filters(rows, &self.filters);
         sort_positions(rows, &mut visible, self.sort);
         self.visible = visible;
+        self.facets = facet_counts(rows, &self.filters);
     }
 
     /// The games in front of the user, in order.
@@ -547,67 +547,26 @@ impl LibraryScreen {
         }
     }
 
-    /// The filters and the buttons of the view mode.
+    /// The count in plain words, the search and the buttons of the view mode.
     fn render_toolbar(&self, cx: &mut Context<Self>) -> Div {
         let theme = theme(cx).clone();
         let colours = &theme.colours;
-        let field = |label: &'static str, select: &Entity<Select>| {
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .flex_basis(px(120.))
-                .min_w(px(120.))
-                .gap(E_1)
-                .child(filter_label(label, cx))
-                .child(select.clone())
-        };
 
-        let filters = div()
+        let count = div()
+            .debug_selector(|| "library-count".to_owned())
             .flex()
+            .flex_col()
             .flex_1()
-            .flex_wrap()
-            .gap(E_4)
-            .min_w_0()
+            .min_w(px(320.))
+            .gap(E_1)
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .flex_basis(px(240.))
-                    .min_w(px(240.))
-                    .justify_end()
-                    .gap(E_1)
-                    .child(filter_label("Search", cx))
-                    .child(self.search.clone()),
+                    .text_size(T_L)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(colours.text)
+                    .child(self.summary.headline()),
             )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .flex_grow()
-                    .flex_basis(px(512.))
-                    .min_w_0()
-                    .items_end()
-                    .gap(E_3)
-                    .child(field("Store", &self.store_select))
-                    .child(field("Availability", &self.availability_select))
-                    .child(field("Status", &self.status_select))
-                    .child(field("Genre", &self.genre_select)),
-            )
-            .child(
-                align_end(div())
-                    .debug_selector(|| "library-count".to_owned())
-                    .flex_none()
-                    .py(E_2)
-                    .text_size(T_S)
-                    .text_color(colours.text_muted)
-                    .whitespace_nowrap()
-                    .child(filter_count(
-                        self.visible.len(),
-                        self.data.read(cx).rows.len(),
-                    )),
-            );
+            .child(hint(self.summary.detail(), cx));
 
         let view_button = |view: View, id: &'static str, label: &'static str| {
             let on = self.view == view;
@@ -643,34 +602,193 @@ impl LibraryScreen {
             .border_color(colours.border)
             .bg(colours.surface)
             .overflow_hidden()
-            .child(view_button(View::Table, "view-table", "Table"))
-            .child(view_button(View::Wall, "view-wall", "Covers"));
+            .child(view_button(View::Wall, "view-wall", "Wall"))
+            .child(view_button(View::Table, "view-table", "Table"));
 
         div()
             .flex()
             .flex_none()
             .flex_wrap()
+            .items_end()
             .justify_between()
             .gap(E_4)
-            .px(E_5)
-            .py(E_4)
-            .rounded(theme.radius_l)
-            .border_1()
-            .border_color(colours.border)
-            .bg(colours.surface_sunken)
-            .child(filters)
-            .child(views)
+            .child(count)
+            .child(
+                div()
+                    .flex()
+                    .items_end()
+                    .gap(E_3)
+                    .child(div().w(px(240.)).child(self.search.clone()))
+                    .child(
+                        align_end(div())
+                            .py(E_2)
+                            .text_size(T_S)
+                            .text_color(colours.text_muted)
+                            .whitespace_nowrap()
+                            .child(format!("Showing {}", self.visible.len())),
+                    )
+                    .child(views),
+            )
     }
-}
 
-fn store_options(stores: &[String]) -> Vec<SelectOption> {
-    std::iter::once(SelectOption::new("", "All of the stores"))
-        .chain(
-            stores
-                .iter()
-                .map(|store| SelectOption::new(store.clone(), store.clone())),
-        )
-        .collect()
+    /// The column of the facets. It does not scroll: each facet and its count
+    /// is visible before a click, and an empty facet says 0. A click chooses
+    /// the value, and a second click clears it.
+    fn render_facets(&self, cx: &mut Context<Self>) -> Div {
+        let theme = theme(cx).clone();
+        let colours = &theme.colours;
+        let filters = &self.filters;
+        let facets = &self.facets;
+
+        let group = |title: &'static str| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(E_1)
+                .child(filter_label(title, cx))
+        };
+        let line = |id: SharedString, label: String, count: usize, on: bool| {
+            let hover = colours.surface_accent;
+            div()
+                .id(id)
+                .flex()
+                .justify_between()
+                .gap(E_3)
+                .px(E_2)
+                .py(E_1)
+                .rounded(theme.radius_s)
+                .text_size(T_S)
+                .text_color(colours.text)
+                .cursor_pointer()
+                .when(on, |line| {
+                    line.bg(colours.surface_selected)
+                        .font_weight(FontWeight::SEMIBOLD)
+                })
+                .when(!on, |line| line.hover(move |style| style.bg(hover)))
+                .child(label)
+                .child(count.to_string())
+        };
+
+        let mut stores = group("Store");
+        for (store, count) in &facets.stores {
+            let on = filters.store.as_deref() == Some(store.as_str());
+            let value = store.clone();
+            stores = stores.child(
+                line(
+                    SharedString::from(format!("facet-store-{store}")),
+                    crate::ui::data::store_name(store),
+                    *count,
+                    on,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let next = (!on).then(|| value.clone());
+                    this.change_filters(cx, |filters| filters.store = next);
+                })),
+            );
+        }
+
+        let mut played = group("Played · from Steam");
+        for (at, value) in Played::ALL.into_iter().enumerate() {
+            let label = match value {
+                Played::Played => "Played",
+                Played::NeverPlayed => "Never played",
+                Played::NoData => "No data",
+            };
+            let on = filters.played == Some(value);
+            played = played.child(
+                line(
+                    SharedString::from(format!("facet-played-{at}")),
+                    label.to_owned(),
+                    facets.played[at],
+                    on,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let next = (!on).then_some(value);
+                    this.change_filters(cx, |filters| filters.played = next);
+                })),
+            );
+        }
+        played = played.child(hint(
+            "Only Steam reports hours. \"No data\" is not \"never played\".",
+            cx,
+        ));
+
+        let duplicates_on = filters.duplicates;
+        let gone_on = filters.availability == Some(Availability::Gone);
+        let copies = group("Copies")
+            .child(
+                line(
+                    "facet-duplicates".into(),
+                    "In more than one store".to_owned(),
+                    facets.duplicates,
+                    duplicates_on,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.change_filters(cx, |filters| filters.duplicates = !duplicates_on);
+                })),
+            )
+            .child(
+                line(
+                    "facet-gone".into(),
+                    "No longer in a store".to_owned(),
+                    facets.gone,
+                    gone_on,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let next = (!gone_on).then_some(Availability::Gone);
+                    this.change_filters(cx, |filters| filters.availability = next);
+                })),
+            );
+
+        let mut genres = group("Genre");
+        for (genre, count) in facets.genres.iter().take(3) {
+            let on = filters.genre.as_deref() == Some(genre.as_str());
+            let value = genre.clone();
+            genres = genres.child(
+                line(
+                    SharedString::from(format!("facet-genre-{genre}")),
+                    genre.clone(),
+                    *count,
+                    on,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let next = (!on).then(|| value.clone());
+                    this.change_filters(cx, |filters| filters.genre = next);
+                })),
+            );
+        }
+        if self.genres.len() > 3 {
+            genres = genres.child(self.genre_select.clone());
+        }
+
+        let marked_on = filters.marked;
+        let marks = group("Your marks")
+            .child(
+                line(
+                    "facet-marked".into(),
+                    "With a status, a rating or a note".to_owned(),
+                    facets.marked,
+                    marked_on,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.change_filters(cx, |filters| filters.marked = !marked_on);
+                })),
+            )
+            .child(self.status_select.clone());
+
+        div()
+            .debug_selector(|| "library-facets".to_owned())
+            .flex()
+            .flex_col()
+            .flex_none()
+            .w(px(232.))
+            .gap(E_5)
+            .child(stores)
+            .child(played)
+            .child(copies)
+            .child(genres)
+            .child(marks)
+    }
 }
 
 fn genre_options(genres: &[String]) -> Vec<SelectOption> {
@@ -738,7 +856,7 @@ impl Render for LibraryScreen {
         // stretch says so alone, which is what the inspector does.
         let mut body = div().flex().flex_1().min_h_0().gap(E_5);
         body.style().align_items = Some(AlignItems::Stretch);
-        let body = body.child(main).when_some(
+        let body = body.child(self.render_facets(cx)).child(main).when_some(
             detail
                 .clone()
                 .filter(|_| presentation == Presentation::Inspector),

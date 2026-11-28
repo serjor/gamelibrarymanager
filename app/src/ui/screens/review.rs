@@ -208,6 +208,31 @@ fn candidate_text(candidate: &ScoredCandidate, short: bool) -> (String, usize) {
 
 /// What runs now. One resolution at a time: a second click while the first
 /// writes would resolve against a queue that is about to change.
+/// What Review shows: one copy at a time, or the batch of all of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// One question in front: the copy of the store, the best IGDB record,
+    /// and four answers. An unchecked copy already counts as owned in each
+    /// answer, thus "Later" costs nothing and writes nothing.
+    OneAtATime,
+    /// The review of 0.15.0, with its preselection and its batch confirm, for
+    /// a long queue after the first synchronisation.
+    All,
+}
+
+/// The copy that "One at a time" asks about: the copy that "Check it now"
+/// named, if it is still in the queue, or else the first copy that was not
+/// put for later.
+fn current(queue: &[ReviewItem], focused: Option<&str>, skipped: &[String]) -> Option<usize> {
+    focused
+        .and_then(|id| queue.iter().position(|item| item.store_entry_id == id))
+        .or_else(|| {
+            queue
+                .iter()
+                .position(|item| !skipped.contains(&item.store_entry_id))
+        })
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Busy {
     Batch,
@@ -224,6 +249,12 @@ pub struct ReviewScreen {
     busy: Option<Busy>,
     error: Option<String>,
     list: ListState,
+    pub(crate) mode: Mode,
+    /// The copies put for later in this visit of the screen. They are kept in
+    /// memory only: they come back when the screen is opened again.
+    pub(crate) skipped: Vec<String>,
+    /// The copy that "Check it now" of the home named.
+    pub(crate) focused: Option<String>,
     _data_subscription: Subscription,
 }
 
@@ -242,6 +273,9 @@ impl ReviewScreen {
             busy: None,
             error: None,
             list: ListState::new(0, ListAlignment::Top, px(480.)),
+            mode: Mode::OneAtATime,
+            skipped: Vec::new(),
+            focused: None,
             _data_subscription: subscription,
         };
         this.sync(cx);
@@ -267,6 +301,62 @@ impl ReviewScreen {
         self.list
             .splice(0..self.list.item_count(), self.items.len());
         self.list.scroll_to(top);
+    }
+
+    pub(crate) fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
+        self.mode = mode;
+        cx.notify();
+    }
+
+    /// "Check it now" of the home: "One at a time" at that copy.
+    pub fn focus_entry(&mut self, store_entry_id: &str, cx: &mut Context<Self>) {
+        self.mode = Mode::OneAtATime;
+        self.skipped.retain(|id| id != store_entry_id);
+        self.focused = (!store_entry_id.is_empty()).then(|| store_entry_id.to_owned());
+        cx.notify();
+    }
+
+    /// The screen opens again: the copies put for later come back.
+    pub fn reopened(&mut self, cx: &mut Context<Self>) {
+        self.skipped.clear();
+        self.focused = None;
+        cx.notify();
+    }
+
+    /// The copy that "One at a time" shows now, as a position in the queue.
+    pub(crate) fn current(&self, cx: &App) -> Option<usize> {
+        current(
+            &self.data.read(cx).queue,
+            self.focused.as_deref(),
+            &self.skipped,
+        )
+    }
+
+    /// "Later": nothing is written, and the next copy comes.
+    pub(crate) fn later(&mut self, cx: &mut Context<Self>) {
+        let Some(at) = self.current(cx) else {
+            return;
+        };
+        let id = self.data.read(cx).queue[at].store_entry_id.clone();
+        if self.focused.as_deref() == Some(id.as_str()) {
+            self.focused = None;
+        }
+        self.skipped.push(id);
+        cx.notify();
+    }
+
+    /// "Yes, the same" and "It is the other one": a manual link to `igdb_id`.
+    fn confirm_one(&mut self, store_entry_id: String, igdb_id: i64, cx: &mut Context<Self>) {
+        let id = store_entry_id.clone();
+        self.act(
+            Busy::Entry(store_entry_id),
+            move |state| async move {
+                commands::review_confirm(&state, id, igdb_id)
+                    .await
+                    .map_err(|error| error.to_string())
+            },
+            cx,
+        );
     }
 
     fn choose(&mut self, entry: usize, igdb_id: i64, cx: &mut Context<Self>) {
@@ -668,6 +758,195 @@ impl ReviewScreen {
             .into_any_element()
     }
 
+    /// "One at a time": one question, with the copy of the store at the left
+    /// and the best IGDB record at the right.
+    fn render_one(&self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = theme(cx).clone();
+        let colours = &theme.colours;
+        let (item, position, total) = {
+            let queue = &self.data.read(cx).queue;
+            match self.current(cx) {
+                Some(at) => (Some(queue[at].clone()), at + 1, queue.len()),
+                None => (None, 0, queue.len()),
+            }
+        };
+        let Some(item) = item else {
+            return div()
+                .debug_selector(|| "review-all-later".into())
+                .flex()
+                .flex_col()
+                .gap(E_3)
+                .child(kit::heading("Every copy is for later", cx))
+                .child(kit::hint(
+                    "They count as yours in every answer until you check them. They come back \
+                     when you open Review again.",
+                    cx,
+                ))
+                .child(
+                    div().flex().child(
+                        Button::new("review-start-again", "Start again")
+                            .link()
+                            .on_click(cx.listener(|this, _, _, cx| this.reopened(cx))),
+                    ),
+                )
+                .into_any_element();
+        };
+        let busy = self.busy.is_some();
+        let best = item.candidates.first().cloned();
+        let second = item.candidates.get(1).cloned();
+        let id = item.store_entry_id.clone();
+
+        let mut side = |kicker: String, title: String, detail: String, url: Option<String>| {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w(px(240.))
+                .gap(E_2)
+                .p(E_4)
+                .rounded(theme.radius_m)
+                .border_1()
+                .border_color(colours.border)
+                .bg(colours.surface_raised)
+                .child(cover(url.as_deref(), CANDIDATE_COVER, cx))
+                .child(kit::hint(kicker, cx))
+                .child(
+                    div()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(colours.text)
+                        .child(title),
+                )
+                .child(kit::hint(detail, cx))
+        };
+        let store_side = side(
+            format!("Your {} library", crate::ui::data::store_name(item.store)),
+            item.title.clone(),
+            format!("Copy on {}", crate::ui::data::store_name(item.store)),
+            item.cover_url.clone(),
+        );
+        let igdb_side = match &best {
+            Some(best) => side(
+                format!("IGDB · best of {}", item.candidates.len()),
+                best.name.clone(),
+                {
+                    let mut detail = best
+                        .release_year
+                        .map_or_else(|| "year unknown".to_owned(), |year| year.to_string());
+                    if let Some(second) = &second {
+                        detail.push_str(&format!(
+                            " · the other candidate is {}{}",
+                            second.name,
+                            second
+                                .release_year
+                                .map(|year| format!(" ({year})"))
+                                .unwrap_or_default()
+                        ));
+                    }
+                    detail
+                },
+                best.cover_url.clone(),
+            ),
+            None => side(
+                "IGDB".to_owned(),
+                "IGDB does not know this game".to_owned(),
+                "\"Neither\" makes a record with the title of the store.".to_owned(),
+                None,
+            ),
+        };
+
+        let mut answers = kit::row().flex_wrap();
+        if let Some(best) = &best {
+            let (entry, igdb) = (id.clone(), best.igdb_id);
+            answers =
+                answers.child(
+                    Button::new("review-one-yes", "Yes, the same")
+                        .primary()
+                        .disabled(busy)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.confirm_one(entry.clone(), igdb, cx)
+                        })),
+                );
+        }
+        if let Some(second) = &second {
+            let (entry, igdb) = (id.clone(), second.igdb_id);
+            answers =
+                answers.child(
+                    Button::new("review-one-other", "It is the other one")
+                        .disabled(busy)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.confirm_one(entry.clone(), igdb, cx)
+                        })),
+                );
+        }
+        let entry = id.clone();
+        answers = answers
+            .child(
+                Button::new("review-one-neither", "Neither")
+                    .disabled(busy)
+                    .on_click(
+                        cx.listener(move |this, _, _, cx| this.without_metadata(entry.clone(), cx)),
+                    ),
+            )
+            .child(
+                Button::new("review-one-later", "Later — it still counts as yours")
+                    .link()
+                    .disabled(busy)
+                    .on_click(cx.listener(|this, _, _, cx| this.later(cx))),
+            );
+
+        div()
+            .debug_selector(|| "review-one".into())
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap(E_4)
+            .max_w(px(GUIDANCE_MAX))
+            .child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .child(kit::heading("Is this the same game?", cx))
+                    .child(kit::hint(format!("{position} of {total}"), cx)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(E_4)
+                    .child(store_side)
+                    .child(
+                        div()
+                            .text_size(T_L)
+                            .text_color(colours.text_muted)
+                            .child("=?"),
+                    )
+                    .child(igdb_side),
+            )
+            .child(answers)
+            .child(kit::hint(
+                "The two first buttons write a link, as the review does now. \"Neither\" \
+                 makes a record with the title of the store. \"Later\" writes nothing.",
+                cx,
+            ))
+            .into_any_element()
+    }
+
+    /// The two modes, as two buttons.
+    fn render_modes(&self, cx: &mut Context<Self>) -> Div {
+        kit::row()
+            .child(
+                Button::new("review-mode-one", "One at a time")
+                    .toggle(self.mode == Mode::OneAtATime)
+                    .on_click(cx.listener(|this, _, _, cx| this.set_mode(Mode::OneAtATime, cx))),
+            )
+            .child(
+                Button::new("review-mode-all", "All")
+                    .toggle(self.mode == Mode::All)
+                    .on_click(cx.listener(|this, _, _, cx| this.set_mode(Mode::All, cx))),
+            )
+    }
+
     fn render_empty(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = theme(cx);
         div()
@@ -759,13 +1038,26 @@ impl Render for ReviewScreen {
             return root.child(self.render_empty(cx));
         }
 
-        let mut root = root.child(kit::title(format!("To review ({count})"), cx).flex_none());
+        let mut root = root
+            .child(kit::title(format!("To review ({count})"), cx).flex_none())
+            .child(kit::hint(
+                format!(
+                    "{count} {} not joined to a game. They count as yours in every answer \
+                     until you check them.",
+                    if count == 1 { "copy is" } else { "copies are" }
+                ),
+                cx,
+            ))
+            .child(self.render_modes(cx).flex_none());
         if let Some(error) = self.error.clone() {
             root = root.child(
                 kit::error_text(error, cx)
                     .flex_none()
                     .debug_selector(|| "review-error".into()),
             );
+        }
+        if self.mode == Mode::OneAtATime {
+            return root.child(self.render_one(cx));
         }
         if decisions > 0 {
             root = root.child(self.render_command_bar(decisions, cx));
@@ -915,6 +1207,7 @@ fn cover(url: Option<&str>, (width, height): (f32, f32), cx: &mut App) -> AnyEle
 
 #[cfg(test)]
 mod tests {
+    use domain::EntryKind;
     use gpui::{TestAppContext, VisualTestContext};
 
     use super::*;
@@ -940,6 +1233,7 @@ mod tests {
             title: "LIMBO".to_owned(),
             cover_url: None,
             store_url: None,
+            kind: EntryKind::Owned,
             tie: true,
             candidates: vec![
                 ScoredCandidate {
@@ -960,6 +1254,7 @@ mod tests {
             title: "Another game".to_owned(),
             cover_url: None,
             store_url: None,
+            kind: EntryKind::Owned,
             tie: false,
             candidates: vec![
                 candidate(3, "Another game", 0.95, Some(2015)),
@@ -1057,7 +1352,7 @@ mod tests {
         assert_eq!(candidate_text(&no_year, false).0, "Limbo · 50%");
     }
 
-    fn screen_with(
+    fn open_screen(
         queue: Vec<ReviewItem>,
         cx: &mut TestAppContext,
     ) -> (
@@ -1074,6 +1369,21 @@ mod tests {
         let for_screen = data.clone();
         let window = cx.add_window(|window, cx| ReviewScreen::new(for_screen, window, cx));
         let screen = window.root(cx).expect("the screen");
+        (window, screen, data)
+    }
+
+    /// The batch of today: the tests of the table start there, because the
+    /// screen opens at "One at a time".
+    fn screen_with(
+        queue: Vec<ReviewItem>,
+        cx: &mut TestAppContext,
+    ) -> (
+        gpui::WindowHandle<ReviewScreen>,
+        Entity<ReviewScreen>,
+        Entity<Data>,
+    ) {
+        let (window, screen, data) = open_screen(queue, cx);
+        screen.update(cx, |screen, cx| screen.set_mode(Mode::All, cx));
         (window, screen, data)
     }
 
@@ -1220,5 +1530,71 @@ mod tests {
         draw(cx, window.into());
         let mut vcx = VisualTestContext::from_window(window.into(), cx);
         assert!(vcx.debug_bounds("review-error").is_some());
+    }
+
+    #[gpui::test]
+    fn one_at_a_time_later_writes_nothing_and_shows_the_next(cx: &mut TestAppContext) {
+        let _dir = init(cx);
+        let (window, screen, data) = open_screen(vec![tie(), clear()], cx);
+        draw(cx, window.into());
+        screen.read_with(cx, |screen, cx| {
+            assert_eq!(screen.mode, Mode::OneAtATime);
+            assert_eq!(screen.current(cx), Some(0));
+        });
+        let before = data.read_with(cx, |data, _| (data.revision, data.queue.len()));
+
+        screen.update(cx, |screen, cx| screen.later(cx));
+        draw(cx, window.into());
+
+        screen.read_with(cx, |screen, cx| {
+            assert_eq!(screen.current(cx), Some(1));
+            assert!(screen.busy.is_none(), "nothing was sent");
+        });
+        assert_eq!(
+            data.read_with(cx, |data, _| (data.revision, data.queue.len())),
+            before
+        );
+
+        // The last one for later: the screen says so, and the copies come
+        // back when the screen is opened again.
+        screen.update(cx, |screen, cx| screen.later(cx));
+        draw(cx, window.into());
+        screen.read_with(cx, |screen, cx| assert_eq!(screen.current(cx), None));
+        let mut vcx = VisualTestContext::from_window(window.into(), cx);
+        assert!(vcx.debug_bounds("review-all-later").is_some());
+        screen.update(&mut vcx, |screen, cx| screen.reopened(cx));
+        screen.read_with(&vcx, |screen, cx| assert_eq!(screen.current(cx), Some(0)));
+    }
+
+    #[gpui::test]
+    fn check_it_now_opens_the_question_of_that_copy(cx: &mut TestAppContext) {
+        let _dir = init(cx);
+        let (window, screen, _) = screen_with(vec![tie(), clear()], cx);
+        let id = clear().store_entry_id;
+
+        screen.update(cx, |screen, cx| screen.focus_entry(&id, cx));
+        draw(cx, window.into());
+
+        screen.read_with(cx, |screen, cx| {
+            assert_eq!(screen.mode, Mode::OneAtATime);
+            assert_eq!(screen.current(cx), Some(1));
+        });
+        let mut vcx = VisualTestContext::from_window(window.into(), cx);
+        assert!(vcx.debug_bounds("review-one").is_some());
+    }
+
+    #[gpui::test]
+    fn all_is_the_batch_of_today(cx: &mut TestAppContext) {
+        let _dir = init(cx);
+        let (window, screen, _) = open_screen(vec![tie(), clear()], cx);
+        screen.update(cx, |screen, cx| screen.set_mode(Mode::All, cx));
+        draw(cx, window.into());
+
+        let mut vcx = VisualTestContext::from_window(window.into(), cx);
+        assert!(vcx.debug_bounds("review-group-ties").is_some());
+        assert!(vcx.debug_bounds("review-command-bar").is_some());
+        // The first frame drew "One at a time", and gpui 0.2.2 keeps its
+        // bounds: the absence is asserted on the state.
+        screen.read_with(&vcx, |screen, _| assert_eq!(screen.mode, Mode::All));
     }
 }

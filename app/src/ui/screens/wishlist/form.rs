@@ -250,6 +250,7 @@ impl ManualWishForm {
         let subscription = cx.subscribe(&field, |this, _, event: &InputEvent, cx| match event {
             InputEvent::Changed => this.query_changed(cx),
             InputEvent::Submitted => this.query_submitted(cx),
+            InputEvent::Up | InputEvent::Down => {}
         });
         (field, subscription)
     }
@@ -275,6 +276,7 @@ impl ManualWishForm {
                     cx.notify();
                 }
                 InputEvent::Submitted => this.submit(cx),
+                InputEvent::Up | InputEvent::Down => {}
             });
         (field, subscription)
     }
@@ -307,6 +309,12 @@ impl ManualWishForm {
         self.model = model;
         self.model_subscription = subscription;
         cx.notify();
+    }
+
+    /// Starts the form with a title, as "Add a wish by hand" of the home does.
+    pub fn set_query(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.query.update(cx, |field, cx| field.set_text(text, cx));
+        self.query_changed(cx);
     }
 
     fn query_changed(&mut self, cx: &mut Context<Self>) {

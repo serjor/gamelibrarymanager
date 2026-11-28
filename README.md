@@ -22,6 +22,30 @@ The plan
 records the decisions and what this version lost: there are no screen-reader
 semantics, the buttons are operated with the pointer, and dates show in UTC.
 
+Since version 0.16.0 the window opens at one question: "Do I have it?". You
+type the title of a game before you buy it, and one card answers from the data
+on your computer: you own it (also when a copy still waits in Review), a member
+of your Steam family can lend it, Prime includes it on Luna, it is already in
+your wishlist, or you do not have it. When the data cannot decide, the card says
+"check" and why: a remaster or a sequel is a different game, and it is never
+"you own it". On Enter it also asks IGDB which game it is and, for a game that
+you do not own and do not wish, IsThereAnyDeal what it costs; that price is
+shown and not kept. Each card says where it looked and how old its data is.
+"On sale" sorts the wishlist into what to do with each wish, and "What I have"
+shows your games with facets that need no input. Your status, rating and notes
+stay in the record, optional. The plan
+[`.agents/plans/0012-look-before-you-buy/plan.html`](.agents/plans/0012-look-before-you-buy/plan.html)
+records the decisions.
+
+The data updates itself. At the start and each hour while the window is open,
+when a store was read more than a day ago, the stores synchronise by
+themselves, then the new copies are matched, then the prices update when they
+are more than 12 hours old, then Luna after a day. One switch in Utilities,
+"Synchronise and update the prices when they are old", on by default, turns the
+synchronisation and the prices off. A synchronisation that starts by itself
+never opens the sign in of Steam: an expired session says "sign in again", and
+you press "Synchronise".
+
 You can start with Steam only. It is the one store with an official method, and
 it needs your API key. You connect GOG and Epic on their own login page in the
 application; your password does not come through here. Neither of the two lets
@@ -48,11 +72,14 @@ shows at once, and the answer replaces it.
 
 The prices are also optional, and for the same reason. With an ITAD key — which
 is free — and your country, each wished-for game shows what it costs today, the
-store that sells it, and the lowest price that it has had. The list is sorted by
-discount. Without the key the list is still there, only with no prices. A button
-of its own asks for the prices, and a synchronisation does not: a question to a
+store that sells it, and the lowest price that it has had. "On sale" puts each
+wish in a group: you already have it, you can play it without buying it, it is
+at its lowest price now, it was lower before, full price, or no price. Without
+the key the list is still there, only with no prices. The prices are a use case
+of their own, and a synchronisation does not ask for them: a question to a
 third party about what something costs must not prevent your Steam
-synchronisation.
+synchronisation. The automatic update runs the two one after the other, and
+the button stays.
 
 Amazon Luna is optional too, and it needs no credential at all. You select your
 country in Utilities, and the application reads the catalogue of Luna that
@@ -78,9 +105,10 @@ opens the sign in page of Steam, and you sign in there; your password does not
 come through here. The session stays in the data of the sign in window, as in
 a browser, and it only reads your family. The session of a version before
 0.15.0 is not read again: sign in to the Steam store one more time. Switching the family off, or disconnecting Steam,
-removes the session. When the session expires, the synchronisation shows the
-sign in again; if you close it, the stores synchronise and the family keeps the
-marks of its last read. The family is not a store here: it gives no copy, and a
+removes the session. When the session expires, a synchronisation from the
+button shows the sign in again; if you close it, the stores synchronise and the
+family keeps the marks of its last read. A synchronisation that started by
+itself shows no window: it says "sign in again". The family is not a store here: it gives no copy, and a
 game whose owner leaves the family leaves the marks, not your library.
 
 You can change how the application looks. Utilities offers Light, Dark or

@@ -12,14 +12,23 @@ One function decides it: `is_no_longer_in_store` in
 table, the wall and the record all call that function. No screen writes the
 condition again.
 
-"Today" does not propose this record.
-The record is not a wishlist item, because nobody wishes for it.
+The record stays in "What I have", with the mark `Not in a store` and the
+facet "No longer in a store": `in_what_i_have` keeps a record with a live owned
+copy **or** a record that left every store. The shelf "Lately on Steam" of the
+home does not show it, and the answer to "Do I have it?" says "It was in your
+library or your wishlist; no store lists it now" — never "you do not have it".
+
+A record that is only wished is not such a record. A wish by hand counts as
+live, as `is_no_longer_in_store` already says: a record whose owned copies
+left the stores and that keeps a wish is wished only, and it lives in "On
+sale", where its record opens.
 
 ## 🏆 Benefits
 
 - The user can find a record after a store removes the game.
 - The user does not lose the notes and the status.
-- The library does not offer a game that the user cannot start from a store.
+- The home does not offer a game that the user cannot start from a store, and
+  it never says "no" for a game that the user had.
 - The filter gives the user a direct list of these records.
 
 ## 👀 Examples
@@ -78,12 +87,15 @@ if row.owned_stores.is_empty() && row.wishlist_stores.is_empty() {
   in the table and in the wall of covers.
 - [`app/src/ui/screens/game_detail.rs`](../../app/src/ui/screens/game_detail.rs)
   shows the same mark in the record.
+- [`app/src/view/filters.rs`](../../app/src/view/filters.rs) —
+  `in_what_i_have` (line 105), and the tests
+  `a_wished_only_record_is_not_in_what_i_have` (line 662) and
+  `a_wish_by_hand_on_a_gone_record_makes_it_wished_only` (line 676).
 - [`app/src/view/shelves.rs`](../../app/src/view/shelves.rs) — `has_live_copy`
-  keeps out each record with no owned copy, and the test
-  `a_record_that_left_every_store_is_not_proposed` examines it.
-- [`app/src/ui/screens/today.rs`](../../app/src/ui/screens/today.rs) — the test
-  `a_record_with_no_live_copy_is_not_proposed_and_is_on_no_shelf` examines the
-  plan of the screen.
+  keeps out of `lately_on_steam` each record with no owned copy, and the test
+  `a_wished_or_gone_record_is_not_on_lately` (line 97) examines it.
+- [`app/src/view/answer.rs`](../../app/src/view/answer.rs) — the test
+  `a_record_that_left_every_store_was_here_and_is_not_a_no` (line 1364).
 
 ## 🔗 Related agreements
 

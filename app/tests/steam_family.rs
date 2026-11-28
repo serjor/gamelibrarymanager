@@ -557,3 +557,76 @@ async fn the_shared_apps_are_asked_with_the_connected_account() {
     // `expect(1)` is examined when the server is dropped.
     drop(server);
 }
+
+/// The source of a synchronisation that started by itself: the quiet window,
+/// which found no session of the Steam store.
+struct QuietSignedOut;
+
+#[async_trait]
+impl FamilyTokenSource for QuietSignedOut {
+    async fn token(&self) -> Result<Option<StoreToken>, AppError> {
+        gamelibrarymanager_lib::login::token_from_outcome(
+            gamelibrarymanager_lib::login::WindowOutcome::SignedOut,
+        )
+    }
+}
+
+#[tokio::test]
+async fn a_quiet_source_with_no_session_skips_the_family_and_keeps_the_stores() {
+    let lib = library().await;
+    let server = steam_server().await;
+    switched_on(&lib, &server).await;
+    // A copy that the stores wrote before the family stage.
+    let account_id = StoreAccountRepository(&lib.db)
+        .active()
+        .await
+        .expect("accounts")[0]
+        .id;
+    let entry = StoreEntry {
+        id: StoreEntryId::new(),
+        account_id,
+        store: StoreId::Steam,
+        store_app_id: "620".to_owned(),
+        kind: EntryKind::Owned,
+        title: "Portal 2".to_owned(),
+        playtime_minutes: Some(60),
+        acquired_at: None,
+        cover_url: None,
+        store_url: None,
+        raw: serde_json::Value::Null,
+    };
+    StoreEntryRepository(&lib.db)
+        .upsert_many(std::slice::from_ref(&entry))
+        .await
+        .expect("the copy of the store");
+
+    let outcome = sync_family(
+        &lib.db,
+        &lib.secrets,
+        &steam(&server),
+        &QuietSignedOut,
+        &Silent,
+    )
+    .await
+    .expect("an expired session is not an error of the synchronisation");
+
+    let Some(FamilyOutcome::Skipped { reason }) = outcome else {
+        panic!("skipped, and not {outcome:?}");
+    };
+    assert!(reason.contains("sign in again"), "{reason}");
+    let settings = SteamFamilyRepository(&lib.db)
+        .settings()
+        .await
+        .expect("settings")
+        .expect("on");
+    assert_eq!(settings.games, 3, "the list of the last stage stays");
+    assert_eq!(settings.last_error.as_deref(), Some(reason.as_str()));
+    let copies = StoreEntryRepository(&lib.db)
+        .unlinked()
+        .await
+        .expect("the copies");
+    assert!(
+        copies.iter().any(|copy| copy.id == entry.id),
+        "the stores stay"
+    );
+}

@@ -98,8 +98,11 @@ fn open(request: WindowRequest, webview_dir: &Path) -> Result<std::convert::Infa
             EpicConnector::authorize_url(client_id),
             true,
         ),
-        // Hidden: with a session the user sees nothing.
-        WindowRequest::SteamToken => ("Sign in to Steam", TOKEN_PAGE.to_owned(), false),
+        // Hidden: with a session the user sees nothing. The quiet request is
+        // the same page, and it never shows itself.
+        WindowRequest::SteamToken | WindowRequest::SteamTokenQuiet => {
+            ("Sign in to Steam", TOKEN_PAGE.to_owned(), false)
+        }
         WindowRequest::ForgetSteam => ("Steam", "about:blank".to_owned(), false),
     };
 
@@ -132,12 +135,13 @@ fn open(request: WindowRequest, webview_dir: &Path) -> Result<std::convert::Infa
                 None => true,
             }
         }),
-        WindowRequest::Epic { .. } | WindowRequest::SteamToken => builder
-            .with_on_page_load_handler(move |event, url| {
+        WindowRequest::Epic { .. } | WindowRequest::SteamToken | WindowRequest::SteamTokenQuiet => {
+            builder.with_on_page_load_handler(move |event, url| {
                 if matches!(event, PageLoadEvent::Finished) {
                     send(&on_load, Message::Loaded(url));
                 }
-            }),
+            })
+        }
         WindowRequest::ForgetSteam => builder,
     };
 
@@ -153,7 +157,11 @@ fn open(request: WindowRequest, webview_dir: &Path) -> Result<std::convert::Infa
     #[cfg(not(target_os = "linux"))]
     let webview = builder.build(&window).map_err(|e| e.to_string())?;
 
-    if request == WindowRequest::SteamToken {
+    let reads_token = matches!(
+        request,
+        WindowRequest::SteamToken | WindowRequest::SteamTokenQuiet
+    );
+    if reads_token {
         let limit = event_loop.create_proxy();
         std::thread::spawn(move || {
             std::thread::sleep(HIDDEN_LIMIT);
@@ -181,7 +189,9 @@ fn open(request: WindowRequest, webview_dir: &Path) -> Result<std::convert::Infa
                     // Only the page that carries the code. Everything that the
                     // user goes through to sign in is left alone.
                     WindowRequest::Epic { .. } => EpicConnector::is_authorization_page(&url),
-                    WindowRequest::SteamToken => SteamConnector::is_token_page(&url),
+                    WindowRequest::SteamToken | WindowRequest::SteamTokenQuiet => {
+                        SteamConnector::is_token_page(&url)
+                    }
                     _ => false,
                 };
                 if reads {
@@ -206,6 +216,18 @@ fn open(request: WindowRequest, webview_dir: &Path) -> Result<std::convert::Infa
                     Some(code) => WindowOutcome::Code { code },
                     None => WindowOutcome::Unreadable,
                 }),
+                // A synchronisation that started by itself never shows a
+                // sign in: an expired session is an answer, and the family
+                // stage ends with "sign in again".
+                WindowRequest::SteamTokenQuiet => match page_from_eval(&result) {
+                    Some(TokenPage::Token(token)) => finish(WindowOutcome::Token {
+                        token: token.token,
+                        steam_id: token.steam_id,
+                        expires_at: token.expires_at,
+                    }),
+                    Some(TokenPage::SignedOut) => finish(WindowOutcome::SignedOut),
+                    None => finish(WindowOutcome::Unreadable),
+                },
                 WindowRequest::SteamToken => match page_from_eval(&result) {
                     Some(TokenPage::Token(token)) => finish(WindowOutcome::Token {
                         token: token.token,

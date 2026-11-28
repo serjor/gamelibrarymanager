@@ -140,10 +140,11 @@ not correct when something fails.
 - [`app/src/ui/screens/game_detail.rs`](../../app/src/ui/screens/game_detail.rs)
   — `the_sheet_covers_all_of_the_window_and_closes` measures the sheet against
   the window.
-- [`app/src/ui/screens/today.rs`](../../app/src/ui/screens/today.rs) —
-  `the_proposal_keeps_its_height_above_the_shelves` measures that thirty games
-  on the shelves do not compress the proposal, and that the proposal obeys its
-  maximum width.
+- [`app/src/ui/screens/ask/tests.rs`](../../app/src/ui/screens/ask/tests.rs)
+  — `the_field_stays_above_the_one_region_that_scrolls` (line 210) and
+  `the_list_under_the_field_lies_over_the_card` (line 235) measure the home
+  with `debug_bounds`; `an_answer_that_comes_late_is_dropped` (line 112)
+  asserts on the state, because a network answer is a state and not a frame.
 - [`app/src/skin/tests.rs`](../../app/src/skin/tests.rs) —
   `the_default_skin_keeps_its_contrast_in_the_two_modes` calculates the
   contrast of each pair of `CONTRAST_PAIRS` in the two modes.

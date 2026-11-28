@@ -18,7 +18,6 @@ use storage::repositories::LibraryRow;
 use super::{LibraryScreen, empty_state, gone_badge, status_colour};
 use crate::ui::game::game_art;
 use crate::ui::kit::checkbox;
-use crate::ui::screens::game_detail::wish_devices;
 use crate::ui::theme::{E_1, E_2, T_S, T_XS, theme};
 use crate::view::artwork::ArtworkSurface;
 use crate::view::filters::is_no_longer_in_store;
@@ -27,9 +26,7 @@ use crate::view::filters::is_no_longer_in_store;
 ///
 /// The cover has an explicit height and the column has an explicit width:
 /// they are the same measurements with which the wall calculates which rows
-/// apply. 150×200 is the 3:4 ratio of the covers, and the shelves of "Today"
-/// use the same sizes: a tile with a different size on each screen would not
-/// be the same tile.
+/// apply. 150×200 is the 3:4 ratio of the covers.
 pub(super) const WIDTH: f32 = 150.;
 pub(super) const COVER_HEIGHT: f32 = 200.;
 /// The cover plus the label: two lines of title (31), the line of stores or
@@ -58,14 +55,14 @@ pub(super) fn rows_for(games: usize, columns: usize) -> usize {
     games.div_ceil(columns.max(1))
 }
 
-/// The line below the title of a tile.
+/// The line below the title of a tile: the stores of the owned copies.
+/// "What I have" shows no record that is only wished, thus a record with no
+/// owned copy here left every store.
 pub(super) fn tile_line(row: &LibraryRow) -> String {
-    if !row.owned_stores.is_empty() {
-        row.owned_stores.join(" · ")
-    } else if !row.manual_wishes.is_empty() {
-        format!("Wanted for {}", wish_devices(row))
+    if row.owned_stores.is_empty() {
+        "Not in a store".to_owned()
     } else {
-        "only in the wishlist".to_owned()
+        row.owned_stores.join(" · ")
     }
 }
 
@@ -81,8 +78,11 @@ impl LibraryScreen {
             .min_h_0();
 
         if self.visible.is_empty() {
-            let total = self.data.read(cx).rows.len();
-            return region.child(empty_state(total, cx)).into_any_element();
+            let total = self.summary.shown();
+            let wishes = self.data.read(cx).wished_records();
+            return region
+                .child(empty_state(total, wishes, cx))
+                .into_any_element();
         }
 
         // The frame measures the width of the wall. A new width that changes

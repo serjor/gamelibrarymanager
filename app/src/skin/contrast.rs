@@ -44,6 +44,18 @@ pub const CONTRAST_PAIRS: &[ContrastPair] = &[
     pair("on-accent", "command-accent-hover", 4.5),
     pair("error", "surface-error", 4.5),
     pair("price-low", "surface", 4.5),
+    // The answer card of "Do I have it?": the verdict on the surface of the
+    // verdict. "You own it" writes its word in the archive accent on the
+    // archive surface; the other verdicts write theirs in the text colour on
+    // the accent, backlog or sunken surface, and their accent colour is the
+    // edge of the block, which is not text. The accents on those surfaces were
+    // measured below 4.5:1 for some included skins, thus the card does not
+    // use them as text.
+    pair("archive-accent-strong", "archive-surface", 4.5),
+    pair("text", "archive-surface", 4.5),
+    pair("text", "surface-accent", 4.5),
+    pair("text", "surface-backlog", 4.5),
+    pair("text", "surface-sunken", 4.5),
     pair("focus", "background", 3.0),
 ];
 

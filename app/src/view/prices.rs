@@ -7,7 +7,7 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-use domain::{GameId, PlatformFamily};
+use domain::{Deal, GameId, GamePrices, PlatformFamily};
 use storage::repositories::{LibraryRow, PriceRow};
 
 use super::format::grouped;
@@ -72,7 +72,7 @@ pub fn wishes(rows: &[LibraryRow], prices: &[PriceRow]) -> Vec<Wish> {
 }
 
 /// Whether a price of a PC store says something about this wish.
-fn has_pc_price(game: &LibraryRow) -> bool {
+pub(crate) fn has_pc_price(game: &LibraryRow) -> bool {
     !game.wishlist_stores.is_empty()
         || game
             .manual_wishes
@@ -99,6 +99,80 @@ fn by_discount(rows: &[LibraryRow], prices: &[PriceRow], a: &Wish, b: &Wish) -> 
 /// never be marked.
 pub fn at_all_time_low(price: &PriceRow) -> bool {
     price.low_all_time.is_some_and(|low| price.amount <= low)
+}
+
+/// How old a price can be and still get a verdict word: one day.
+///
+/// "Lowest price" on a price of last week is a guess: the offer can have
+/// ended. The same holds for "Wait": a word about an old price says more than
+/// the data knows, thus an older price shows only with its age.
+pub const FRESH_PRICE_SECONDS: i64 = 24 * 60 * 60;
+
+/// The one word that the history of a price gives. There is no forecast: the
+/// word says what the history says, and nothing more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PriceVerdict {
+    /// The price is at or below the all-time low, and it is of today.
+    Lowest,
+    /// A lower price is known: `was`, in the cents of the price.
+    Wait { was: i64 },
+    /// The game has no history: only the price, with no word.
+    OnlyPrice,
+    /// The price is older than [`FRESH_PRICE_SECONDS`]: the price and its age
+    /// only, in seconds.
+    Old { age: i64 },
+}
+
+/// The verdict of a price of `amount` cents with the all-time low
+/// `low_all_time`, captured at `captured_at`, in seconds from the epoch.
+///
+/// It takes the amounts and not a [`PriceRow`], because the price of a game
+/// that is not wished comes from a question to the provider that keeps
+/// nothing. The comparison is `<=`, as in [`at_all_time_low`]: the low of the
+/// provider includes the offer in progress.
+pub fn price_verdict(
+    amount: i64,
+    low_all_time: Option<i64>,
+    captured_at: i64,
+    now: i64,
+) -> PriceVerdict {
+    let age = now - captured_at;
+    if age >= FRESH_PRICE_SECONDS {
+        return PriceVerdict::Old { age };
+    }
+    match low_all_time {
+        None => PriceVerdict::OnlyPrice,
+        Some(low) if amount <= low => PriceVerdict::Lowest,
+        Some(low) => PriceVerdict::Wait { was: low },
+    }
+}
+
+/// The least expensive offer of an answer of the provider, and how many shops
+/// sell the game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BestDeal<'a> {
+    pub deal: &'a Deal,
+    pub shops: usize,
+}
+
+/// The least expensive offer of `prices`, as the kept prices select it: the
+/// lowest amount, and between two equal amounts the name of the shop, so that
+/// the same answer always shows the same shop. `None` when nobody sells the
+/// game.
+pub fn best_deal(prices: &GamePrices) -> Option<BestDeal<'_>> {
+    prices
+        .deals
+        .iter()
+        .min_by(|a, b| {
+            a.price
+                .cents
+                .cmp(&b.price.cents)
+                .then_with(|| a.shop.cmp(&b.shop))
+        })
+        .map(|deal| BestDeal {
+            deal,
+            shops: prices.deals.len(),
+        })
 }
 
 /// Cents to text, in the currency that the price itself gives: `€15.99`.
@@ -277,6 +351,98 @@ mod tests {
         assert!(at_all_time_low(&at(899, Some(899))));
         // And a game that has never been on offer has no low to be equal to.
         assert!(!at_all_time_low(&at(3999, None)));
+    }
+
+    const NOW: i64 = 1_800_000_000;
+
+    #[test]
+    fn the_lowest_price_needs_a_price_of_today() {
+        let hour_ago = NOW - 60 * 60;
+        assert_eq!(
+            price_verdict(899, Some(899), hour_ago, NOW),
+            PriceVerdict::Lowest
+        );
+        assert_eq!(
+            price_verdict(799, Some(899), hour_ago, NOW),
+            PriceVerdict::Lowest
+        );
+        // The same price, read two days ago, is not "Lowest price": the offer
+        // can have ended.
+        let two_days_ago = NOW - 2 * FRESH_PRICE_SECONDS;
+        assert_eq!(
+            price_verdict(899, Some(899), two_days_ago, NOW),
+            PriceVerdict::Old {
+                age: 2 * FRESH_PRICE_SECONDS
+            }
+        );
+    }
+
+    #[test]
+    fn wait_says_the_lower_price() {
+        assert_eq!(
+            price_verdict(1599, Some(899), NOW - 60, NOW),
+            PriceVerdict::Wait { was: 899 }
+        );
+    }
+
+    #[test]
+    fn with_no_history_only_the_price() {
+        assert_eq!(
+            price_verdict(3999, None, NOW - 60, NOW),
+            PriceVerdict::OnlyPrice
+        );
+    }
+
+    #[test]
+    fn an_old_price_gets_no_word() {
+        // Exactly one day is old: "less than one day old" is the rule.
+        let at_the_limit = NOW - FRESH_PRICE_SECONDS;
+        for low in [None, Some(899), Some(3999)] {
+            assert_eq!(
+                price_verdict(1599, low, at_the_limit, NOW),
+                PriceVerdict::Old {
+                    age: FRESH_PRICE_SECONDS
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn the_best_deal_is_the_least_expensive_offer() {
+        let deal = |shop: &str, cents: i64| Deal {
+            shop: shop.to_owned(),
+            price: domain::Money {
+                cents,
+                currency: "EUR".to_owned(),
+            },
+            regular: domain::Money {
+                cents: 3999,
+                currency: "EUR".to_owned(),
+            },
+            cut: 0,
+        };
+        let prices = GamePrices {
+            provider_id: "id".to_owned(),
+            low_all_time: None,
+            low_year: None,
+            deals: vec![
+                deal("Steam", 1999),
+                deal("Keyhouse", 1499),
+                deal("GOG", 1499),
+            ],
+        };
+
+        let best = best_deal(&prices).expect("three shops sell it");
+        // Two shops at the same amount: the name decides, as the kept prices.
+        assert_eq!(best.deal.shop, "GOG");
+        assert_eq!(best.deal.price.cents, 1499);
+        assert_eq!(best.shops, 3);
+
+        let nobody = GamePrices {
+            deals: Vec::new(),
+            ..prices
+        };
+        assert_eq!(best_deal(&nobody), None);
     }
 
     #[test]

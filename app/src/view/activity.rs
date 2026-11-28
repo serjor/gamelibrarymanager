@@ -35,6 +35,9 @@ pub struct ActivityInput<'a> {
     /// after the synchronisation did not run to the end. Zero hides the
     /// notice.
     pub unmatched: u64,
+    /// Why the operation in progress started by itself, such as "the library
+    /// was 26 hours old". `None` for an operation that the user started.
+    pub started_by_itself: Option<&'a str>,
 }
 
 /// The one state that gives the strip its colour.
@@ -127,6 +130,9 @@ pub struct Activity {
     pub provider_problems: Vec<ProviderProblem>,
     /// Where the export was written, as `Written to …`.
     pub exported: Option<String>,
+    /// "Started by itself: the library was 26 hours old", while the operation
+    /// that started by itself runs.
+    pub started_by_itself: Option<String>,
 }
 
 /// What the strip shows, or `None` when it has nothing to show: an empty
@@ -235,6 +241,10 @@ pub fn activity(
             .map(|connector| provider_problem(connector, store_name))
             .collect(),
         exported: input.exported_path.map(|path| format!("Written to {path}")),
+        started_by_itself: input
+            .started_by_itself
+            .filter(|_| !idle)
+            .map(|reason| format!("Started by itself: {reason}")),
     })
 }
 
@@ -731,5 +741,46 @@ mod tests {
                 .text
                 .starts_with("is switched off")
         );
+    }
+
+    #[test]
+    fn a_synchronisation_that_started_by_itself_says_why() {
+        let shown = activity(
+            &ActivityInput {
+                operation: Some("sync"),
+                started_by_itself: Some("the library was 26 hours old"),
+                ..ActivityInput::default()
+            },
+            &|store| store.to_owned(),
+        )
+        .expect("there is activity");
+        assert_eq!(
+            shown.started_by_itself.as_deref(),
+            Some("Started by itself: the library was 26 hours old")
+        );
+        assert!(shown.can_cancel, "the cancel of the strip of today");
+
+        // When it ends, the line goes with it.
+        let ended = activity(
+            &ActivityInput {
+                error: Some("the store did not answer"),
+                started_by_itself: Some("the library was 26 hours old"),
+                ..ActivityInput::default()
+            },
+            &|store| store.to_owned(),
+        )
+        .expect("there is activity");
+        assert_eq!(ended.started_by_itself, None);
+
+        // An operation that the user started says nothing of the kind.
+        let pressed = activity(
+            &ActivityInput {
+                operation: Some("sync"),
+                ..ActivityInput::default()
+            },
+            &|store| store.to_owned(),
+        )
+        .expect("there is activity");
+        assert_eq!(pressed.started_by_itself, None);
     }
 }

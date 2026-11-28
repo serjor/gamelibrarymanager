@@ -1,8 +1,7 @@
-use domain::PlatformFamily;
 use gpui::{KeyBinding, TestAppContext, VisualTestContext, WindowHandle, size};
 
 use super::bulk::bulk_updates;
-use super::table::{last_year, table_hours, wished_text};
+use super::table::{last_year, table_hours};
 use super::wall::{columns_for, rows_for, tile_line};
 use super::*;
 use crate::commands;
@@ -10,16 +9,12 @@ use crate::ui::app::Escape;
 use crate::ui::backend::Backend;
 use crate::ui::kit;
 use crate::ui::testing::{draw, init, wait_until};
-use crate::view::fixtures::{manual_wish, row, wished};
+use crate::view::filters::Played;
+use crate::view::fixtures::{manual_wish, row};
+use domain::{EntryKind, StoreAccount, StoreAccountId, StoreEntry, StoreEntryId, StoreId};
+use storage::repositories::{LibraryRepository, StoreAccountRepository, StoreEntryRepository};
 
 // ---- The rules with no window ---------------------------------------------
-
-#[test]
-fn the_count_says_how_many_games_the_filters_show_of_how_many() {
-    assert_eq!(filter_count(4, 4), "4 games");
-    assert_eq!(filter_count(1, 4), "1 of 4");
-    assert_eq!(filter_count(0, 0), "0 games");
-}
 
 #[test]
 fn a_second_click_on_a_column_inverts_it_and_another_column_starts_ascending() {
@@ -75,17 +70,22 @@ fn the_cells_of_numbers_give_a_dash_where_there_is_no_data() {
 }
 
 #[test]
-fn a_game_with_no_owned_copy_says_what_the_user_wants_it_for() {
-    let mut game = wished("Silksong");
-    assert_eq!(wished_text(&game), "wished for");
-    assert_eq!(tile_line(&game), "only in the wishlist");
-    game.manual_wishes = vec![manual_wish(&game, PlatformFamily::Nintendo, "Switch 2")];
-    assert_eq!(wished_text(&game), "wished for · Switch 2");
-    assert_eq!(tile_line(&game), "Wanted for Switch 2");
-
+fn a_tile_says_the_stores_of_the_owned_copies() {
     let mut owned = row("Hades");
     owned.owned_stores = vec!["steam".to_owned(), "gog".to_owned()];
     assert_eq!(tile_line(&owned), "steam · gog");
+    let mut gone = row("Velvet Static");
+    gone.owned_stores.clear();
+    assert_eq!(tile_line(&gone), "Not in a store");
+}
+
+#[test]
+fn an_empty_library_with_wishes_says_where_they_are() {
+    assert_eq!(wishes_elsewhere(0), None);
+    assert_eq!(
+        wishes_elsewhere(38).as_deref(),
+        Some("You own no game here yet. Your 38 wishes are in \"On sale\".")
+    );
 }
 
 #[test]
@@ -160,7 +160,8 @@ fn bind(cx: &mut TestAppContext) {
     });
 }
 
-fn screen_with(
+/// The screen as it opens: at the wall.
+fn open_screen(
     rows: Vec<LibraryRow>,
     cx: &mut TestAppContext,
 ) -> (
@@ -177,6 +178,22 @@ fn screen_with(
     let for_screen = data.clone();
     let window = cx.add_window(|window, cx| LibraryScreen::new(for_screen, window, cx));
     let screen = window.root(cx).expect("the screen");
+    draw(cx, window.into());
+    (window, screen, data)
+}
+
+/// The screen in the table: the tests of the table, of the selection and of
+/// the inspector start there.
+fn screen_with(
+    rows: Vec<LibraryRow>,
+    cx: &mut TestAppContext,
+) -> (
+    WindowHandle<LibraryScreen>,
+    Entity<LibraryScreen>,
+    Entity<Data>,
+) {
+    let (window, screen, data) = open_screen(rows, cx);
+    screen.update(cx, |screen, cx| screen.set_view(View::Table, cx));
     draw(cx, window.into());
     (window, screen, data)
 }
@@ -488,21 +505,47 @@ fn a_record_whose_game_left_the_library_closes(cx: &mut TestAppContext) {
 fn the_batch_writes_the_status_and_does_not_delete_the_text(cx: &mut TestAppContext) {
     let _dir = init(cx);
     let (state, runtime) = cx.update(|cx| (Backend::state(cx), Backend::runtime(cx)));
+    // Three owned copies, grouped by their title into records: with no IGDB
+    // key the matching makes a record of each title. Wishes by hand would be
+    // records that are only wished, which "What I have" does not show.
     let rows: Vec<LibraryRow> = runtime.block_on(async {
-        let mut rows = Vec::new();
-        for title in ["Celeste", "Hades", "Prey"] {
-            let input = serde_json::from_value(serde_json::json!({
-                "target": { "kind": "title", "title": title },
-                "family": "pc",
-                "model": "",
-            }))
-            .expect("a wish");
-            rows.push(
-                commands::manual_wish::add_manual_wish(&state, input)
-                    .await
-                    .expect("a record"),
-            );
-        }
+        let account_id = StoreAccountRepository(&state.db)
+            .upsert(&StoreAccount {
+                id: StoreAccountId::new(),
+                store: StoreId::Steam,
+                account_ref: "steam-account".to_owned(),
+                display_name: None,
+                connected_at: time::OffsetDateTime::now_utc(),
+                last_sync_at: None,
+            })
+            .await
+            .expect("an account");
+        let entries: Vec<StoreEntry> = ["Celeste", "Hades", "Prey"]
+            .iter()
+            .enumerate()
+            .map(|(at, title)| StoreEntry {
+                id: StoreEntryId::new(),
+                account_id,
+                store: StoreId::Steam,
+                store_app_id: at.to_string(),
+                kind: EntryKind::Owned,
+                title: (*title).to_owned(),
+                playtime_minutes: None,
+                acquired_at: None,
+                cover_url: None,
+                store_url: None,
+                raw: serde_json::Value::Null,
+            })
+            .collect();
+        StoreEntryRepository(&state.db)
+            .upsert_many(&entries)
+            .await
+            .expect("the copies");
+        commands::resolve_identities(&state, &|_| {})
+            .await
+            .expect("the records");
+        let mut rows = LibraryRepository(&state.db).all().await.expect("the rows");
+        rows.sort_by(|a, b| a.title.cmp(&b.title));
         let celeste = rows[0].game_id.as_uuid().to_string();
         rows[0] = commands::set_user_state(
             &state,
@@ -548,5 +591,106 @@ fn the_batch_writes_the_status_and_does_not_delete_the_text(cx: &mut TestAppCont
         assert_eq!(by_title("Hades").status, Some(PlayStatus::Abandoned));
         assert_eq!(by_title("Prey").status, None);
     });
+    draw(cx, window.into());
+}
+
+#[gpui::test]
+fn the_screen_opens_at_the_wall(cx: &mut TestAppContext) {
+    let _dir = init(cx);
+    let (window, screen, _) = open_screen(four(), cx);
+    screen.read_with(cx, |screen, _| assert_eq!(screen.view(), View::Wall));
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    assert!(vcx.debug_bounds("library-wall").is_some());
+    assert!(vcx.debug_bounds("library-facets").is_some());
+    assert!(vcx.debug_bounds("library-table").is_none());
+}
+
+#[gpui::test]
+fn the_facet_column_does_not_scroll_and_the_wall_does(cx: &mut TestAppContext) {
+    let _dir = init(cx);
+    let rows: Vec<LibraryRow> = (0..80).map(|n| row(&format!("Game {n:02}"))).collect();
+    let (window, screen, _) = open_screen(rows, cx);
+    draw(cx, window.into());
+    cx.run_until_parked();
+    draw(cx, window.into());
+
+    let mut vcx = VisualTestContext::from_window(window.into(), cx);
+    let facets = vcx.debug_bounds("library-facets").expect("the facets");
+    let wall = vcx.debug_bounds("library-wall").expect("the wall");
+    // The two are side by side, and the facets are not inside the wall.
+    assert!(facets.right() <= wall.left());
+
+    screen.update(&mut vcx, |screen, _| {
+        screen.wall_scroll.scroll_to_item(10, ScrollStrategy::Top);
+    });
+    draw(&mut vcx, window.into());
+    let scrolled = screen.read_with(&vcx, |screen, _| {
+        screen.wall_scroll.0.borrow().base_handle.offset()
+    });
+    assert!(scrolled.y < px(0.), "the wall scrolls: {scrolled:?}");
+    assert_eq!(
+        vcx.debug_bounds("library-facets").expect("the facets"),
+        facets,
+        "the facets stay where they were"
+    );
+}
+
+#[gpui::test]
+fn a_facet_changes_the_one_state_of_the_two_views(cx: &mut TestAppContext) {
+    let _dir = init(cx);
+    let mut rows = four();
+    rows[1].owned_stores = vec!["gog".to_owned(), "steam".to_owned()];
+    let (window, screen, _) = open_screen(rows, cx);
+
+    screen.read_with(cx, |screen, _| {
+        assert_eq!(screen.facets.duplicates, 1);
+        // Outer Wilds is the one game that Steam says was never played.
+        assert_eq!(screen.facets.played, [3, 1, 0]);
+    });
+    screen.update(cx, |screen, cx| {
+        screen.change_filters(cx, |filters| filters.played = Some(Played::NeverPlayed))
+    });
+    assert_eq!(titles(&screen, cx), ["Outer Wilds"]);
+    screen.update(cx, |screen, cx| screen.set_view(View::Table, cx));
+    draw(cx, window.into());
+    assert_eq!(titles(&screen, cx), ["Outer Wilds"]);
+
+    screen.update(cx, |screen, cx| {
+        screen.change_filters(cx, |filters| {
+            filters.played = None;
+            filters.duplicates = true;
+        })
+    });
+    assert_eq!(titles(&screen, cx), ["Hades"]);
+}
+
+#[gpui::test]
+fn a_record_that_becomes_wished_only_closes(cx: &mut TestAppContext) {
+    let _dir = init(cx);
+    let (window, screen, data) = screen_with(four(), cx);
+    let celeste = screen.read_with(cx, |screen, cx| screen.shown_ids(cx)[0]);
+    window
+        .update(cx, |screen, window, cx| screen.open(celeste, window, cx))
+        .expect("the window");
+    assert_eq!(opened(&screen, cx).as_deref(), Some("Celeste"));
+
+    // Its owned copy left the store, and a wish by hand stays: it is wished
+    // only, and it lives in "On sale".
+    data.update(cx, |data, cx| {
+        let row = data
+            .rows
+            .iter_mut()
+            .find(|row| row.game_id == celeste)
+            .expect("the row");
+        row.owned_stores.clear();
+        let wish = manual_wish(row, domain::PlatformFamily::Pc, "PC");
+        row.manual_wishes = vec![wish];
+        data.revision += 1;
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    assert_eq!(opened(&screen, cx), None);
+    assert_eq!(titles(&screen, cx), ["Hades", "Outer Wilds", "Prey"]);
     draw(cx, window.into());
 }

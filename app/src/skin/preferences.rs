@@ -1,4 +1,5 @@
-//! The mode and the skin that the user selected.
+//! The mode and the skin that the user selected, and whether old data updates
+//! itself.
 //!
 //! They live in `preferences.json`, in the data directory, beside
 //! `library.db`. They are not library data: they say how this installation
@@ -64,6 +65,12 @@ pub struct Preferences {
     /// The key of the skin, as `SkinKey` writes it. It stays also when its
     /// skin is not in the folder now.
     pub skin: String,
+    /// "Synchronise and update the prices when they are old". On by default:
+    /// the owner does not press buttons to keep data current, and an old
+    /// answer is a false answer. It covers the synchronisation and the prices,
+    /// not Luna, which was automatic before it. It is local to the
+    /// installation, as the theme, and the export does not carry it.
+    pub auto_sync: bool,
 }
 
 impl Default for Preferences {
@@ -71,6 +78,7 @@ impl Default for Preferences {
         Self {
             theme: ThemePreference::System,
             skin: SkinKey::Default.to_string(),
+            auto_sync: true,
         }
     }
 }
@@ -99,6 +107,9 @@ impl Preferences {
             .and_then(SkinKey::parse)
         {
             preferences.skin = key.to_string();
+        }
+        if let Some(auto_sync) = data.get("auto_sync").and_then(Value::as_bool) {
+            preferences.auto_sync = auto_sync;
         }
         preferences
     }

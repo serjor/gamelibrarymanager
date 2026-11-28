@@ -9,7 +9,8 @@ use super::form::{
 use super::*;
 use crate::commands::LibrarySummary;
 use crate::ui::testing::{draw, init, wait_until};
-use crate::view::fixtures::{manual_wish, price, row, wished};
+use crate::view::fixtures::{price, row, wished};
+use crate::view::wishlist::SaleGroup;
 
 // ---- The pure rules of the screen ------------------------------------------
 
@@ -27,24 +28,6 @@ fn each_family_value_goes_back_to_its_family() {
         assert_eq!(family_from(family.as_str()), family);
     }
     assert_eq!(family_from("a toaster"), PlatformFamily::Pc);
-}
-
-#[test]
-fn a_second_click_inverts_and_a_new_column_starts_in_its_own_direction() {
-    let start = WishSort::default();
-    let inverted = next_sort(start, start.field);
-    assert_eq!(inverted.field, start.field);
-    assert_eq!(inverted.desc, !start.desc);
-
-    let price = next_sort(start, WishSortField::Price);
-    assert_eq!(price.field, WishSortField::Price);
-    assert_eq!(price.desc, first_direction(WishSortField::Price));
-}
-
-#[test]
-fn the_count_says_all_or_how_many_of_all() {
-    assert_eq!(filter_count(3, 3), "3 games");
-    assert_eq!(filter_count(1, 3), "1 of 3");
 }
 
 #[test]
@@ -68,70 +51,6 @@ fn the_line_of_the_stores_says_when_you_already_have_the_game() {
         "Store wishlist: steam · gog · you already have it in epic, amazon"
     );
 }
-
-#[test]
-fn the_summary_counts_only_what_is_switched_on() {
-    let (rows, prices) = fixture();
-    let list = wishes(&rows, &prices);
-    let counts = Counts::of(&rows, &prices, &list);
-    assert_eq!(counts.wished, 3);
-    assert_eq!(counts.with_price, 2);
-    assert!(counts.has_price_targets);
-    assert!(!counts.has_devices);
-    assert_eq!(counts.captured, 1_755_000_000);
-
-    let line = counts.line(false, false);
-    assert!(line.starts_with("3 wished for · 2 with a price · read on "));
-    assert!(!line.contains("Luna") && !line.contains("Steam family"));
-    let line = counts.line(true, true);
-    assert!(line.contains(" · 0 on Luna · 0 in your Steam family"));
-
-    // With no wish there is nothing to ask a price for, and no date.
-    let empty = Counts::of(&[], &[], &[]);
-    assert_eq!(empty.line(false, false), "0 wished for");
-    assert!(!empty.has_price_targets);
-}
-
-#[test]
-fn a_wish_for_a_console_only_is_not_a_target_of_the_prices() {
-    let mut game = row("Celeste");
-    game.owned_stores.clear();
-    game.manual_wishes = vec![manual_wish(&game, PlatformFamily::Nintendo, "Switch")];
-    let rows = vec![game];
-    let list = wishes(&rows, &[]);
-    let counts = Counts::of(&rows, &[], &list);
-    assert!(!counts.has_price_targets);
-    assert!(counts.has_devices);
-
-    let mut rows = rows;
-    let pc = manual_wish(&rows[0], PlatformFamily::Pc, "");
-    rows[0].manual_wishes.push(pc);
-    let list = wishes(&rows, &[]);
-    assert!(Counts::of(&rows, &[], &list).has_price_targets);
-}
-
-#[test]
-fn the_values_of_the_lists_give_their_filters() {
-    for (filter, value, _) in PRICE_FILTERS {
-        assert_eq!(price_filter_from(value), Some(filter));
-    }
-    assert_eq!(price_filter_from(""), None);
-    assert_eq!(luna_filter_from("on"), Some(LunaFilter::On));
-    assert_eq!(luna_filter_from("off"), Some(LunaFilter::Off));
-    assert_eq!(luna_filter_from(""), None);
-}
-
-#[test]
-fn the_device_list_has_only_the_families_of_the_wishes_in_order() {
-    let options = device_options(&[PlatformFamily::Nintendo, PlatformFamily::Pc]);
-    let values: Vec<&str> = options.iter().map(|option| option.value.as_ref()).collect();
-    assert_eq!(values, ["", "pc", "nintendo"]);
-    let stores = store_options(&["gog".to_owned()]);
-    assert_eq!(stores.len(), 2);
-    assert_eq!(stores[0].value.as_ref(), "");
-}
-
-// ---- The pure rules of the form --------------------------------------------
 
 #[test]
 fn the_form_has_a_target_only_when_the_source_gives_one() {
@@ -283,78 +202,6 @@ fn shows(
 }
 
 #[gpui::test]
-fn the_wishes_come_by_discount_and_the_columns_and_filters_change_them(cx: &mut TestAppContext) {
-    let _dir = init(cx);
-    let (rows, prices) = fixture();
-    let mut data = Data::default();
-    data.rows = rows;
-    data.prices = prices;
-    data.has_itad = true;
-    let (window, _) = open(cx, data);
-
-    // The largest discount first, and the game with no price last.
-    assert_eq!(titles(cx, window), ["Silksong", "Blasphemous", "Tunic"]);
-    assert!(shows(cx, window, "wishlist-summary"));
-    assert!(shows(cx, window, "wish-row-0"));
-    assert!(shows(cx, window, "wish-row-2"));
-    assert!(!shows(cx, window, "wish-row-3"), "the list has three rows");
-    assert!(
-        !shows(cx, window, "wishlist-setup-itad"),
-        "with a key, no setup link"
-    );
-    assert!(!shows(cx, window, "wishlist-empty"));
-
-    // A price is read from the lowest; a second click inverts it, and the
-    // game with no price stays last.
-    let sort = |cx: &mut TestAppContext, field| {
-        window
-            .update(cx, |view, _, cx| view.sort_by(field, cx))
-            .expect("the window is open");
-    };
-    sort(cx, WishSortField::Price);
-    assert_eq!(titles(cx, window), ["Silksong", "Blasphemous", "Tunic"]);
-    sort(cx, WishSortField::Price);
-    assert_eq!(titles(cx, window), ["Blasphemous", "Silksong", "Tunic"]);
-    sort(cx, WishSortField::Title);
-    assert_eq!(titles(cx, window), ["Blasphemous", "Silksong", "Tunic"]);
-
-    // The price filter, through its list as the user changes it.
-    window
-        .update(cx, |view, _, cx| {
-            view.price_select
-                .update(cx, |_, cx| cx.emit(SelectEvent::Changed("none".into())));
-        })
-        .expect("the window is open");
-    assert_eq!(titles(cx, window), ["Tunic"]);
-
-    // A search that finds nothing says so, and offers the way back.
-    window
-        .update(cx, |view, _, cx| {
-            view.search.update(cx, |search, cx| {
-                search.set_text("zzz", cx);
-                cx.emit(InputEvent::Changed);
-            });
-        })
-        .expect("the window is open");
-    draw(cx, window.into());
-    assert!(titles(cx, window).is_empty());
-    assert!(shows(cx, window, "wishlist-no-match"));
-
-    window
-        .update(cx, |view, _, cx| view.clear_filters(cx))
-        .expect("the window is open");
-    draw(cx, window.into());
-    assert_eq!(titles(cx, window), ["Blasphemous", "Silksong", "Tunic"]);
-    window
-        .read_with(cx, |view, cx| {
-            assert!(view.filters.is_empty());
-            assert!(view.search.read(cx).text().is_empty());
-            assert!(view.price_select.read(cx).value().is_empty());
-        })
-        .expect("the window is open");
-}
-
-#[gpui::test]
 fn an_owned_game_does_not_come_into_the_wishlist(cx: &mut TestAppContext) {
     let _dir = init(cx);
     let (mut rows, prices) = fixture();
@@ -364,6 +211,16 @@ fn an_owned_game_does_not_come_into_the_wishlist(cx: &mut TestAppContext) {
     data.prices = prices;
     let (window, _) = open(cx, data);
     assert_eq!(titles(cx, window), ["Silksong", "Blasphemous", "Tunic"]);
+    window
+        .read_with(cx, |view, cx| {
+            let rows = &view.data.read(cx).rows;
+            assert!(
+                view.list
+                    .iter()
+                    .all(|wish| wish.game(rows).title != "Hades")
+            );
+        })
+        .expect("the window is open");
     // With no key the list continues, and the way to the setup is there.
     assert!(shows(cx, window, "wishlist-setup-itad"));
 }
@@ -383,10 +240,7 @@ fn with_no_wish_the_bar_stays_and_the_empty_card_says_why(cx: &mut TestAppContex
     // The only door to the ITAD key is in the bar, also with no list.
     assert!(shows(cx, window, "wishlist-summary"));
     assert!(shows(cx, window, "wishlist-setup-itad"));
-    assert!(
-        !shows(cx, window, "wishlist-filter-count"),
-        "no filters with no list"
-    );
+    assert!(!shows(cx, window, "wishlist-rows"), "no list with no wish");
 }
 
 #[gpui::test]
@@ -462,6 +316,12 @@ fn a_wish_by_hand_is_added_changed_and_removed(cx: &mut TestAppContext) {
     let wish = data.read_with(cx, |data, _| data.rows[0].manual_wishes[0].clone());
     assert_eq!(wish.family, PlatformFamily::Nintendo);
     assert_eq!(wish.model, "Switch");
+    // A wish for a console only has no price: it is in the folded group "No
+    // price", and "Show" opens it.
+    window
+        .update(cx, |view, _, cx| view.toggle_group(SaleGroup::NoPrice, cx))
+        .expect("the window is open");
+    draw(cx, window.into());
     assert!(shows(cx, window, "wish-row-0"));
 
     // Edit it: the two fields show in its place, and "Save" sends them.
@@ -510,4 +370,209 @@ fn a_wish_by_hand_is_added_changed_and_removed(cx: &mut TestAppContext) {
             assert_eq!(view.data.read(cx).rows.len(), 1, "the record stays");
         })
         .expect("the window is open");
+}
+
+/// Five wishes, one in each of five groups, and one wish with no price.
+fn grouped_fixture() -> (Vec<LibraryRow>, Vec<PriceRow>) {
+    let now = crate::ui::data::seconds_now();
+    let yours = LibraryRow {
+        owned_stores: vec!["gog".to_owned()],
+        ..wished("Saltmarsh")
+    };
+    let luna = LibraryRow {
+        luna: Some(domain::LunaMark {
+            title: "Lanterns of Oru".to_owned(),
+            url: "https://luna.amazon.es/game/lanterns".to_owned(),
+        }),
+        ..wished("Lanterns of Oru")
+    };
+    let rows = vec![
+        wished("Northbound Ferry"),
+        wished("Kestrel Point"),
+        yours,
+        luna,
+        wished("Gloam Atlas"),
+        wished("Tunic"),
+    ];
+    let at = |game: &LibraryRow, amount: i64, cut: i64, low: i64| PriceRow {
+        amount,
+        cut,
+        low_all_time: Some(low),
+        captured_at: now - 60,
+        ..price(game)
+    };
+    let prices = vec![
+        at(&rows[0], 1339, 50, 803),
+        at(&rows[1], 749, 70, 749),
+        at(&rows[4], 3999, 0, 1999),
+    ];
+    (rows, prices)
+}
+
+fn groups(cx: &mut TestAppContext, window: WindowHandle<WishlistScreen>) -> Vec<SaleGroup> {
+    window
+        .read_with(cx, |view, _| view.groups.iter().map(|g| g.group).collect())
+        .expect("the window is open")
+}
+
+#[gpui::test]
+fn the_wishes_come_in_their_groups_in_a_fixed_order(cx: &mut TestAppContext) {
+    let _dir = init(cx);
+    let (rows, prices) = grouped_fixture();
+    let mut data = Data::default();
+    data.rows = rows;
+    data.prices = prices;
+    data.has_itad = true;
+    let (window, _) = open(cx, data);
+
+    assert_eq!(
+        groups(cx, window),
+        [
+            SaleGroup::AlreadyYours,
+            SaleGroup::WithoutBuying,
+            SaleGroup::LowestNow,
+            SaleGroup::Discounted,
+            SaleGroup::FullPrice,
+            SaleGroup::NoPrice,
+        ]
+    );
+    assert_eq!(
+        titles(cx, window),
+        [
+            "Saltmarsh",
+            "Lanterns of Oru",
+            "Kestrel Point",
+            "Northbound Ferry",
+            "Gloam Atlas",
+            "Tunic"
+        ]
+    );
+    assert!(shows(cx, window, "wishlist-summary"));
+    assert!(shows(cx, window, "sale-group-AlreadyYours"));
+    assert!(shows(cx, window, "wish-row-0"));
+    assert!(
+        !shows(cx, window, "wishlist-setup-itad"),
+        "with a key, no setup link"
+    );
+    // There is no filter and no column that sorts.
+    assert!(!shows(cx, window, "wish-sort-0"));
+}
+
+#[gpui::test]
+fn the_two_last_groups_are_folded_and_open(cx: &mut TestAppContext) {
+    let _dir = init(cx);
+    let (rows, prices) = grouped_fixture();
+    let mut data = Data::default();
+    data.rows = rows;
+    data.prices = prices;
+    let (window, _) = open(cx, data);
+
+    let shown_wishes = |cx: &mut TestAppContext| {
+        window
+            .read_with(cx, |view, _| {
+                view.items
+                    .iter()
+                    .filter(|item| matches!(item, Item::Wish(_)))
+                    .count()
+            })
+            .expect("the window is open")
+    };
+    // "Full price" and "No price" are folded: their headers show, their rows
+    // do not.
+    assert_eq!(shown_wishes(cx), 4);
+    assert!(!shows(cx, window, "wish-row-4"));
+    assert!(!shows(cx, window, "wish-row-5"));
+
+    window
+        .update(cx, |view, _, cx| view.toggle_group(SaleGroup::NoPrice, cx))
+        .expect("the window is open");
+    draw(cx, window.into());
+    assert_eq!(shown_wishes(cx), 5);
+    assert!(shows(cx, window, "wish-row-5"));
+
+    window
+        .update(cx, |view, _, cx| view.toggle_group(SaleGroup::NoPrice, cx))
+        .expect("the window is open");
+    assert_eq!(shown_wishes(cx), 4);
+}
+
+#[gpui::test]
+fn a_click_on_a_wish_opens_its_record_as_a_sheet(cx: &mut TestAppContext) {
+    let _dir = init(cx);
+    let (rows, prices) = grouped_fixture();
+    let game_id = rows[5].game_id;
+    let mut data = Data::default();
+    data.rows = rows;
+    data.prices = prices;
+    let (window, _) = open(cx, data);
+
+    window
+        .update(cx, |view, window, cx| view.open_record(game_id, window, cx))
+        .expect("the window is open");
+    draw(cx, window.into());
+
+    assert!(shows(cx, window, "record-sheet"));
+    window
+        .read_with(cx, |view, _| {
+            assert_eq!(view.opened.as_ref().map(|(id, _)| *id), Some(game_id));
+        })
+        .expect("the window is open");
+
+    cx.dispatch_action(window.into(), Escape);
+    cx.run_until_parked();
+    window
+        .read_with(cx, |view, _| assert!(view.opened.is_none()))
+        .expect("the window is open");
+}
+
+#[gpui::test]
+fn the_search_narrows_the_groups(cx: &mut TestAppContext) {
+    let _dir = init(cx);
+    let (rows, prices) = grouped_fixture();
+    let mut data = Data::default();
+    data.rows = rows;
+    data.prices = prices;
+    let (window, _) = open(cx, data);
+
+    window
+        .update(cx, |view, _, cx| {
+            view.search.update(cx, |search, cx| {
+                search.set_text("ORU", cx);
+                cx.emit(InputEvent::Changed);
+            });
+        })
+        .expect("the window is open");
+    assert_eq!(groups(cx, window), [SaleGroup::WithoutBuying]);
+    assert_eq!(titles(cx, window), ["Lanterns of Oru"]);
+
+    window
+        .update(cx, |view, _, cx| {
+            view.search.update(cx, |search, cx| {
+                search.set_text("zzz", cx);
+                cx.emit(InputEvent::Changed);
+            });
+        })
+        .expect("the window is open");
+    draw(cx, window.into());
+    assert!(titles(cx, window).is_empty());
+    assert!(shows(cx, window, "wishlist-no-match"));
+}
+
+#[test]
+fn the_header_says_how_many_wishes_and_the_age_of_the_prices() {
+    let game = wished("A");
+    let prices = [PriceRow {
+        captured_at: 1_000 - 3 * 3600,
+        ..price(&game)
+    }];
+    assert_eq!(
+        header_line(38, &prices, Some(Some(1_000 - 60)), None, 1_000),
+        "38 wishes, sorted by what to do with them. Prices 3 h ago · Luna 1 min ago"
+    );
+    assert_eq!(
+        header_line(1, &[], None, Some(None), 1_000),
+        "1 wish, sorted by what to do with it. Prices not read yet · family not read yet"
+    );
+    assert!(starts_folded(SaleGroup::FullPrice) && starts_folded(SaleGroup::NoPrice));
+    assert!(!starts_folded(SaleGroup::LowestNow));
 }
