@@ -27,9 +27,7 @@ pub fn game_art(row: &LibraryRow, surface: ArtworkSurface, cx: &mut App) -> Div 
         Artwork::Fallback { .. } => None,
     };
     match source.map(|url| art(&url, cx)) {
-        Some(Art::Ready(image)) => {
-            frame.child(img(image).size_full().object_fit(ObjectFit::Cover))
-        }
+        Some(Art::Ready(image)) => frame.child(img(image).size_full().object_fit(ObjectFit::Cover)),
         Some(Art::Loading) => frame.bg(theme(cx).colours.placeholder),
         Some(Art::Failed) | None => {
             let theme = theme(cx);
@@ -86,7 +84,12 @@ fn mark(
             cx.stop_propagation();
             if !links::open(&url, cx) {
                 data.update(cx, |data, cx| {
-                    data.set_error(format!("Could not open {url}: it is not a page that the application opens"), cx)
+                    data.set_error(
+                        format!(
+                            "Could not open {url}: it is not a page that the application opens"
+                        ),
+                        cx,
+                    )
                 });
             }
         })

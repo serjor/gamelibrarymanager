@@ -931,7 +931,7 @@ fn the_guide_gives_the_folder_and_the_limits_of_the_code() {
         format!("The first {MAX_SKIN_FILES} files"),
         format!("from `{RADIUS_MIN}` to `{RADIUS_MAX}`"),
         format!("up to {MAX_LABEL} characters"),
-        format!("The `id` of an included skin is refused"),
+        "The `id` of an included skin is refused".to_string(),
     ] {
         assert!(GUIDE.contains(&limit), "{limit}");
     }

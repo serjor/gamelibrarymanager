@@ -4,5 +4,3 @@
 .env
 .DS_Store
 /dist-packages
-node_modules
-/dist

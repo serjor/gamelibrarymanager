@@ -17,8 +17,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::{
-    App, AppContext, Application, Bounds, KeyBinding, TitlebarOptions, WindowBounds,
-    WindowOptions, px, size,
+    App, AppContext, Application, Bounds, KeyBinding, TitlebarOptions, WindowBounds, WindowOptions,
+    px, size,
 };
 use storage::Database;
 
@@ -100,9 +100,9 @@ pub fn run() {
             app_id: Some(SERVICE.to_owned()),
             ..Default::default()
         };
-        if let Err(error) = cx.open_window(options, |window, cx| {
-            cx.new(|cx| AppView::new(window, cx))
-        }) {
+        if let Err(error) =
+            cx.open_window(options, |window, cx| cx.new(|cx| AppView::new(window, cx)))
+        {
             eprintln!("the window did not open: {error}");
             cx.quit();
             return;

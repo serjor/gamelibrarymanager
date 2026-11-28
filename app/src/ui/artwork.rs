@@ -301,6 +301,9 @@ mod tests {
         assert_eq!((size.width.0, size.height.0), (520, 260));
         assert_eq!(bytes, 520 * 260 * 4);
         // Red in the file is the third byte of the pixel that GPUI gets.
-        assert_eq!(&image.as_bytes(0).expect("one frame")[..4], &[0, 0, 255, 255]);
+        assert_eq!(
+            &image.as_bytes(0).expect("one frame")[..4],
+            &[0, 0, 255, 255]
+        );
     }
 }

@@ -31,9 +31,7 @@ use crate::ui::screens::review::ReviewScreen;
 use crate::ui::screens::setup::{SetupEvent, SetupScreen, SetupTarget, UnlockEvent, UnlockScreen};
 use crate::ui::screens::today::TodayScreen;
 use crate::ui::screens::wishlist::{WishlistEvent, WishlistScreen};
-use crate::ui::theme::{
-    E_1, E_2, E_3, E_4, E_5, E_6, E_7, T_BASE, T_M, T_S, T_XS, Theme, theme,
-};
+use crate::ui::theme::{E_1, E_2, E_3, E_4, E_5, E_6, E_7, T_BASE, T_M, T_S, T_XS, Theme, theme};
 use crate::view::activity::{Activity, ActivityInput, ActivityState, WORKING, activity};
 use crate::view::family::family_label;
 use crate::view::format::date_time;
@@ -144,9 +142,13 @@ impl AppView {
             cx.subscribe(&unlock, |this, _, _: &UnlockEvent, cx| {
                 this.data.update(cx, |data, cx| data.load(cx));
             }),
-            cx.subscribe_in(&wishlist, window, |this, _, event, window, cx| match event {
-                WishlistEvent::SetupItad => this.open_setup(SetupTarget::Itad, window, cx),
-            }),
+            cx.subscribe_in(
+                &wishlist,
+                window,
+                |this, _, event, window, cx| match event {
+                    WishlistEvent::SetupItad => this.open_setup(SetupTarget::Itad, window, cx),
+                },
+            ),
             cx.subscribe_in(&theme_select, window, |this, _, event, window, cx| {
                 let SelectEvent::Changed(value) = event;
                 if let Some(preference) = theme_from_key(value) {
@@ -293,7 +295,8 @@ impl AppView {
             Ok(files) => {
                 self.skins_folder = Some(PathBuf::from(&files.dir));
                 self.user_skins = load_user_skins(&files);
-                self.skin_notice = missing_skin_notice(&self.preferences.skin_key(), &self.user_skins);
+                self.skin_notice =
+                    missing_skin_notice(&self.preferences.skin_key(), &self.user_skins);
             }
             Err(error) => {
                 self.skins_folder = None;
@@ -662,8 +665,7 @@ impl AppView {
                     Button::new("activity-match", "Match")
                         .link()
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.data
-                                .update(cx, |data, cx| data.match_after_report(cx))
+                            this.data.update(cx, |data, cx| data.match_after_report(cx))
                         })),
                 );
             }
@@ -698,15 +700,11 @@ impl AppView {
             );
         }
         if shown.can_dismiss {
-            strip = strip.child(
-                div().flex().child(
-                    Button::new("activity-dismiss", "Dismiss")
-                        .link()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.data.update(cx, |data, cx| data.dismiss(cx))
-                        })),
+            strip = strip.child(div().flex().child(
+                Button::new("activity-dismiss", "Dismiss").link().on_click(
+                    cx.listener(|this, _, _, cx| this.data.update(cx, |data, cx| data.dismiss(cx))),
                 ),
-            );
+            ));
         }
         Some(strip)
     }
@@ -794,7 +792,15 @@ impl AppView {
             .items_start()
             .justify_between()
             .gap(E_5)
-            .child(div().flex().flex_col().flex_1().min_w_0().gap(E_1).child(copy))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(E_1)
+                    .child(copy),
+            )
             .child(
                 div()
                     .flex()
@@ -818,7 +824,11 @@ impl AppView {
         let summary = data.summary;
         let luna = data.luna.clone();
         let steam_family = data.steam_family.clone();
-        let name = |text: &str| div().font_weight(FontWeight::SEMIBOLD).child(text.to_owned());
+        let name = |text: &str| {
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(text.to_owned())
+        };
 
         // Operations.
         let operations = self
@@ -885,9 +895,8 @@ impl AppView {
         appearance = appearance.child(
             kit::row()
                 .child(
-                    Button::new("reload-skins", "Reload skins").on_click(cx.listener(
-                        |this, _, window, cx| this.reload_skins(window, cx),
-                    )),
+                    Button::new("reload-skins", "Reload skins")
+                        .on_click(cx.listener(|this, _, window, cx| this.reload_skins(window, cx))),
                 )
                 .child(
                     Button::new("open-skins", "Open skins folder")
@@ -943,12 +952,14 @@ impl AppView {
                         .flex()
                         .flex_col()
                         .child(name(&store))
-                        .child(div().text_size(T_M).child(
-                            account
-                                .display_name
-                                .clone()
-                                .unwrap_or_else(|| account.account_ref.clone()),
-                        ))
+                        .child(
+                            div().text_size(T_M).child(
+                                account
+                                    .display_name
+                                    .clone()
+                                    .unwrap_or_else(|| account.account_ref.clone()),
+                            ),
+                        )
                         .child(hint(synced, cx)),
                     Button::new(("disconnect", index), format!("Disconnect {store}"))
                         .link()
@@ -961,7 +972,11 @@ impl AppView {
         }
         let missing: Vec<_> = STORES
             .into_iter()
-            .filter(|(store, _)| !accounts.iter().any(|account| account.store == store.as_str()))
+            .filter(|(store, _)| {
+                !accounts
+                    .iter()
+                    .any(|account| account.store == store.as_str())
+            })
             .collect();
         if !missing.is_empty() {
             let mut add = kit::row().flex_wrap();
@@ -973,9 +988,9 @@ impl AppView {
                     )
                     .link()
                     .disabled(is_busy)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.open_setup(target, window, cx)
-                    })),
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.open_setup(target, window, cx)),
+                    ),
                 );
             }
             account_section = account_section
@@ -986,56 +1001,64 @@ impl AppView {
         // Providers.
         let mut providers = self
             .section("Optional data", "Providers", cx)
-            .child(self.status_row(
-                div().flex().flex_col().child(name("IGDB metadata")).child(hint(
-                    if has_igdb {
-                        "Configured"
-                    } else {
-                        "Not configured: titles have no cover art"
-                    },
-                    cx,
-                )),
-                Button::new(
-                    "setup-igdb",
-                    if has_igdb {
-                        "Reconfigure IGDB"
-                    } else {
-                        "Configure IGDB"
-                    },
-                )
-                .link()
-                .disabled(is_busy)
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.open_setup(SetupTarget::Igdb, window, cx)
-                })),
-            ))
-            .child(self.status_row(
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(name("IsThereAnyDeal prices"))
-                    .child(hint(
-                        if has_itad {
-                            "Configured"
+            .child(
+                self.status_row(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(name("IGDB metadata"))
+                        .child(hint(
+                            if has_igdb {
+                                "Configured"
+                            } else {
+                                "Not configured: titles have no cover art"
+                            },
+                            cx,
+                        )),
+                    Button::new(
+                        "setup-igdb",
+                        if has_igdb {
+                            "Reconfigure IGDB"
                         } else {
-                            "Not configured: wishlist prices are unavailable"
+                            "Configure IGDB"
                         },
-                        cx,
-                    )),
-                Button::new(
-                    "setup-itad",
-                    if has_itad {
-                        "Reconfigure ITAD"
-                    } else {
-                        "Configure ITAD"
-                    },
-                )
-                .link()
-                .disabled(is_busy)
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.open_setup(SetupTarget::Itad, window, cx)
-                })),
-            ));
+                    )
+                    .link()
+                    .disabled(is_busy)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_setup(SetupTarget::Igdb, window, cx)
+                    })),
+                ),
+            )
+            .child(
+                self.status_row(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(name("IsThereAnyDeal prices"))
+                        .child(hint(
+                            if has_itad {
+                                "Configured"
+                            } else {
+                                "Not configured: wishlist prices are unavailable"
+                            },
+                            cx,
+                        )),
+                    Button::new(
+                        "setup-itad",
+                        if has_itad {
+                            "Reconfigure ITAD"
+                        } else {
+                            "Configure ITAD"
+                        },
+                    )
+                    .link()
+                    .disabled(is_busy)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_setup(SetupTarget::Itad, window, cx)
+                    })),
+                ),
+            );
         if let Some(luna) = &luna {
             providers = providers.child(self.render_luna_row(luna, busy, cx));
         }
@@ -1049,10 +1072,8 @@ impl AppView {
         // Connectors.
         let mut connector_section = self.section("Store health", "Connectors", cx);
         if connectors.is_empty() {
-            connector_section = connector_section.child(hint(
-                "All store connectors are operating normally.",
-                cx,
-            ));
+            connector_section =
+                connector_section.child(hint("All store connectors are operating normally.", cx));
         }
         for connector in &connectors {
             let store = connector.store;
@@ -1130,48 +1151,49 @@ impl AppView {
                     ),
             );
 
-        let panel = card(cx)
-            .w(px(720.))
-            .max_w_full()
-            .max_h_full()
-            .gap(E_4)
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_start()
-                    .justify_between()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(kicker("Maintenance", cx))
-                            .child(kit::title("Utilities", cx)),
-                    )
-                    .child(Button::new("close-utilities", "close").link().on_click(
-                        cx.listener(|this, _, _, cx| {
-                            this.utilities_open = false;
-                            cx.notify();
-                        }),
-                    )),
-            )
-            .child(
-                div()
-                    .id("utility-content")
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .gap(E_5)
-                    .pr(E_3)
-                    .child(operations)
-                    .child(appearance)
-                    .child(account_section)
-                    .child(providers)
-                    .child(connector_section)
-                    .child(export),
-            );
+        let panel =
+            card(cx)
+                .w(px(720.))
+                .max_w_full()
+                .max_h_full()
+                .gap(E_4)
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_start()
+                        .justify_between()
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .child(kicker("Maintenance", cx))
+                                .child(kit::title("Utilities", cx)),
+                        )
+                        .child(Button::new("close-utilities", "close").link().on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.utilities_open = false;
+                                cx.notify();
+                            }),
+                        )),
+                )
+                .child(
+                    div()
+                        .id("utility-content")
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .gap(E_5)
+                        .pr(E_3)
+                        .child(operations)
+                        .child(appearance)
+                        .child(account_section)
+                        .child(providers)
+                        .child(connector_section)
+                        .child(export),
+                );
 
         let this = cx.entity().downgrade();
         modal("utility-dialog", panel, cx, move |_, cx| {
@@ -1269,11 +1291,7 @@ impl AppView {
                 .flex()
                 .flex_col()
                 .gap(E_1)
-                .child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child("Amazon Luna"),
-                )
+                .child(div().font_weight(FontWeight::SEMIBOLD).child("Amazon Luna"))
                 .child(hint(state, cx))
                 .child(hint(
                     "Only the catalogue included with Prime. Luna needs no account here.",
@@ -1465,9 +1483,9 @@ impl Render for AppView {
                         format!("or start with {}", store_name(store.as_str())),
                     )
                     .link()
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.open_setup(target, window, cx)
-                    })),
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.open_setup(target, window, cx)),
+                    ),
                 );
             }
             let alternatives = div()
@@ -1540,9 +1558,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn utilities_draws_each_section_and_escape_is_not_needed_to_close_it(
-        cx: &mut TestAppContext,
-    ) {
+    fn utilities_draws_each_section_and_escape_is_not_needed_to_close_it(cx: &mut TestAppContext) {
         let _dir = init(cx);
         let window = cx.add_window(AppView::new);
         let view = window.root(cx).expect("the root view");
@@ -1573,8 +1589,9 @@ mod tests {
 
         view.update(cx, |view, cx| {
             view.local_start = true;
-            view.data
-                .update(cx, |data, cx| data.set_error("the store did not answer", cx));
+            view.data.update(cx, |data, cx| {
+                data.set_error("the store did not answer", cx)
+            });
         });
         draw(cx, window.into());
         view.read_with(cx, |view, cx| {
@@ -1583,7 +1600,9 @@ mod tests {
             assert!(shown.can_dismiss);
         });
 
-        view.update(cx, |view, cx| view.data.update(cx, |data, cx| data.dismiss(cx)));
+        view.update(cx, |view, cx| {
+            view.data.update(cx, |data, cx| data.dismiss(cx))
+        });
         view.read_with(cx, |view, cx| assert!(view.activity(cx).is_none()));
     }
 }

@@ -95,7 +95,10 @@ mod tests {
     fn each_country_of_luna_opens_the_page_of_a_game_and_nothing_else() {
         for region in LunaRegion::supported() {
             let site = region.domain;
-            assert!(is_allowed(&format!("https://{site}/game/hades/B0")), "{site}");
+            assert!(
+                is_allowed(&format!("https://{site}/game/hades/B0")),
+                "{site}"
+            );
             assert!(!is_allowed(&format!("https://{site}/")), "{site}");
             assert!(!is_allowed(&format!("https://{site}/settings")), "{site}");
         }

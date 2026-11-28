@@ -374,7 +374,10 @@ mod text_system_tests {
                     }
                 }
             }
-            cx.quit();
+            // The loop starts after this function, and it forgets a `quit`
+            // that comes before it. A task runs inside the loop.
+            cx.spawn(async |cx: &mut gpui::AsyncApp| cx.update(|cx| cx.quit()))
+                .detach();
         });
     }
 }
