@@ -191,8 +191,9 @@ impl ManualWishForm {
         let (query, query_subscription) = Self::query_field(source, "", cx);
         let family = PlatformFamily::Pc;
         let (model, model_subscription) = Self::model_field(family, "", cx);
-        let game = cx.new(|_| Select::new(options, ""));
-        let family_select = cx.new(|_| Select::new(family_options(), family.as_str()));
+        let game = cx.new(|_| Select::new(options, "").named("wish-game"));
+        let family_select =
+            cx.new(|_| Select::new(family_options(), family.as_str()).named("wish-family"));
 
         let subscriptions = vec![
             cx.subscribe(&game, |_, _, _: &SelectEvent, cx| cx.notify()),
@@ -246,7 +247,12 @@ impl ManualWishForm {
             ""
         };
         let text = text.to_owned();
-        let field = cx.new(|cx| TextInput::new(cx).placeholder(placeholder).with_text(text));
+        let field = cx.new(|cx| {
+            TextInput::new(cx)
+                .placeholder(placeholder)
+                .with_text(text)
+                .named("wish-query")
+        });
         let subscription = cx.subscribe(&field, |this, _, event: &InputEvent, cx| match event {
             InputEvent::Changed => this.query_changed(cx),
             InputEvent::Submitted => this.query_submitted(cx),
@@ -265,6 +271,7 @@ impl ManualWishForm {
             TextInput::new(cx)
                 .placeholder(model_placeholder(family))
                 .with_text(text)
+                .named("wish-model")
         });
         let subscription =
             cx.subscribe(&field, |this, field, event: &InputEvent, cx| match event {
@@ -590,8 +597,11 @@ fn radio(
 ) -> Stateful<Div> {
     let theme = theme(cx);
     let colours = &theme.colours;
+    let id: ElementId = id.into();
+    let selector = id.to_string();
     div()
-        .id(id.into())
+        .id(id)
+        .debug_selector(move || selector)
         .flex()
         .items_center()
         .gap(E_2)

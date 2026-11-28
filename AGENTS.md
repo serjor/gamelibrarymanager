@@ -122,12 +122,14 @@ The plans up to `0012` are done. The decisions of all of them are closed.
 | [The answer errs towards "you have it — check"](docs/ui/the-answer-errs-towards-you-have-it.md) | A false "no" costs money and a false "yes" costs trust: when the data cannot decide, the answer says "check" and why, and a close name is never the verdict. |
 | [Every answer shows the age of its data](docs/ui/every-answer-shows-the-age-of-its-data.md) | The date line under the field, in the rail and at the foot of each answer, in relative ages, and never removed. |
 | [A skin gives values to tokens, and nothing else](docs/ui/a-skin-only-sets-tokens.md) | Format 2 is typed, and format 1 is refused. Each value goes through `validate_skin` before it reaches the `Theme`. A new token goes in `colour_tokens!`, which makes `Colours::NAMES`, and a renamed one keeps its old name in `TOKEN_ALIASES`. |
+| [Only a list that opens is deferred](docs/ui/only-a-list-that-opens-is-deferred.md) | The list of a `Select` and the suggestions of the question use `deferred()`; a modal or a sheet does not. GPUI 0.2.2 panics on a deferred draw inside a deferred draw. The modal is the last child of its screen. |
 
 ### `docs/testing/` — the tests
 
 | Convention | What it is about |
 | --- | --- |
 | [A test asserts on the structure, not on what it looks like](docs/testing/assert-on-the-structure.md) | Count the statements and do not measure their time, assert on the plan of a query and not on its time, and measure the layout with `debug_bounds` and do not look at it. A screenshot is not a test. |
+| [A use case has an end-to-end test](docs/testing/a-use-case-has-an-end-to-end-test.md) | All of the window over a library on disk, with clicks, keys and text, in `app/src/ui/e2e/`. It asserts on the database and on what the window drew, and it does not go on the network. |
 
 ### Areas with no convention yet
 

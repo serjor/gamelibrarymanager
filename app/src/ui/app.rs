@@ -136,9 +136,11 @@ impl AppView {
                 .collect(),
                 theme_key(preferences.theme),
             )
+            .named("theme")
         });
-        let skin_select = cx.new(|_| Select::new(Vec::new(), preferences.skin.clone()));
-        let luna_country = cx.new(|_| Select::new(Vec::new(), ""));
+        let skin_select =
+            cx.new(|_| Select::new(Vec::new(), preferences.skin.clone()).named("skin"));
+        let luna_country = cx.new(|_| Select::new(Vec::new(), "").named("luna-country"));
 
         let subscriptions = vec![
             cx.observe(&data, |this, _, cx| {
@@ -562,6 +564,7 @@ impl AppView {
             navigation = navigation.child(
                 div()
                     .id(SharedString::from(format!("nav-{}", tab.label())))
+                    .debug_selector(move || format!("nav-{}", tab.label()))
                     .flex()
                     .items_center()
                     .justify_between()
@@ -1323,6 +1326,7 @@ impl AppView {
                 .child(
                     div()
                         .id("utility-content")
+                        .debug_selector(|| "utility-content".to_owned())
                         .flex()
                         .flex_col()
                         .flex_1()
@@ -1545,6 +1549,38 @@ pub fn brand_mark(cx: &App) -> impl IntoElement + use<> {
         .child(card(colours.icon_card_a))
         .child(card(colours.icon_card_b))
         .child(card(colours.icon_card_c))
+}
+
+/// What the end-to-end tests read of the root: the state that a frame of the
+/// tests cannot show (see `ui::e2e`).
+#[cfg(test)]
+impl AppView {
+    pub(crate) fn data_entity(&self) -> Entity<Data> {
+        self.data.clone()
+    }
+
+    pub(crate) fn tab(&self) -> Tab {
+        self.tab
+    }
+
+    pub(crate) fn utilities_open(&self) -> bool {
+        self.utilities_open
+    }
+
+    pub(crate) fn preferences(&self) -> &Preferences {
+        &self.preferences
+    }
+
+    /// Whether a screen shows a record now, as a sheet or as an inspector.
+    pub(crate) fn record_open(&self, cx: &App) -> bool {
+        self.ask.read(cx).record_open()
+            || self.library.read(cx).record_open()
+            || self.wishlist.read(cx).record_open()
+    }
+
+    pub(crate) fn wish_form_open(&self, cx: &App) -> bool {
+        self.wishlist.read(cx).form_open()
+    }
 }
 
 impl Render for AppView {

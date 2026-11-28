@@ -271,7 +271,11 @@ impl Focusable for LibraryScreen {
 
 impl LibraryScreen {
     pub fn new(data: Entity<Data>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| TextInput::new(cx).placeholder("Filter these titles"));
+        let search = cx.new(|cx| {
+            TextInput::new(cx)
+                .placeholder("Filter these titles")
+                .named("library-search")
+        });
         let status_select = cx.new(|_| {
             Select::new(
                 std::iter::once(SelectOption::new("", "Any status"))
@@ -283,8 +287,9 @@ impl LibraryScreen {
                     .collect(),
                 "",
             )
+            .named("library-status")
         });
-        let genre_select = cx.new(|_| Select::new(genre_options(&[]), ""));
+        let genre_select = cx.new(|_| Select::new(genre_options(&[]), "").named("library-genre"));
 
         let subscriptions = vec![
             cx.observe(&data, |this, _, cx| {
@@ -573,6 +578,7 @@ impl LibraryScreen {
             let hover = colours.surface_accent;
             div()
                 .id(id)
+                .debug_selector(move || id.to_owned())
                 .flex()
                 .items_center()
                 .min_h(px(40.))
@@ -649,8 +655,10 @@ impl LibraryScreen {
         };
         let line = |id: SharedString, label: String, count: usize, on: bool| {
             let hover = colours.surface_accent;
+            let selector = id.to_string();
             div()
                 .id(id)
+                .debug_selector(move || selector)
                 .flex()
                 .justify_between()
                 .gap(E_3)
@@ -815,6 +823,13 @@ fn filter_label(text: &'static str, cx: &App) -> Div {
         .font_weight(FontWeight::BOLD)
         .text_color(theme(cx).colours.text_muted)
         .child(text.to_uppercase())
+}
+
+#[cfg(test)]
+impl LibraryScreen {
+    pub(crate) fn record_open(&self) -> bool {
+        self.opened.is_some()
+    }
 }
 
 impl Render for LibraryScreen {

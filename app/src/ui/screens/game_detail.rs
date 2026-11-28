@@ -231,9 +231,14 @@ impl GameDetail {
             ),
             None => (NOT_MARKED, String::new(), String::new()),
         };
-        let status = cx.new(|_| Select::new(status_options(), status));
-        let rating = cx.new(|cx| TextInput::new(cx).with_text(rating));
-        let notes = cx.new(|cx| TextInput::new(cx).multiline().with_text(notes));
+        let status = cx.new(|_| Select::new(status_options(), status).named("record-status"));
+        let rating = cx.new(|cx| TextInput::new(cx).with_text(rating).named("record-rating"));
+        let notes = cx.new(|cx| {
+            TextInput::new(cx)
+                .multiline()
+                .with_text(notes)
+                .named("record-notes")
+        });
 
         let subscriptions = vec![
             // The record shows the row, and the row changes below it: a save,

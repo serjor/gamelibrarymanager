@@ -87,8 +87,11 @@ impl RenderOnce for Button {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = theme(cx);
         let colours = &theme.colours;
+        // The tests find a button by its id.
+        let selector = self.id.to_string();
         let mut button = div()
             .id(self.id)
+            .debug_selector(move || selector)
             .flex()
             .flex_none()
             .items_center()
@@ -165,8 +168,11 @@ pub fn checkbox(
     let theme = theme(cx);
     let colours = &theme.colours;
     let label: SharedString = label.into();
+    let id: ElementId = id.into();
+    let selector = id.to_string();
     div()
-        .id(id.into())
+        .id(id)
+        .debug_selector(move || selector)
         .flex()
         .flex_none()
         .items_center()
