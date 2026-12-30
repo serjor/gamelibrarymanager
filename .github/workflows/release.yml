@@ -37,7 +37,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libgtk-3-dev \
             libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev \
-            libfontconfig-dev libfreetype-dev libvulkan1 xvfb xauth
+            libfontconfig-dev libfreetype-dev libvulkan1 xvfb xauth dbus-daemon at-spi2-core
       # The version is fixed: the names of the files that the `assets` job
       # looks for come from this program.
       - name: Install cargo-packager
@@ -64,6 +64,7 @@ jobs:
         run: cargo packager --release -p gamelibrarymanager
       - name: Check the login process in the AppImage
         if: matrix.os == 'ubuntu-latest'
+        shell: bash
         run: |
           image=$(realpath dist-packages/*.AppImage)
           cd "$(mktemp -d)"
@@ -72,10 +73,12 @@ jobs:
             echo "::error::The AppImage must use the WebKitGTK and GIO of the host."
             exit 1
           fi
-          # A new profile and about:blank exercise WebKit without a Steam session or a network.
+          # Start the session bus inside Xvfb so GTK services inherit its display.
+          # A new profile and about:blank exercise WebKit without a Steam session.
           profile=$(mktemp -d)
-          timeout 30s xvfb-run -a ./squashfs-root/AppRun --login-window forget-steam "$profile" \
-            | grep -Fx '{"outcome":"forgotten"}'
+          timeout --verbose --kill-after=5s 30s xvfb-run -a dbus-run-session -- \
+            ./squashfs-root/AppRun --login-window forget-steam "$profile" > result.json
+          grep -Fx '{"outcome":"forgotten"}' result.json
       # On Windows, cargo-packager makes only the NSIS installer by default.
       # The `.msi` (WiX) must be asked for. It is asked for here and not in
       # `app/Cargo.toml`, because `formats` there applies to each system with
