@@ -91,9 +91,11 @@ if row.owned_stores.is_empty() && row.wishlist_stores.is_empty() {
   `in_what_i_have` (line 105), and the tests
   `a_wished_only_record_is_not_in_what_i_have` (line 662) and
   `a_wish_by_hand_on_a_gone_record_makes_it_wished_only` (line 676).
-- [`app/src/view/shelves.rs`](../../app/src/view/shelves.rs) — `has_live_copy`
-  keeps out of `lately_on_steam` each record with no owned copy, and the test
-  `a_wished_or_gone_record_is_not_on_lately` (line 97) examines it.
+- [`app/src/view/shelves.rs`](../../app/src/view/shelves.rs) — `lately_on_steam`
+  (line 24) only uses records with a live Steam copy. It also checks live
+  copies in Review and loans in the family cache. The test
+  `a_wish_a_removed_copy_or_a_missing_play_date_cannot_enter_the_shelf`
+  (line 139) checks the exclusions.
 - [`app/src/view/answer.rs`](../../app/src/view/answer.rs) — the test
   `a_record_that_left_every_store_was_here_and_is_not_a_no` (line 1364).
 

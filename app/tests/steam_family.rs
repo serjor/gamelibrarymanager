@@ -10,15 +10,15 @@
 
 use async_trait::async_trait;
 use connectors::SteamConnector;
-use connectors::steam::StoreToken;
+use connectors::steam::{FamilyLibrary, family::parse_shared_apps};
 use domain::{
-    EntryKind, Game, GameId, GameLink, LinkMethod, StoreAccount, StoreAccountId, StoreEntry,
-    StoreEntryId, StoreId,
+    EntryKind, FamilyGroup, Game, GameId, GameLink, LinkMethod, StoreAccount, StoreAccountId,
+    StoreEntry, StoreEntryId, StoreId,
 };
+use gamelibrarymanager_lib::login::{WindowOutcome, family_from_outcome, parse_outcome};
 use gamelibrarymanager_lib::testing::{
-    AppError, ExportFormat, FamilyOutcome, FamilyTokenSource, FixedToken, Silent, credential_key,
-    disable_family, disconnect_account_for, enable_family, export_library_for, resolve,
-    sync_family,
+    AppError, ExportFormat, FamilyOutcome, FamilySource, Silent, credential_key, disable_family,
+    disconnect_account_for, enable_family, export_library_for, resolve, sync_family,
 };
 use metadata::IgdbClient;
 use metadata::igdb::{IgdbCredentials, IgdbToken};
@@ -33,9 +33,8 @@ use time::OffsetDateTime;
 use wiremock::matchers::{body_string_contains, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-const GROUP: &str = include_str!("../../crates/connectors/tests/fixtures/steam_family_group.json");
 const SHARED: &str =
-    include_str!("../../crates/connectors/tests/fixtures/steam_family_shared_apps.json");
+    include_str!("../../crates/connectors/tests/fixtures/steam_family_shared_apps.b64");
 const NAMES: &str =
     include_str!("../../crates/connectors/tests/fixtures/steam_family_player_summaries.json");
 
@@ -78,17 +77,12 @@ async fn library() -> Library {
 
 async fn steam_server() -> MockServer {
     let server = MockServer::start().await;
-    for (route, body) in [
-        ("/IFamilyGroupsService/GetFamilyGroupForUser/v1/", GROUP),
-        ("/IFamilyGroupsService/GetSharedLibraryApps/v1/", SHARED),
-        ("/ISteamUser/GetPlayerSummaries/v2/", NAMES),
-    ] {
-        Mock::given(method("GET"))
-            .and(path(route))
-            .respond_with(ResponseTemplate::new(200).set_body_raw(body, "application/json"))
-            .mount(&server)
-            .await;
-    }
+    Mock::given(method("GET"))
+        .and(path("/ISteamUser/GetPlayerSummaries/v2/"))
+        .and(query_param("key", "TEST_API_KEY"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(NAMES, "application/json"))
+        .mount(&server)
+        .await;
     server
 }
 
@@ -96,31 +90,34 @@ fn steam(server: &MockServer) -> SteamConnector {
     SteamConnector::new(reqwest::Client::new()).with_bases(server.uri(), server.uri())
 }
 
-fn token_of(steam_id: &str) -> FixedToken {
-    FixedToken(StoreToken {
-        token: "TEST_STORE_TOKEN".to_owned(),
-        steam_id: Some(steam_id.to_owned()),
-        expires_at: None,
-    })
-}
-
-/// The user closed the sign in.
-struct Closed;
+struct Answer(WindowOutcome);
 
 #[async_trait]
-impl FamilyTokenSource for Closed {
-    async fn token(&self) -> Result<Option<StoreToken>, AppError> {
-        Ok(None)
+impl FamilySource for Answer {
+    async fn read(&self, steam_id: &str) -> Result<Option<FamilyLibrary>, AppError> {
+        assert_eq!(steam_id, USER);
+        let line = serde_json::to_string(&self.0).unwrap();
+        family_from_outcome(parse_outcome(&line))
     }
+}
+
+fn family_of(steam_id: &str) -> Answer {
+    Answer(WindowOutcome::Family {
+        library: FamilyLibrary {
+            steam_id: steam_id.to_owned(),
+            group: FamilyGroup::Member("1234567890123456789".to_owned()),
+            apps: parse_shared_apps(SHARED.trim(), USER.parse().unwrap()).unwrap(),
+        },
+    })
 }
 
 /// A source that must not be asked: the family is off.
 struct Never;
 
 #[async_trait]
-impl FamilyTokenSource for Never {
-    async fn token(&self) -> Result<Option<StoreToken>, AppError> {
-        panic!("the family is switched off: nobody must ask for a token")
+impl FamilySource for Never {
+    async fn read(&self, _: &str) -> Result<Option<FamilyLibrary>, AppError> {
+        panic!("the family is switched off: the window must stay closed")
     }
 }
 
@@ -129,7 +126,7 @@ async fn switched_on(lib: &Library, server: &MockServer) {
         &lib.db,
         &lib.secrets,
         &steam(server),
-        &token_of(USER),
+        &family_of(USER),
         &Silent,
     )
     .await
@@ -188,9 +185,15 @@ async fn a_closed_sign_in_skips_the_family_and_keeps_the_last_list() {
     let server = steam_server().await;
     switched_on(&lib, &server).await;
 
-    let outcome = sync_family(&lib.db, &lib.secrets, &steam(&server), &Closed, &Silent)
-        .await
-        .expect("a closed sign in is not an error of the synchronisation");
+    let outcome = sync_family(
+        &lib.db,
+        &lib.secrets,
+        &steam(&server),
+        &Answer(WindowOutcome::Closed),
+        &Silent,
+    )
+    .await
+    .expect("a closed sign in is not an error of the synchronisation");
 
     let Some(FamilyOutcome::Skipped { reason }) = outcome else {
         panic!("skipped, and not {outcome:?}");
@@ -211,17 +214,12 @@ async fn a_session_that_steam_refuses_is_a_result_and_not_an_error() {
     switched_on(&lib, &steam_server().await).await;
 
     let refusing = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/IFamilyGroupsService/GetFamilyGroupForUser/v1/"))
-        .respond_with(ResponseTemplate::new(401))
-        .mount(&refusing)
-        .await;
 
     let outcome = sync_family(
         &lib.db,
         &lib.secrets,
         &steam(&refusing),
-        &token_of(USER),
+        &Answer(WindowOutcome::Refused),
         &Silent,
     )
     .await
@@ -246,7 +244,7 @@ async fn a_session_of_another_account_is_refused_before_steam_is_asked() {
         &lib.db,
         &lib.secrets,
         &steam(&server),
-        &token_of("76561190000000009"),
+        &family_of("76561190000000009"),
         &Silent,
     )
     .await
@@ -295,7 +293,7 @@ async fn switching_on_with_a_closed_sign_in_keeps_the_family_off() {
         &lib.db,
         &lib.secrets,
         &steam(&MockServer::start().await),
-        &Closed,
+        &Answer(WindowOutcome::Closed),
         &Silent,
     )
     .await
@@ -315,17 +313,12 @@ async fn switching_on_with_a_closed_sign_in_keeps_the_family_off() {
 async fn switching_on_with_a_refused_session_keeps_the_family_off() {
     let lib = library().await;
     let refusing = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/IFamilyGroupsService/GetFamilyGroupForUser/v1/"))
-        .respond_with(ResponseTemplate::new(401))
-        .mount(&refusing)
-        .await;
 
     enable_family(
         &lib.db,
         &lib.secrets,
         &steam(&refusing),
-        &token_of(USER),
+        &Answer(WindowOutcome::Refused),
         &Silent,
     )
     .await
@@ -522,53 +515,44 @@ async fn the_export_does_not_carry_the_family() {
 }
 
 #[tokio::test]
-async fn the_shared_apps_are_asked_with_the_connected_account() {
+async fn only_a_confirmed_non_member_loses_the_previous_list() {
     let lib = library().await;
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/IFamilyGroupsService/GetFamilyGroupForUser/v1/"))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(GROUP, "application/json"))
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path("/IFamilyGroupsService/GetSharedLibraryApps/v1/"))
-        .and(query_param("steamid", USER))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(SHARED, "application/json"))
-        .expect(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path("/ISteamUser/GetPlayerSummaries/v2/"))
-        .and(query_param("key", "TEST_API_KEY"))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(NAMES, "application/json"))
-        .mount(&server)
-        .await;
+    let server = steam_server().await;
+    switched_on(&lib, &server).await;
+    let repo = SteamFamilyRepository(&lib.db);
+    let previous = repo.apps().await.unwrap();
 
-    enable_family(
-        &lib.db,
-        &lib.secrets,
-        &steam(&server),
-        &token_of(USER),
-        &Silent,
-    )
-    .await
-    .expect("switch on");
-
-    // `expect(1)` is examined when the server is dropped.
-    drop(server);
-}
-
-/// The source of a synchronisation that started by itself: the quiet window,
-/// which found no session of the Steam store.
-struct QuietSignedOut;
-
-#[async_trait]
-impl FamilyTokenSource for QuietSignedOut {
-    async fn token(&self) -> Result<Option<StoreToken>, AppError> {
-        gamelibrarymanager_lib::login::token_from_outcome(
-            gamelibrarymanager_lib::login::WindowOutcome::SignedOut,
+    for result in [
+        WindowOutcome::Unreadable,
+        WindowOutcome::TimedOut,
+        WindowOutcome::Cancelled,
+    ] {
+        let outcome = sync_family(
+            &lib.db,
+            &lib.secrets,
+            &steam(&server),
+            &Answer(result),
+            &Silent,
         )
+        .await
+        .unwrap();
+        assert!(matches!(outcome, Some(FamilyOutcome::Skipped { .. })));
+        assert_eq!(repo.apps().await.unwrap(), previous);
     }
+
+    let no_group = Answer(WindowOutcome::Family {
+        library: FamilyLibrary {
+            steam_id: USER.to_owned(),
+            group: FamilyGroup::NotMember,
+            apps: vec![],
+        },
+    });
+    let outcome = sync_family(&lib.db, &lib.secrets, &steam(&server), &no_group, &Silent)
+        .await
+        .unwrap();
+    assert_eq!(outcome, Some(FamilyOutcome::NotMember));
+    assert!(repo.apps().await.unwrap().is_empty());
+    assert!(repo.settings().await.unwrap().unwrap().last_error.is_none());
 }
 
 #[tokio::test]
@@ -604,7 +588,7 @@ async fn a_quiet_source_with_no_session_skips_the_family_and_keeps_the_stores() 
         &lib.db,
         &lib.secrets,
         &steam(&server),
-        &QuietSignedOut,
+        &Answer(WindowOutcome::SignedOut),
         &Silent,
     )
     .await

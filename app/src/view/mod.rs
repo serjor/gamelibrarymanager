@@ -111,6 +111,9 @@ pub(crate) mod fixtures {
     /// A copy that waits in the review queue, with no candidate.
     pub(crate) fn queued(title: &str, store: &'static str, kind: EntryKind) -> ReviewItem {
         ReviewItem {
+            store_app_id: String::new(),
+            last_played_at: None,
+            playtime_minutes: None,
             store_entry_id: format!("entry-{title}"),
             store,
             title: title.to_owned(),
@@ -132,6 +135,8 @@ pub(crate) mod fixtures {
         FamilyApp {
             app_id: app_id.to_owned(),
             title: title.to_owned(),
+            last_played_at: None,
+            playtime_minutes: None,
             owners: vec![FamilyOwner {
                 steam_id: format!("7656119{app_id}"),
                 name: Some(owner.to_owned()),

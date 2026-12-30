@@ -5,10 +5,8 @@
 //! ends. The rules of the page of a store are in
 //! `docs/shell/scripts-in-a-login-window.md`:
 //!
-//! - The script only runs on the page that gives the code or the token, never
-//!   on the page where the password is typed.
-//! - The script has no logic. It hands the text of the page over, and the text
-//!   is read in Rust, in the connector, where there are tests.
+//! - Only the Epic code page and the Steam family page run a script.
+//! - Rust selects the requests and interprets their answers.
 //! - The page gets no command of ours: the web view has no IPC handler, and
 //!   this process has no library and no store of secrets to reach.
 
@@ -16,9 +14,10 @@ use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
 
-use connectors::steam::TokenPage;
-use connectors::steam::family::{LOGIN_PAGE, TOKEN_PAGE};
-use connectors::{EpicConnector, GogConnector, SteamConnector};
+mod steam;
+
+use connectors::steam::family::{FAMILY_PAGE, StorePage, store_page};
+use connectors::{EpicConnector, GogConnector};
 use tao::dpi::LogicalSize;
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
@@ -27,7 +26,7 @@ use wry::{PageLoadEvent, WebContext, WebView, WebViewBuilder};
 
 use super::{WindowOutcome, WindowRequest};
 
-/// What is asked of the page that gives the code or the token: its text, and
+/// What is asked of the page that gives the code of Epic: its text, and
 /// nothing else.
 ///
 /// The reading is deliberately dumb. Parsing here would mean a piece of logic
@@ -55,10 +54,11 @@ const STEAM_SITES: [&str; 5] = [
 enum Message {
     /// A page finished its load, with its address.
     Loaded(String),
-    /// The answer of [`READ_BODY`], as the web view serialises it.
+    /// The result of a script, as the web view serialises it.
     Body(String),
     /// The hidden window used all of its time.
-    HiddenLimit,
+    HiddenLimit(u32),
+    Title(String),
     Done(WindowOutcome),
 }
 
@@ -106,8 +106,8 @@ fn open(request: WindowRequest, webview_dir: &Path) -> Result<std::convert::Infa
         ),
         // Hidden: with a session the user sees nothing. The quiet request is
         // the same page, and it never shows itself.
-        WindowRequest::SteamToken | WindowRequest::SteamTokenQuiet => {
-            (t!("login-title-steam"), TOKEN_PAGE.to_owned(), false)
+        WindowRequest::SteamFamily { .. } => {
+            (t!("login-title-steam"), FAMILY_PAGE.to_owned(), false)
         }
         WindowRequest::ForgetSteam => ("Steam".to_owned(), "about:blank".to_owned(), false),
     };
@@ -141,15 +141,21 @@ fn open(request: WindowRequest, webview_dir: &Path) -> Result<std::convert::Infa
                 None => true,
             }
         }),
-        WindowRequest::Epic { .. } | WindowRequest::SteamToken | WindowRequest::SteamTokenQuiet => {
-            builder.with_on_page_load_handler(move |event, url| {
+        WindowRequest::Epic { .. } | WindowRequest::SteamFamily { .. } => builder
+            .with_on_page_load_handler(move |event, url| {
                 if matches!(event, PageLoadEvent::Finished) {
                     send(&on_load, Message::Loaded(url));
                 }
-            })
-        }
+            }),
         WindowRequest::ForgetSteam => builder,
     };
+
+    if matches!(request, WindowRequest::SteamFamily { .. }) {
+        let proxy = event_loop.create_proxy();
+        builder = builder.with_document_title_changed_handler(move |title| {
+            send(&proxy, Message::Title(title));
+        });
+    }
 
     #[cfg(target_os = "linux")]
     let webview = {
@@ -163,20 +169,12 @@ fn open(request: WindowRequest, webview_dir: &Path) -> Result<std::convert::Infa
     #[cfg(not(target_os = "linux"))]
     let webview = builder.build(&window).map_err(|e| e.to_string())?;
 
-    let reads_token = matches!(
-        request,
-        WindowRequest::SteamToken | WindowRequest::SteamTokenQuiet
-    );
-    if reads_token {
-        let limit = event_loop.create_proxy();
-        std::thread::spawn(move || {
-            std::thread::sleep(HIDDEN_LIMIT);
-            send(&limit, Message::HiddenLimit);
-        });
-    }
-
     let proxy = event_loop.create_proxy();
-    // The window shows the sign in of Steam. Before that, the limit applies.
+    let mut timer = 0;
+    let mut step = steam::Step::Waiting;
+    if matches!(request, WindowRequest::SteamFamily { .. }) {
+        start_timer(proxy.clone(), timer);
+    }
     let mut shown = visible;
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
@@ -189,32 +187,53 @@ fn open(request: WindowRequest, webview_dir: &Path) -> Result<std::convert::Infa
                 ..
             } => finish(WindowOutcome::Closed),
             Event::UserEvent(Message::Done(outcome)) => finish(outcome),
-            Event::UserEvent(Message::HiddenLimit) if !shown => finish(WindowOutcome::TimedOut),
-            Event::UserEvent(Message::Loaded(url)) => {
-                let reads = match &request {
-                    // Only the page that carries the code. Everything that the
-                    // user goes through to sign in is left alone.
-                    WindowRequest::Epic { .. } => EpicConnector::is_authorization_page(&url),
-                    WindowRequest::SteamToken | WindowRequest::SteamTokenQuiet => {
-                        SteamConnector::is_token_page(&url)
-                    }
-                    _ => false,
-                };
-                if reads {
+            Event::UserEvent(Message::HiddenLimit(id)) if !shown && timer == id => {
+                finish(WindowOutcome::TimedOut)
+            }
+            Event::UserEvent(Message::Loaded(url)) => match &request {
+                WindowRequest::Epic { .. } if EpicConnector::is_authorization_page(&url) => {
                     let answer = proxy.clone();
-                    let asked = webview.evaluate_script_with_callback(READ_BODY, move |result| {
-                        send(&answer, Message::Body(result));
-                    });
-                    if asked.is_err() {
+                    if webview
+                        .evaluate_script_with_callback(READ_BODY, move |result| {
+                            send(&answer, Message::Body(result));
+                        })
+                        .is_err()
+                    {
                         finish(WindowOutcome::Unreadable);
                     }
-                } else if request == WindowRequest::SteamToken
-                    && shown
-                    && SteamConnector::is_store_page_after_login(&url)
-                {
-                    // The sign in ended on another page of the store and not
-                    // on the page of the token: the window goes there itself.
-                    let _ = webview.load_url(TOKEN_PAGE);
+                }
+                WindowRequest::SteamFamily { quiet, .. } if step == steam::Step::Waiting => {
+                    match store_page(&url) {
+                        Some(StorePage::SignIn) if *quiet => finish(WindowOutcome::SignedOut),
+                        Some(StorePage::SignIn) if !shown => {
+                            shown = true;
+                            window.set_visible(true);
+                            window.set_focus();
+                        }
+                        Some(StorePage::Home) if shown => {
+                            if webview.load_url(FAMILY_PAGE).is_err() {
+                                finish(WindowOutcome::Unreadable);
+                            }
+                        }
+                        Some(StorePage::Family) => {
+                            if shown {
+                                window.set_visible(false);
+                                shown = false;
+                                timer += 1;
+                                start_timer(proxy.clone(), timer);
+                            }
+                            if let Err(outcome) = step.start(&webview, &proxy) {
+                                finish(outcome);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                _ => {}
+            },
+            Event::UserEvent(Message::Title(title)) => {
+                if let Err(outcome) = step.ready(&webview, &proxy, &title) {
+                    finish(outcome);
                 }
             }
             Event::UserEvent(Message::Body(result)) => match &request {
@@ -222,41 +241,25 @@ fn open(request: WindowRequest, webview_dir: &Path) -> Result<std::convert::Infa
                     Some(code) => WindowOutcome::Code { code },
                     None => WindowOutcome::Unreadable,
                 }),
-                // A synchronisation that started by itself never shows a
-                // sign in: an expired session is an answer, and the family
-                // stage ends with "sign in again".
-                WindowRequest::SteamTokenQuiet => match page_from_eval(&result) {
-                    Some(TokenPage::Token(token)) => finish(WindowOutcome::Token {
-                        token: token.token,
-                        steam_id: token.steam_id,
-                        expires_at: token.expires_at,
-                    }),
-                    Some(TokenPage::SignedOut) => finish(WindowOutcome::SignedOut),
-                    None => finish(WindowOutcome::Unreadable),
-                },
-                WindowRequest::SteamToken => match page_from_eval(&result) {
-                    Some(TokenPage::Token(token)) => finish(WindowOutcome::Token {
-                        token: token.token,
-                        steam_id: token.steam_id,
-                        expires_at: token.expires_at,
-                    }),
-                    // The first time with no session: the user signs in.
-                    Some(TokenPage::SignedOut) if !shown => {
-                        shown = true;
-                        if webview.load_url(LOGIN_PAGE).is_err() {
-                            finish(WindowOutcome::Unreadable);
-                        }
-                        window.set_visible(true);
-                        window.set_focus();
+                WindowRequest::SteamFamily { steam_id, .. } => {
+                    match step.advance(&webview, *steam_id, &result) {
+                        Ok(Some(library)) => finish(WindowOutcome::Family { library }),
+                        Ok(None) => {}
+                        Err(outcome) => finish(outcome),
                     }
-                    // After the sign in, the page still has no session.
-                    Some(TokenPage::SignedOut) | None => finish(WindowOutcome::Unreadable),
-                },
+                }
                 _ => {}
             },
             _ => {}
         }
     })
+}
+
+fn start_timer(proxy: EventLoopProxy<Message>, id: u32) {
+    std::thread::spawn(move || {
+        std::thread::sleep(HIDDEN_LIMIT);
+        send(&proxy, Message::HiddenLimit(id));
+    });
 }
 
 /// A message to the loop. If the loop is gone, the process ends and the
@@ -298,12 +301,6 @@ fn code_from_eval(result: &str) -> Option<String> {
     EpicConnector::code_from_body(&body)
 }
 
-/// Turns what the web view hands back into what the page of the token says.
-fn page_from_eval(result: &str) -> Option<TokenPage> {
-    let body: String = serde_json::from_str(result).ok()?;
-    SteamConnector::token_from_page(&body)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -323,23 +320,5 @@ mod tests {
         assert_eq!(code_from_eval(""), None);
         assert_eq!(code_from_eval("null"), None);
         assert_eq!(code_from_eval(r#""<html>Sign in</html>""#), None);
-    }
-
-    #[test]
-    fn unwraps_the_two_layers_of_the_page() {
-        let result = r#""{\"success\":1,\"data\":[]}""#;
-        assert_eq!(page_from_eval(result), Some(TokenPage::SignedOut));
-    }
-
-    #[test]
-    fn a_page_that_cannot_be_read_is_not_a_page_with_no_session() {
-        assert_eq!(page_from_eval(""), None);
-        assert_eq!(page_from_eval("null"), None);
-    }
-
-    #[test]
-    fn the_token_page_of_the_window_is_the_page_where_the_script_runs() {
-        assert!(SteamConnector::is_token_page(TOKEN_PAGE));
-        assert!(!SteamConnector::is_token_page(LOGIN_PAGE));
     }
 }

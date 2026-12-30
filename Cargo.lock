@@ -1144,11 +1144,12 @@ dependencies = [
 
 [[package]]
 name = "connectors"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "async-trait",
  "base64",
  "domain",
+ "prost",
  "reqwest",
  "serde",
  "serde_json",
@@ -1800,7 +1801,7 @@ dependencies = [
 
 [[package]]
 name = "domain"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "async-trait",
  "serde",
@@ -2457,7 +2458,7 @@ dependencies = [
 
 [[package]]
 name = "gamelibrarymanager"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "async-trait",
  "connectors",
@@ -4124,7 +4125,7 @@ dependencies = [
 
 [[package]]
 name = "metadata"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "async-trait",
  "domain",
@@ -5334,6 +5335,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "prost"
+version = "0.14.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ef0b569d1d907ab3a28596aee62cf1f61dacb0529a4bedcd8e7460e2d5228b4"
+dependencies = [
+ "bytes",
+ "prost-derive",
+]
+
+[[package]]
+name = "prost-derive"
+version = "0.14.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
+dependencies = [
+ "anyhow",
+ "itertools 0.14.0",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "psm"
 version = "0.1.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6118,7 +6142,7 @@ checksum = "1c107b6f4780854c8b126e228ea8869f4d7b71260f962fefb57b996b8959ba6b"
 
 [[package]]
 name = "secrets"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -6793,7 +6817,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "storage"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "domain",
  "log",

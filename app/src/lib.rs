@@ -29,8 +29,8 @@ pub mod testing {
     };
     pub use crate::error::AppError;
     pub use crate::family::{
-        FamilyOutcome, FamilyTokenSource, FixedToken, disable as disable_family,
-        enable as enable_family, sync_family,
+        FamilyOutcome, FamilySource, disable as disable_family, enable as enable_family,
+        sync_family,
     };
     pub use crate::identity::{IdentityReport, refresh_time_to_beat, resolve, resolve_local};
     pub use crate::luna::{

@@ -190,7 +190,10 @@ ask-found-review = Revisión
 ## The shelf "Lately on Steam"
 
 ask-lately-heading = Últimamente en Steam
-ask-lately-hint = De la última vez jugado que publica Steam. GOG y Epic no la publican.
+ask-lately-hint = Por fecha de última partida según Steam. Incluye los préstamos y los juegos pendientes de revisión.
+ask-lately-owned = En propiedad
+ask-lately-family = Steam Family
+ask-lately-review = Por revisar
 
 ## The facts of the record of a game
 

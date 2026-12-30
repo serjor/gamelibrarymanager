@@ -37,6 +37,12 @@ stay in the record, optional. The plan
 [`.agents/plans/0012-look-before-you-buy/plan.html`](.agents/plans/0012-look-before-you-buy/plan.html)
 records the decisions.
 
+"Lately on Steam" shows the five games you played most recently, by the
+dates Steam gives for your account. Each cover says where the game came
+from. Select an owned game to open its record, a borrowed game to see who
+can lend it, or a game in Review to check the match. The first Steam Family
+synchronisation after this update adds play dates for borrowed games.
+
 The data updates itself. At the start and each hour while the window is open,
 when a store was read more than a day ago, the stores synchronise by
 themselves, then the new copies are matched, then the prices update when they
@@ -99,17 +105,20 @@ wished-for game that a member of your Steam family owns, and can lend to you,
 says "Steam Family" with the names of the owners. That includes a wish of GOG,
 of Epic or a wish that you added by hand: the match is by the Steam appid, then
 by IGDB, then by the exact title. The family is read again at each
-synchronisation, after the stores. This is the one part of Steam that does not
-accept your API key: Steam wants a session of its store. Thus the application
-opens the sign in page of Steam, and you sign in there; your password does not
-come through here. The session stays in the data of the sign in window, as in
-a browser, and it only reads your family. The session of a version before
-0.15.0 is not read again: sign in to the Steam store one more time. Switching the family off, or disconnecting Steam,
-removes the session. When the session expires, a synchronisation from the
-button shows the sign in again; if you close it, the stores synchronise and the
-family keeps the marks of its last read. A synchronisation that started by
-itself shows no window: it says "sign in again". The family is not a store here: it gives no copy, and a
-game whose owner leaves the family leaves the marks, not your library.
+synchronisation, after the stores.
+
+Steam Family needs a Steam store session. Sign in on the Steam page when the
+application asks you to. The separate window checks the account and asks Steam
+for the family and its shared games. The cookies stay in that window. The
+application uses your Steam API key to get the public names of the owners.
+If you used a version before 0.15.0, sign in again.
+
+If the session expires, press "Synchronise" in Utilities to sign in again.
+An automatic synchronisation never opens a sign-in window. If you close the
+window or Steam gives an incomplete answer, the last list stays available.
+Switching Steam Family off or disconnecting Steam removes the session and the
+list. The shared games give you marks on wishes. They add no copies to your
+library.
 
 The interface is in English and in Spanish of Spain. Utilities offers
 "Language": System, which reads the language of your operating system, or one
@@ -146,7 +155,10 @@ the files for each system:
 | Linux | The file that ends in `.AppImage`. |
 | macOS | The file that ends in `.dmg`. |
 
-On Linux, make the AppImage executable and start it:
+On Linux, install WebKitGTK 4.1 from your distribution. The AppImage uses
+the system libraries and their helper programs together. On Ubuntu and Debian
+the package is `libwebkit2gtk-4.1-0`. On Arch and CachyOS it is `webkit2gtk-4.1`.
+Make the AppImage executable and start it:
 
 ```sh
 chmod +x ./*.AppImage

@@ -1,25 +1,24 @@
-# 🎯 A script in a store login window runs on one page and carries no logic
+# 🎯 A store script runs on one page and only transfers data
 
 ## 💡 Convention
 
-Some stores do not hand the authorisation code back in the address. Epic answers
-a JSON document, and the Steam store gives its token in the body of one page.
-Thus the page has to be read, and reading a page means running a script of ours
-inside a site that is not ours. That is allowed, under three conditions that are
-not negotiable:
+The password page must never run a script of this project. Epic sends a
+code on a separate page. Steam Family needs two requests from the signed-in
+store. The following limits apply to both stores.
 
-1. **One page only.** The script runs on the address that mints the code or the
-   token, and nowhere else. The page where the user types their password is
-   never touched. The check lives in Rust, before the script is even sent.
-2. **No logic in the script.** It hands the text of the page over and stops.
-   Whatever has to be understood is understood in Rust, in the connector, where
-   there are tests. The shape of that answer is exactly what will change the
-   day the store moves, and a string of JavaScript is the one place where
-   nothing would catch it.
-3. **No commands for the remote page.** The web view has no IPC handler, thus
-   the page has no function of ours to call. The window is also a process of
-   its own, with no library and no store of secrets. It is deliberate and it
-   stays that way.
+1. **One page per store.** Check the address in Rust before sending a script.
+   For Steam, check the current address again when the script runs. A
+   navigation can start after the page load event.
+2. **Transfer only the data that the application needs.** Epic gives the
+   text of its code page. On the family management page, Steam gives the
+   public Steam ID and two binary replies. Rust checks the ID before any
+   family request. Rust builds the two URLs, checks both status codes and
+   reads the messages. The script can only make same-origin requests.
+   It refuses redirects. Cookies stay in the web view.
+3. **No commands for the remote page.** The web view has no IPC handler.
+   The window process has no library and no store of secrets. A fixed
+   document title tells the window when a request ends. The title carries
+   no data. Rust reads the reply only for the expected step.
 
 When the address does carry the code —GOG— none of this applies: watching the
 navigation is enough and no script is injected at all. Reading the page is the
@@ -46,30 +45,23 @@ process, thus the answer is given once and only once.
 
 ### ✅ Good
 
-The script is one expression, and it only goes out on the right page:
+The window checks the page before it reads the Epic code.
 
 ```rust
-const READ_BODY: &str = "document.body ? document.body.innerText : null";
-
-Event::UserEvent(Message::Loaded(url)) => {
-    let reads = match &request {
-        // Only the page that carries the code. Everything that the
-        // user goes through to sign in is left alone.
-        WindowRequest::Epic { .. } => EpicConnector::is_authorization_page(&url),
-        WindowRequest::SteamToken => SteamConnector::is_token_page(&url),
-        _ => false,
-    };
-    if reads {
-        let answer = proxy.clone();
-        let asked = webview.evaluate_script_with_callback(READ_BODY, move |result| {
+WindowRequest::Epic { .. } if EpicConnector::is_authorization_page(&url) => {
+    let answer = proxy.clone();
+    if webview
+        .evaluate_script_with_callback(READ_BODY, move |result| {
             send(&answer, Message::Body(result));
-        });
-        /* … */
+        })
+        .is_err()
+    {
+        finish(WindowOutcome::Unreadable);
     }
 }
 ```
 
-The understanding happens in Rust, and it is tested:
+Rust reads the code. The tests cover both layers of JSON.
 
 ```rust
 fn code_from_eval(result: &str) -> Option<String> {
@@ -78,18 +70,14 @@ fn code_from_eval(result: &str) -> Option<String> {
 }
 ```
 
-The ways out are told apart, so the message can be acted on:
+Only the correct Steam account can start the first request.
 
 ```rust
-pub enum WindowOutcome {
-    Code { code: String },
-    Token { token: String, steam_id: Option<String>, expires_at: Option<i64> },
-    Unreadable,
-    Closed,
-    TimedOut,
-    Forgotten,
-    Failed { reason: String },
-    Cancelled,
+Self::Account => {
+    verify_account(result, steam_id)?;
+    *self = Self::Group;
+    fetch(view, group_request(steam_id), GROUP_READY)?;
+    return Ok(None);
 }
 ```
 
@@ -123,18 +111,16 @@ builder.with_ipc_handler(|request| { /* … */ })
 
 ## 🧐 Real world examples
 
-- [`app/src/login/window.rs`](../../app/src/login/window.rs) — `READ_BODY`,
-  the page check before `evaluate_script_with_callback`, `code_from_eval` and
-  `page_from_eval` with their tests, and the GOG branch, which has a navigation
-  handler and no script. The builder of the web view has no IPC handler.
-- [`app/src/login/mod.rs`](../../app/src/login/mod.rs) — `WindowOutcome`, and
-  `request_code` and `token_from_outcome`, which turn each way out into what
-  the user reads.
-- [`crates/connectors/src/epic/mod.rs`](../../crates/connectors/src/epic/mod.rs)
-  — `is_authorization_page` and `code_from_body`, which is where the tests are.
+- [`app/src/login/window.rs`](../../app/src/login/window.rs) — the sign-in
+  redirect at line 207 and `code_from_eval` at line 299.
+- [`app/src/login/window/steam.rs`](../../app/src/login/window/steam.rs) —
+  `verify_account` at line 45 and the two address checks in `script` at line 62.
+- [`app/src/login/window/steam.js`](../../app/src/login/window/steam.js) —
+  `fetch` at line 5 and the fixed title after the read.
 - [`crates/connectors/src/steam/family.rs`](../../crates/connectors/src/steam/family.rs)
-  — `TOKEN_PAGE`, `is_token_page` and `token_from_page`, the same division for
-  the token of the Steam store.
+  — `store_page` at line 48 and `parse_group` at line 139.
+- [`app/src/login/mod.rs`](../../app/src/login/mod.rs) —
+  `family_from_outcome` at line 367 gives the reason in the user's language.
 
 ## 🔗 Related agreements
 

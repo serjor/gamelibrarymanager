@@ -53,7 +53,7 @@ let prices = !sync && input.auto_sync && input.has_itad && input.has_price_targe
 // The prices inside the synchronisation, and a timer that runs whatever the
 // last attempt did.
 async fn sync_now(state: &AppState) -> Result<SyncReport, AppError> {
-    let report = sync::sync_all(state, &progress, &tokens).await?;
+    let report = sync::sync_all(state, &progress, &source).await?;
     prices::refresh(state, &progress).await?;
     Ok(report)
 }
@@ -76,7 +76,7 @@ a store that fails each day synchronises each hour.
 - [`app/src/commands/mod.rs`](../../app/src/commands/mod.rs) — `SignIn`
   (line 218) and `sync_now` (line 230).
 - [`app/src/login/window.rs`](../../app/src/login/window.rs) — the quiet
-  request ends with `signed_out` (line 222) and never shows the window.
+  request ends with `signed_out` (line 207) and never shows the window.
 - [`app/tests/one_operation.rs`](../../app/tests/one_operation.rs) —
   `an_automatic_synchronisation_and_the_button_get_busy_and_not_two_runs`
   (line 146).

@@ -791,6 +791,8 @@ mod tests {
                         &[FamilyApp {
                             app_id: "10".to_owned(),
                             title: "Orchard Signal".to_owned(),
+                            last_played_at: None,
+                            playtime_minutes: None,
                             owners: vec![FamilyOwner {
                                 steam_id: "76561190000000001".to_owned(),
                                 name: Some("Ana".to_owned()),

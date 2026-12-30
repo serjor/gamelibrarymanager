@@ -24,7 +24,7 @@ use storage::repositories::{
 use time::OffsetDateTime;
 
 use crate::error::AppError;
-use crate::family::{self, FamilyOutcome, FamilyTokenSource};
+use crate::family::{self, FamilyOutcome, FamilySource};
 use crate::state::{AppState, credential_key};
 
 /// What occurs during a synchronisation. The interface receives it through
@@ -88,7 +88,7 @@ pub struct SyncFailure {
 pub async fn sync_all(
     state: &AppState,
     progress: &dyn ProgressSink,
-    tokens: &dyn FamilyTokenSource,
+    source: &dyn FamilySource,
 ) -> Result<SyncReport, AppError> {
     let secrets = state.secrets().await?;
     let mut report = sync_stores(&state.db, secrets.as_ref(), &state.connectors, progress).await?;
@@ -96,7 +96,7 @@ pub async fn sync_all(
     // of every store are already written when it does.
     if !report.cancelled && !progress.cancelled() {
         report.family =
-            family::sync_family(&state.db, secrets.as_ref(), &state.steam, tokens, progress)
+            family::sync_family(&state.db, secrets.as_ref(), &state.steam, source, progress)
                 .await?;
     }
     Ok(report)

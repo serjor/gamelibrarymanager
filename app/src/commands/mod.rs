@@ -231,16 +231,11 @@ pub async fn sync_now(
     // cancel flag when the command goes away.
     let _guard = state.try_begin().ok_or(AppError::Busy)?;
     let progress = WindowProgress { report, state };
-    match sign_in {
-        SignIn::Ask => {
-            let tokens = crate::login::WindowTokens { state };
-            sync::sync_all(state, &progress, &tokens).await
-        }
-        SignIn::Never => {
-            let tokens = crate::login::QuietTokens { state };
-            sync::sync_all(state, &progress, &tokens).await
-        }
-    }
+    let source = crate::login::FamilyWindow {
+        state,
+        quiet: sign_in == SignIn::Never,
+    };
+    sync::sync_all(state, &progress, &source).await
 }
 
 /// This applies to the three long operations: all of them stop at the next safe
@@ -563,6 +558,10 @@ async fn igdb_session(state: &AppState) -> Result<(IgdbCredentials, IgdbToken), 
 #[derive(Clone, Debug, Serialize)]
 pub struct ReviewItem {
     pub store_entry_id: String,
+    /// An owned Steam copy can have a play date before it has a record.
+    pub store_app_id: String,
+    pub last_played_at: Option<i64>,
+    pub playtime_minutes: Option<i64>,
     pub store: &'static str,
     pub title: String,
     /// What the store shows about this copy. It is the second half of the
@@ -610,6 +609,13 @@ pub async fn review_queue(state: &AppState) -> Result<Vec<ReviewItem>, AppError>
         let found = candidates.for_entry(entry.id).await?;
         queue.push(ReviewItem {
             store_entry_id: entry.id.as_uuid().to_string(),
+            store_app_id: entry.store_app_id.clone(),
+            last_played_at: entry
+                .raw
+                .get("rtime_last_played")
+                .and_then(|v| v.as_i64())
+                .filter(|&t| t > 0),
+            playtime_minutes: entry.playtime_minutes,
             store: entry.store.as_str(),
             title: entry.title.clone(),
             cover_url: entry.cover_url.clone(),

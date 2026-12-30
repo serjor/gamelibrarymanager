@@ -128,7 +128,7 @@ Button::new("synchronise", "Synchronise").disabled(data.busy.is_some())
 - [`app/src/commands/mod.rs`](../../app/src/commands/mod.rs) — the
   same one line in `sync_now`, `refresh_prices` and `resolve_identities`.
 - [`app/src/login/mod.rs`](../../app/src/login/mod.rs) — the same line in
-  `enable_steam_family` and `disable_steam_family`, and `WindowTokens` reads
+  `enable_steam_family` and `disable_steam_family`, and `FamilyWindow` reads
   the cancel flag while the login window of Steam is open.
 - [`app/src/ui/backend.rs`](../../app/src/ui/backend.rs) — `run` drops the
   result when the entity is gone, and not the use case.
