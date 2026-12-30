@@ -136,6 +136,9 @@ games.upsert(&game).await?;
   — the fifth table: the games belong to other persons and leave with them.
   The replacement keeps the `igdb_id` of an appid that stays, because the
   identity pass writes it and the synchronisation does not ask IGDB.
+- [`migrations/0012_steam_family_activity.up.sql`](../../migrations/0012_steam_family_activity.up.sql)
+  — the date and minutes of the connected player stay with each loan. When
+  the loan goes, the shelf must stop offering it.
 - [`crates/storage/tests/steam_family.rs`](../../crates/storage/tests/steam_family.rs)
   — a game that left the family goes, and switching the family off touches no
   record and no state.

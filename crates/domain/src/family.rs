@@ -38,6 +38,9 @@ pub struct FamilyApp {
     pub app_id: String,
     pub title: String,
     pub owners: Vec<FamilyOwner>,
+    /// The activity of the connected player, in the same units as owned games.
+    pub last_played_at: Option<i64>,
+    pub playtime_minutes: Option<i64>,
     /// The IGDB record of the appid, when the identity pass found it. It is
     /// what marks a wish of GOG or of Epic whose title is not the one of Steam.
     pub igdb_id: Option<i64>,
@@ -143,6 +146,8 @@ mod tests {
         FamilyApp {
             app_id: app_id.to_owned(),
             title: title.to_owned(),
+            last_played_at: None,
+            playtime_minutes: None,
             owners: vec![FamilyOwner {
                 steam_id: "76561190000000001".to_owned(),
                 name: Some("Ana".to_owned()),

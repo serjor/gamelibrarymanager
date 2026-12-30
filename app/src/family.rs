@@ -13,16 +13,15 @@
 //! `storage::repositories::library`, thus nothing here touches `game`,
 //! `store_entry` or `user_state`.
 //!
-//! The token of the store comes from a `FamilyTokenSource`. In the application
-//! it is a hidden window with the store; in the tests it is a fixed token. The
-//! token lives in memory during the stage and is never written.
+//! The login window reads the family with its own Steam session. Only the
+//! family data crosses the process boundary.
 
 use std::collections::BTreeSet;
 
 use async_trait::async_trait;
 use connectors::SteamConnector;
-use connectors::steam::StoreToken;
-use domain::{AuthContext, ConnectorError, FamilyGroup, StoreConnector, StoreId};
+use connectors::steam::FamilyLibrary;
+use domain::{AuthContext, FamilyGroup, StoreConnector, StoreId};
 use secrets::SecretStore;
 use serde::Serialize;
 use storage::Database;
@@ -35,23 +34,11 @@ use crate::error::AppError;
 use crate::state::credential_key;
 use crate::sync::{ProgressSink, SyncProgress};
 
-/// Where the token of the store session comes from.
+/// The store window in the application, a fixed answer in tests.
 #[async_trait]
-pub trait FamilyTokenSource: Send + Sync {
-    /// A token of the session signed in to the store. `None` says that the
-    /// user closed the sign in: it is a decision, not a failure.
-    async fn token(&self) -> Result<Option<StoreToken>, AppError>;
-}
-
-/// A token that was already read. Switching the family on reads it before it
-/// keeps anything, and the first stage uses the same token.
-pub struct FixedToken(pub StoreToken);
-
-#[async_trait]
-impl FamilyTokenSource for FixedToken {
-    async fn token(&self) -> Result<Option<StoreToken>, AppError> {
-        Ok(Some(self.0.clone()))
-    }
+pub trait FamilySource: Send + Sync {
+    /// A closed sign in gives `None`.
+    async fn read(&self, steam_id: &str) -> Result<Option<FamilyLibrary>, AppError>;
 }
 
 /// How the stage of the family ended.
@@ -68,7 +55,7 @@ pub enum FamilyOutcome {
 }
 
 /// The stage of the synchronisation. `None` when the family is switched off:
-/// then nothing is asked, not even for a token.
+/// the window stays closed.
 ///
 /// A failure of the database goes up, as everywhere. Any other failure is a
 /// result of the stage and not an error of the synchronisation.
@@ -76,7 +63,7 @@ pub async fn sync_family(
     db: &Database,
     secrets: &dyn SecretStore,
     steam: &SteamConnector,
-    tokens: &dyn FamilyTokenSource,
+    source: &dyn FamilySource,
     progress: &dyn ProgressSink,
 ) -> Result<Option<FamilyOutcome>, AppError> {
     let family = SteamFamilyRepository(db);
@@ -84,7 +71,7 @@ pub async fn sync_family(
         return Ok(None);
     }
 
-    let outcome = match stage(db, secrets, steam, tokens, progress).await? {
+    let outcome = match stage(db, secrets, steam, source, progress, false).await? {
         Ok(outcome) => outcome,
         Err(reason) => {
             family.record_error(&reason).await?;
@@ -104,26 +91,12 @@ pub async fn enable(
     db: &Database,
     secrets: &dyn SecretStore,
     steam: &SteamConnector,
-    tokens: &dyn FamilyTokenSource,
+    source: &dyn FamilySource,
     progress: &dyn ProgressSink,
 ) -> Result<FamilyOutcome, AppError> {
-    if let Err(reason) = steam_account(db).await? {
-        return Err(AppError::Message(reason));
-    }
-    let token = tokens
-        .token()
+    stage(db, secrets, steam, source, progress, true)
         .await?
-        .ok_or_else(|| AppError::Message(t!("error-family-closed")))?;
-
-    let family = SteamFamilyRepository(db);
-    family.enable().await?;
-    match stage(db, secrets, steam, &FixedToken(token), progress).await? {
-        Ok(outcome) => Ok(outcome),
-        Err(reason) => {
-            family.disable().await?;
-            Err(AppError::Message(reason))
-        }
-    }
+        .map_err(AppError::Message)
 }
 
 /// Switches the family off. The marks go with the list; nothing else changes.
@@ -139,8 +112,9 @@ async fn stage(
     db: &Database,
     secrets: &dyn SecretStore,
     steam: &SteamConnector,
-    tokens: &dyn FamilyTokenSource,
+    source: &dyn FamilySource,
     progress: &dyn ProgressSink,
+    enabling: bool,
 ) -> Result<Result<FamilyOutcome, String>, AppError> {
     let account = match steam_account(db).await? {
         Ok(account) => account,
@@ -154,38 +128,23 @@ async fn stage(
         total: 1,
     });
 
-    let token = match tokens.token().await {
-        Ok(Some(token)) => token,
-        Ok(None) => {
-            return Ok(Err(t!("error-family-closed-not-updated")));
-        }
+    let FamilyLibrary {
+        steam_id,
+        group,
+        mut apps,
+    } = match source.read(&account.account_ref).await {
+        Ok(Some(library)) => library,
+        Ok(None) if enabling => return Ok(Err(t!("error-family-closed"))),
+        Ok(None) => return Ok(Err(t!("error-family-closed-not-updated"))),
         Err(error) => return Ok(Err(error.to_string())),
     };
-
-    // The webview can be signed in to another account than the one that is
-    // connected. Its family is not the family of the user of this library.
-    if let Some(signed_in) = &token.steam_id
-        && signed_in != &account.account_ref
-    {
-        return Ok(Err(t!("error-family-other-account", account = signed_in)));
+    if steam_id != account.account_ref {
+        return Ok(Err(t!("error-family-other-account", account = steam_id)));
     }
-
-    let group = match steam.family_group(&token).await {
-        Ok(group) => group,
-        Err(error) => return Ok(Err(reason(error))),
-    };
-
-    let apps = match &group {
-        FamilyGroup::NotMember => Vec::new(),
-        FamilyGroup::Member(id) => {
-            let mut apps = match steam.shared_apps(&token, id, &account.account_ref).await {
-                Ok(apps) => apps,
-                Err(error) => return Ok(Err(reason(error))),
-            };
-            name_owners(secrets, steam, &account, &mut apps).await;
-            apps
-        }
-    };
+    name_owners(secrets, steam, &account, &mut apps).await;
+    if enabling {
+        SteamFamilyRepository(db).enable().await?;
+    }
 
     let written = SteamFamilyRepository(db)
         .replace(&group, &apps, OffsetDateTime::now_utc())
@@ -251,14 +210,5 @@ async fn name_owners(
     };
     for owner in apps.iter_mut().flat_map(|app| app.owners.iter_mut()) {
         owner.name = names.get(&owner.steam_id).cloned();
-    }
-}
-
-/// The words for a failure of Steam. "Connect the account again" is what the
-/// connector says for a refused key, and here the key is not the problem.
-fn reason(error: ConnectorError) -> String {
-    match error {
-        ConnectorError::Unauthorized => t!("error-family-refused"),
-        other => t!("error-family-other", error = other.to_string()),
     }
 }

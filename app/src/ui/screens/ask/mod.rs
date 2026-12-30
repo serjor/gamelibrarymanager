@@ -23,7 +23,6 @@ use gpui::{
     KeyBinding, Rgba, SharedString, Subscription, Window, actions, anchored, deferred, div,
     prelude::*, px, relative,
 };
-use storage::repositories::LibraryRow;
 
 use crate::commands;
 use crate::commands::lookup::PriceLookup;
@@ -31,7 +30,7 @@ use crate::error::AppError;
 use crate::ui::app::Escape;
 use crate::ui::backend;
 use crate::ui::data::{Data, seconds_now, store_name};
-use crate::ui::game::game_art;
+use crate::ui::game::title_art;
 use crate::ui::kit::{self, Button, InputEvent, TextInput};
 use crate::ui::language::ActiveLanguage;
 use crate::ui::links;
@@ -41,10 +40,10 @@ use crate::view::answer::{
     Also, Answer, CheckReason, Found, Named, Source, Sources, Suggestion, Verdict, answer,
     found_by_itself, suggestions, with_igdb,
 };
-use crate::view::artwork::ArtworkSurface;
+use crate::view::artwork::steam_cover;
 use crate::view::freshness::age_label;
 use crate::view::prices::{PriceVerdict, best_deal, money, price_verdict};
-use crate::view::shelves::lately_on_steam;
+use crate::view::shelves::{Recent, lately_on_steam};
 
 actions!(ask, [AskTyped]);
 
@@ -103,6 +102,59 @@ struct CardWords {
     old: bool,
     record: Option<GameId>,
     add_wish: Option<String>,
+}
+
+/// Resolve the five positions while the lists are borrowed. A click keeps
+/// the record or entry ID even if the lists change before the next frame.
+enum Origin {
+    Owned(GameId),
+    Review(String),
+    Family,
+}
+
+struct RecentGame {
+    title: String,
+    cover_url: Option<String>,
+    last_played_at: Option<i64>,
+    playtime_minutes: Option<i64>,
+    origin: Origin,
+}
+
+impl RecentGame {
+    fn at(position: Recent, data: &Data) -> Self {
+        match position {
+            Recent::Owned(i) => {
+                let row = &data.rows[i];
+                Self {
+                    title: row.title.clone(),
+                    cover_url: row.cover_url.clone(),
+                    last_played_at: row.last_played_at,
+                    playtime_minutes: Some(row.playtime_minutes),
+                    origin: Origin::Owned(row.game_id),
+                }
+            }
+            Recent::Review(i) => {
+                let item = &data.queue[i];
+                Self {
+                    title: item.title.clone(),
+                    cover_url: steam_cover(&item.store_app_id),
+                    last_played_at: item.last_played_at,
+                    playtime_minutes: item.playtime_minutes,
+                    origin: Origin::Review(item.store_entry_id.clone()),
+                }
+            }
+            Recent::Family(i) => {
+                let app = &data.family_apps[i];
+                Self {
+                    title: app.title.clone(),
+                    cover_url: steam_cover(&app.app_id),
+                    last_played_at: app.last_played_at,
+                    playtime_minutes: app.playtime_minutes,
+                    origin: Origin::Family,
+                }
+            }
+        }
+    }
 }
 
 pub struct AskScreen {
@@ -966,7 +1018,7 @@ impl AskScreen {
         panel.into_any_element()
     }
 
-    fn render_lately(&self, rows: &[LibraryRow], cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_lately(&self, rows: Vec<RecentGame>, cx: &mut Context<Self>) -> Option<AnyElement> {
         if rows.is_empty() {
             return None;
         }
@@ -974,16 +1026,24 @@ impl AskScreen {
         let colours = &theme.colours;
         let now = seconds_now();
         let mut tiles = div().flex().flex_wrap().gap(E_4);
-        for (index, row) in rows.iter().enumerate() {
-            let game_id = row.game_id;
-            let played = format!(
-                "{} · {}",
-                age_label(row.last_played_at, now),
-                hours(row.playtime_minutes)
-            );
+        for (index, row) in rows.into_iter().enumerate() {
+            let age = age_label(row.last_played_at, now);
+            let played = match row.playtime_minutes {
+                Some(minutes) if minutes < 60 => {
+                    format!("{} · {}", age, t!("ask-minutes", minutes = minutes))
+                }
+                Some(minutes) => format!("{} · {}", age, hours(minutes)),
+                None => age,
+            };
+            let (origin, label) = match &row.origin {
+                Origin::Owned(_) => ("owned", t!("ask-lately-owned")),
+                Origin::Family => ("family", t!("ask-lately-family")),
+                Origin::Review(_) => ("review", t!("ask-lately-review")),
+            };
             tiles = tiles.child(
                 div()
                     .id(("ask-lately", index))
+                    .debug_selector(move || format!("ask-lately-{index}-{origin}"))
                     .flex()
                     .flex_col()
                     .flex_none()
@@ -996,7 +1056,13 @@ impl AskScreen {
                             .h(px(COVER_HEIGHT))
                             .rounded(theme.radius_m)
                             .overflow_hidden()
-                            .child(game_art(row, ArtworkSurface::Portrait, cx)),
+                            .child(title_art(&row.title, row.cover_url.as_deref(), cx)),
+                    )
+                    .child(
+                        div()
+                            .text_size(T_XS)
+                            .text_color(colours.text_muted)
+                            .child(label),
                     )
                     .child(
                         div()
@@ -1013,9 +1079,15 @@ impl AskScreen {
                             .text_color(colours.text_muted)
                             .child(played),
                     )
-                    .on_click(
-                        cx.listener(move |this, _, window, cx| this.open(game_id, window, cx)),
-                    ),
+                    .on_click(cx.listener(move |this, _, window, cx| match &row.origin {
+                        Origin::Owned(id) => this.open(*id, window, cx),
+                        Origin::Review(entry) => cx.emit(AskEvent::Review(entry.clone())),
+                        Origin::Family => {
+                            this.field
+                                .update(cx, |field, cx| field.set_text(row.title.clone(), cx));
+                            this.ask(row.title.clone(), cx);
+                        }
+                    })),
             );
         }
         Some(
@@ -1047,9 +1119,9 @@ impl Render for AskScreen {
         let (found, lately) = {
             let data = self.data.read(cx);
             let found = found_by_itself(&data.rows, &data.prices, &data.queue, seconds_now());
-            let lately: Vec<LibraryRow> = lately_on_steam(&data.rows)
+            let lately = lately_on_steam(&data.rows, &data.queue, &data.family_apps)
                 .into_iter()
-                .map(|at| data.rows[at].clone())
+                .map(|position| RecentGame::at(position, data))
                 .collect();
             (found, lately)
         };
@@ -1059,7 +1131,7 @@ impl Render for AskScreen {
             .clone()
             .map(|found| self.render_card(&found, cx));
         let found = self.render_found(&found, cx);
-        let lately = self.render_lately(&lately, cx);
+        let lately = self.render_lately(lately, cx);
 
         // The one region that scrolls: the card, the panel and the shelf. The
         // field stays above it. The region has no maximum width: the pieces

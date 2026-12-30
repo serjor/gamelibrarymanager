@@ -37,18 +37,45 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libsoup-3.0-dev libgtk-3-dev \
             libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libwayland-dev \
-            libfontconfig-dev libfreetype-dev libvulkan1
+            libfontconfig-dev libfreetype-dev libvulkan1 xvfb xauth
       # The version is fixed: the names of the files that the `assets` job
       # looks for come from this program.
       - name: Install cargo-packager
         run: cargo install cargo-packager --version 0.11.8 --locked
       - name: Build the application
         run: cargo build --release --locked -p gamelibrarymanager
+      # cargo-packager 0.11.8 downloads AppRun with mode 0764. The current
+      # appimagetool requires 0755. Put the same file in the cache first.
+      - name: Prepare the AppImage launcher
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          launcher="${XDG_CACHE_HOME:-$HOME/.cache}/.cargo-packager/AppImage/AppRun-x86_64"
+          curl --fail --location --retry 3 --create-dirs --output "$launcher" \
+            https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
+          echo "f30140a43a0a59e46db21bdefdf749b9e9f2c6946e92afabbacf98b8ae73fb4f  $launcher" | sha256sum --check
+          chmod 755 "$launcher"
       # The configuration is in `app/Cargo.toml`, under
       # `[package.metadata.packager]`.
       - name: Make the installers
         if: matrix.os != 'windows-latest'
+        # The strip that linuxdeploy includes cannot read .relr.dyn.
+        env:
+          NO_STRIP: "true"
         run: cargo packager --release -p gamelibrarymanager
+      - name: Check the login process in the AppImage
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          image=$(realpath dist-packages/*.AppImage)
+          cd "$(mktemp -d)"
+          "$image" --appimage-extract >/dev/null
+          if find squashfs-root -name 'libwebkit2gtk-*' -o -name 'libjavascriptcoregtk-*' -o -name 'libgio-2.*' | grep .; then
+            echo "::error::The AppImage must use the WebKitGTK and GIO of the host."
+            exit 1
+          fi
+          # A new profile and about:blank exercise WebKit without a Steam session or a network.
+          profile=$(mktemp -d)
+          timeout 30s xvfb-run -a ./squashfs-root/AppRun --login-window forget-steam "$profile" \
+            | grep -Fx '{"outcome":"forgotten"}'
       # On Windows, cargo-packager makes only the NSIS installer by default.
       # The `.msi` (WiX) must be asked for. It is asked for here and not in
       # `app/Cargo.toml`, because `formats` there applies to each system with

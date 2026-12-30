@@ -153,6 +153,6 @@ let _ = links::open(&url, cx);
   — the same idea applied outside: examine and do not assume.
 - [No store credential goes inside the binary](../connectors/credentials-outside-the-binary.md)
   — the second half of the chapter about what the application permits.
-- [A script in a store login window runs on one page and carries no logic](scripts-in-a-login-window.md)
+- [A store script runs on one page and only transfers data](scripts-in-a-login-window.md)
   — the other place where data of another person meets the application.
 - [`AGENTS.md`](../../AGENTS.md) — the index of all of the conventions.

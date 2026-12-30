@@ -27,6 +27,8 @@ fn app(app_id: &str, title: &str, owner: &str) -> FamilyApp {
     FamilyApp {
         app_id: app_id.to_owned(),
         title: title.to_owned(),
+        last_played_at: None,
+        playtime_minutes: None,
         owners: vec![FamilyOwner {
             steam_id: format!("7656119000000000{}", owner.len()),
             name: Some(owner.to_owned()),
@@ -113,6 +115,31 @@ async fn a_synchronisation_replaces_the_list_and_keeps_the_igdb_record_of_what_s
     assert_eq!(settings.refreshed_at, Some(2_000));
     assert_eq!(settings.last_error, None, "a stage that ended clears it");
     assert_eq!(settings.games, 2);
+}
+
+#[tokio::test]
+async fn the_last_play_stays_on_failure_and_leaves_with_the_loan() {
+    let db = Database::in_memory().await.unwrap();
+    let family = SteamFamilyRepository(&db);
+    family.enable().await.unwrap();
+    let played = FamilyApp {
+        last_played_at: Some(1_700_000_000),
+        playtime_minutes: Some(165),
+        ..app("10", "Loan", "Ana")
+    };
+    family
+        .replace(&member(), std::slice::from_ref(&played), at(1_700_000_010))
+        .await
+        .unwrap();
+    family.record_error("No reply").await.unwrap();
+    assert_eq!(family.apps().await.unwrap(), [played]);
+    assert!(GameRepository(&db).all().await.unwrap().is_empty());
+
+    family
+        .replace(&member(), &[], at(1_700_000_020))
+        .await
+        .unwrap();
+    assert!(family.apps().await.unwrap().is_empty());
 }
 
 #[tokio::test]

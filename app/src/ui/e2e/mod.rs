@@ -238,6 +238,66 @@ fn the_question_answers_from_the_library_and_opens_the_record(cx: &mut TestAppCo
 }
 
 #[gpui::test]
+fn recent_steam_games_open_the_loan_the_review_or_the_record(cx: &mut TestAppContext) {
+    use connectors::steam::family::parse_shared_apps;
+    use storage::repositories::SteamFamilyRepository;
+
+    let mut e2e = E2e::start(cx, |db| async move {
+        let account = steam_account(&db).await;
+        steam_library(&db, account, &[owned("1", "Celeste", &[])]).await;
+        // The first app already has a record. The demo has no match.
+        let copies = connectors::steam::parse_owned(
+            r#"{"response":{"games":[
+                {"appid":1,"name":"Celeste","rtime_last_played":1500000000},
+                {"appid":2,"name":"Demo","rtime_last_played":1600000000,"playtime_forever":165}
+            ]}}"#,
+            account,
+        )
+        .unwrap();
+        StoreEntryRepository(&db)
+            .upsert_many(&copies)
+            .await
+            .unwrap();
+
+        let reply = include_str!(
+            "../../../../crates/connectors/tests/fixtures/steam_family_shared_apps.b64"
+        );
+        let apps = parse_shared_apps(reply.trim(), 76561197960287930).expect("family reply");
+        let family = SteamFamilyRepository(&db);
+        family.enable().await.unwrap();
+        let group = domain::FamilyGroup::Member("1234567890123456789".to_owned());
+        family
+            .replace(&group, &apps, time::OffsetDateTime::now_utc())
+            .await
+            .unwrap();
+        family.record_error("Steam did not answer").await.unwrap();
+    });
+
+    // A failed refresh keeps the last good plays. No loan creates a copy.
+    assert_eq!(e2e.data(|data| data.rows.len()), 1);
+    e2e.click("ask-lately-2-owned");
+    assert!(e2e.app(|view, cx| view.record_open(cx)));
+    e2e.click("close-record");
+    e2e.click("ask-lately-0-family");
+    e2e.wait_to_draw("ask-verdict-borrow");
+    assert!(e2e.drew("ask-family-page"));
+    e2e.press("escape");
+    e2e.click("ask-lately-1-review");
+    assert_eq!(e2e.app(|view, _| view.tab()), Tab::Review);
+    let pending = e2e
+        .block_on(StoreEntryRepository(&e2e.db).unlinked())
+        .unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].title, "Demo");
+    let settings = e2e
+        .block_on(SteamFamilyRepository(&e2e.db).settings())
+        .unwrap()
+        .unwrap();
+    assert_eq!(settings.games, 3);
+    assert!(settings.last_error.is_some());
+}
+
+#[gpui::test]
 fn what_i_have_saves_a_bulk_status_and_opens_a_record_from_each_view(cx: &mut TestAppContext) {
     let mut e2e = E2e::start(cx, |db| async move {
         let account = steam_account(&db).await;

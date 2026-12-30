@@ -78,6 +78,17 @@ Before you write code, read also:
 
 The plans up to `0013` are done. The decisions of all of them are closed.
 
+On 2026-12-30 the owner approved one change to plan `0010`. The Steam store
+no longer gives a token on the old page. The isolated window now makes the
+two Steam Family requests on the family management page. The cookies stay
+in the web view. The window returns only family data. The password page
+still runs no script of this project.
+
+On the same date the owner extended decision 25 of plan `0012`. "Lately
+on Steam" shows the five most recent plays from owned Steam records, live
+owned copies in Review and the Steam Family cache. Identify the source on
+each tile. A loan or a copy in Review does not create a record.
+
 ## Conventions
 
 ### `docs/connectors/` — the stores
@@ -115,7 +126,7 @@ The plans up to `0013` are done. The decisions of all of them are closed.
 | [Old data refreshes itself, one operation at a time](docs/shell/old-data-refreshes-itself-one-operation-at-a-time.md) | At the start and each hour: the synchronisation, its matching, the prices, then Luna, each with its own guard, one attempt for each period, no window that opens by itself, and one switch. |
 | [Every address that the interface opens goes through an allow-list](docs/shell/links-go-through-an-allow-list.md) | `ui::links::open` opens exact pages and page prefixes that end after a path, and nothing else. Data of another person does not decide what the system opens, and a refusal is said. |
 | [What the web view needs from the environment goes in `main.rs`](docs/shell/prepare-the-webview-before-gtk-starts.md) | Before GTK starts and before the branch to the login window, behind a platform `cfg` and with respect for what the environment already gives. In a development script it corrects only the machine of the programmer. |
-| [A script in a store login window runs on one page and carries no logic](docs/shell/scripts-in-a-login-window.md) | You read the page of a store only where it gives the code, with no logic inside the script and with no command given to it. |
+| [A store script runs on one page and only transfers data](docs/shell/scripts-in-a-login-window.md) | Read only the Epic code page or the Steam family page. Rust selects the requests and checks the answers. The page has no command to call. |
 | [A long pass saves as it goes, and a provider that cuts it off is a result](docs/shell/long-passes-save-in-batches.md) | Write in batches, stop where the provider stops you and lose nothing from before, and say why. A failure of the database does go up. |
 | [A long operation takes a guard, and the guard clears the cancel flag](docs/shell/one-long-operation-at-a-time.md) | One long operation at a time, and the second one is told that the application is busy. A command that goes away leaves no cancel behind, because the guard and not the command clears the flag. |
 

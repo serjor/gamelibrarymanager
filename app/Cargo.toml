@@ -68,3 +68,15 @@ icons = [
 # The login windows of the stores use the web view of the system.
 [package.metadata.packager.deb]
 depends = ["libwebkit2gtk-4.1-0", "libgtk-3-0", "libxkbcommon0", "libxkbcommon-x11-0", "libvulkan1"]
+
+# WebKitGTK starts matching helper programs at paths set by the distribution.
+# Use the host engine and its modules together. On 2026-12-30 the Ubuntu
+# engine could not start WebKitNetworkProcess on CachyOS. Keeping Ubuntu GIO
+# with the host engine also prevented GIO from loading its TLS module.
+[package.metadata.packager.appimage]
+excluded-libraries = [
+    "libwebkit2gtk-*", "libjavascriptcoregtk-*", "libsoup-*",
+    "libgio-*", "libglib-*", "libgobject-*", "libgmodule-*", "libpcre2-*",
+    "libgtk-*", "libgdk-*", "libgdk_pixbuf-*", "libglycin-*",
+    "libgst*", "libwayland-*",
+]

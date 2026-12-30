@@ -1217,6 +1217,9 @@ mod tests {
     /// queue.
     fn tie() -> ReviewItem {
         ReviewItem {
+            store_app_id: String::new(),
+            last_played_at: None,
+            playtime_minutes: None,
             store_entry_id: "11111111-1111-7111-8111-111111111111".to_owned(),
             store: "steam",
             title: "LIMBO".to_owned(),
@@ -1238,6 +1241,9 @@ mod tests {
     /// selected.
     fn clear() -> ReviewItem {
         ReviewItem {
+            store_app_id: String::new(),
+            last_played_at: None,
+            playtime_minutes: None,
             store_entry_id: "22222222-2222-7222-8222-222222222222".to_owned(),
             store: "gog",
             title: "Another game".to_owned(),

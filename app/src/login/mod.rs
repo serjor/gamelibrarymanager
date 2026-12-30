@@ -29,7 +29,7 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use connectors::steam::StoreToken;
+use connectors::steam::FamilyLibrary;
 use domain::{AuthContext, ClientCredentials, StoreAccount, StoreAccountId, StoreId};
 use serde::{Deserialize, Serialize};
 use storage::repositories::{SteamFamilyRepository, SteamFamilySettings, StoreAccountRepository};
@@ -38,7 +38,7 @@ use tokio::io::AsyncReadExt;
 
 use crate::commands::{ProgressFn, WindowProgress};
 use crate::error::AppError;
-use crate::family::{self, FamilyOutcome, FamilyTokenSource};
+use crate::family::{self, FamilyOutcome, FamilySource};
 use crate::state::{AppState, credential_key};
 
 /// The first argument that turns this program into a login window.
@@ -62,13 +62,8 @@ pub enum WindowRequest {
     Gog { client_id: String },
     /// The sign in of Epic. The code comes in the body of one page.
     Epic { client_id: String },
-    /// The token of the Steam store. The window stays hidden when the store
-    /// already has a session.
-    SteamToken,
-    /// The token of the Steam store, for a synchronisation that started by
-    /// itself: the window never becomes visible, and a store with no session
-    /// answers [`WindowOutcome::SignedOut`].
-    SteamTokenQuiet,
+    /// The connected Steam ID is public. A quiet read must never show the sign in.
+    SteamFamily { steam_id: u64, quiet: bool },
     /// Removes the cookies of Steam from the web view, and only those.
     ForgetSteam,
 }
@@ -85,8 +80,14 @@ impl WindowRequest {
         match self {
             Self::Gog { client_id } => vec!["gog".to_owned(), dir, client_id.clone()],
             Self::Epic { client_id } => vec!["epic".to_owned(), dir, client_id.clone()],
-            Self::SteamToken => vec!["steam-token".to_owned(), dir],
-            Self::SteamTokenQuiet => vec!["steam-token-quiet".to_owned(), dir],
+            Self::SteamFamily { steam_id, quiet } => {
+                let mode = if *quiet {
+                    "steam-family-quiet"
+                } else {
+                    "steam-family"
+                };
+                vec![mode.to_owned(), dir, steam_id.to_string()]
+            }
             Self::ForgetSteam => vec!["forget-steam".to_owned(), dir],
         }
     }
@@ -102,8 +103,10 @@ impl WindowRequest {
             "epic" => Self::Epic {
                 client_id: args.get(2)?.clone(),
             },
-            "steam-token" => Self::SteamToken,
-            "steam-token-quiet" => Self::SteamTokenQuiet,
+            "steam-family" | "steam-family-quiet" => Self::SteamFamily {
+                steam_id: args.get(2)?.parse().ok()?,
+                quiet: kind == "steam-family-quiet",
+            },
             "forget-steam" => Self::ForgetSteam,
             _ => return None,
         };
@@ -138,16 +141,18 @@ pub enum WindowOutcome {
     Code {
         code: String,
     },
-    Token {
-        token: String,
-        steam_id: Option<String>,
-        expires_at: Option<i64>,
+    Family {
+        library: FamilyLibrary,
     },
+    OtherAccount {
+        steam_id: String,
+    },
+    Refused,
     /// The page said something that this program does not understand.
     Unreadable,
     /// The user closed the window.
     Closed,
-    /// The hidden window did not get to the page of the token in time.
+    /// The hidden window did not get the family in time.
     TimedOut,
     /// The cookies of Steam are gone.
     Forgotten,
@@ -163,13 +168,14 @@ pub enum WindowOutcome {
     Cancelled,
 }
 
-// A code and a token open an account: they must not appear in a log by
-// accident.
+// Keep sign-in codes and private family data out of logs.
 impl std::fmt::Debug for WindowOutcome {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let name = match self {
             Self::Code { .. } => "Code(…)",
-            Self::Token { .. } => "Token(…)",
+            Self::Family { .. } => "Family(…)",
+            Self::OtherAccount { .. } => "OtherAccount(…)",
+            Self::Refused => "Refused",
             Self::Unreadable => "Unreadable",
             Self::Closed => "Closed",
             Self::TimedOut => "TimedOut",
@@ -335,59 +341,37 @@ async fn connect_with_code(
     Ok(id)
 }
 
-/// The token of the store from a window of its own.
-pub struct WindowTokens<'a> {
+/// The automatic refresh keeps the window hidden even when Steam asks for a sign in.
+pub struct FamilyWindow<'a> {
     pub state: &'a AppState,
+    pub quiet: bool,
 }
 
 #[async_trait]
-impl FamilyTokenSource for WindowTokens<'_> {
-    async fn token(&self) -> Result<Option<StoreToken>, AppError> {
-        let outcome = open_window(self.state.data_dir(), &WindowRequest::SteamToken, || {
+impl FamilySource for FamilyWindow<'_> {
+    async fn read(&self, steam_id: &str) -> Result<Option<FamilyLibrary>, AppError> {
+        let request = WindowRequest::SteamFamily {
+            steam_id: steam_id
+                .parse()
+                .map_err(|_| AppError::Message(t!("error-family-no-account")))?,
+            quiet: self.quiet,
+        };
+        let outcome = open_window(self.state.data_dir(), &request, || {
             self.state.operation_cancelled()
         })
         .await?;
-        token_from_outcome(outcome)
+        family_from_outcome(outcome)
     }
 }
 
-/// The token of the store from a window that never shows itself: for a
-/// synchronisation that started by itself. A window that opens by itself at
-/// the start of the application is a surprise, and a login page that appears
-/// with no action of the user teaches the user to type a password where he
-/// did not expect one.
-pub struct QuietTokens<'a> {
-    pub state: &'a AppState,
-}
-
-#[async_trait]
-impl FamilyTokenSource for QuietTokens<'_> {
-    async fn token(&self) -> Result<Option<StoreToken>, AppError> {
-        let outcome = open_window(
-            self.state.data_dir(),
-            &WindowRequest::SteamTokenQuiet,
-            || self.state.operation_cancelled(),
-        )
-        .await?;
-        token_from_outcome(outcome)
-    }
-}
-
-/// What the family does with each end of the window.
-///
-/// A closed window is a decision of the user and not a failure: the stores
-/// are already synchronised, and the family keeps the marks of its last read.
-pub fn token_from_outcome(outcome: WindowOutcome) -> Result<Option<StoreToken>, AppError> {
+pub fn family_from_outcome(outcome: WindowOutcome) -> Result<Option<FamilyLibrary>, AppError> {
     match outcome {
-        WindowOutcome::Token {
-            token,
-            steam_id,
-            expires_at,
-        } => Ok(Some(StoreToken {
-            token,
-            steam_id,
-            expires_at,
-        })),
+        WindowOutcome::Family { library } => Ok(Some(library)),
+        WindowOutcome::OtherAccount { steam_id } => Err(AppError::Message(t!(
+            "error-family-other-account",
+            account = steam_id
+        ))),
+        WindowOutcome::Refused => Err(AppError::Message(t!("error-family-refused"))),
         WindowOutcome::Closed => Ok(None),
         WindowOutcome::SignedOut => Err(AppError::Message(t!("login-steam-signed-out"))),
         WindowOutcome::TimedOut => Err(AppError::Message(t!("login-steam-timed-out"))),
@@ -396,7 +380,7 @@ pub fn token_from_outcome(outcome: WindowOutcome) -> Result<Option<StoreToken>, 
             Err(AppError::Message(t!("login-steam-failed", reason = reason)))
         }
         WindowOutcome::Unreadable | WindowOutcome::Code { .. } | WindowOutcome::Forgotten => {
-            Err(AppError::Message(t!("login-steam-no-token")))
+            Err(AppError::Message(t!("login-steam-unreadable")))
         }
     }
 }
@@ -422,13 +406,16 @@ pub async fn enable_steam_family(
 ) -> Result<FamilyOutcome, AppError> {
     let _guard = state.try_begin().ok_or(AppError::Busy)?;
     let secrets = state.secrets().await?;
-    let tokens = WindowTokens { state };
+    let source = FamilyWindow {
+        state,
+        quiet: false,
+    };
     let progress = WindowProgress { report, state };
     family::enable(
         &state.db,
         secrets.as_ref(),
         &state.steam,
-        &tokens,
+        &source,
         &progress,
     )
     .await
@@ -478,8 +465,14 @@ mod tests {
             WindowRequest::Epic {
                 client_id: "34a".to_owned(),
             },
-            WindowRequest::SteamToken,
-            WindowRequest::SteamTokenQuiet,
+            WindowRequest::SteamFamily {
+                steam_id: 123,
+                quiet: false,
+            },
+            WindowRequest::SteamFamily {
+                steam_id: 123,
+                quiet: true,
+            },
             WindowRequest::ForgetSteam,
         ] {
             let args = request.args(dir);
@@ -506,7 +499,11 @@ mod tests {
         );
 
         // With no language, the arguments are the request as they are.
-        let plain = WindowRequest::SteamToken.args(dir);
+        let plain = WindowRequest::SteamFamily {
+            steam_id: 123,
+            quiet: false,
+        }
+        .args(dir);
         assert_eq!(split_language(&plain), (None, plain.as_slice()));
     }
 
@@ -548,8 +545,12 @@ mod tests {
     fn the_quiet_request_and_its_answer_have_their_words() {
         let dir = Path::new("/data/webview");
         assert_eq!(
-            WindowRequest::SteamTokenQuiet.args(dir),
-            ["steam-token-quiet", "/data/webview"]
+            WindowRequest::SteamFamily {
+                steam_id: 123,
+                quiet: true
+            }
+            .args(dir),
+            ["steam-family-quiet", "/data/webview", "123"]
         );
         assert_eq!(
             parse_outcome("{\"outcome\":\"signed_out\"}\n"),
@@ -559,7 +560,7 @@ mod tests {
 
     #[test]
     fn a_signed_out_quiet_window_is_a_reason_and_not_a_window() {
-        let Err(reason) = token_from_outcome(WindowOutcome::SignedOut) else {
+        let Err(reason) = family_from_outcome(WindowOutcome::SignedOut) else {
             panic!("an expired session is a reason of the stage");
         };
         let reason = reason.to_string();
@@ -569,10 +570,10 @@ mod tests {
 
     #[test]
     fn a_closed_window_is_a_decision_and_not_an_error() {
-        assert_eq!(token_from_outcome(WindowOutcome::Closed).unwrap(), None);
-        assert!(token_from_outcome(WindowOutcome::TimedOut).is_err());
-        assert!(token_from_outcome(WindowOutcome::Unreadable).is_err());
-        assert!(token_from_outcome(WindowOutcome::Cancelled).is_err());
+        assert_eq!(family_from_outcome(WindowOutcome::Closed).unwrap(), None);
+        assert!(family_from_outcome(WindowOutcome::TimedOut).is_err());
+        assert!(family_from_outcome(WindowOutcome::Unreadable).is_err());
+        assert!(family_from_outcome(WindowOutcome::Cancelled).is_err());
     }
 
     #[test]
@@ -580,12 +581,10 @@ mod tests {
         let code = WindowOutcome::Code {
             code: "SECRET".to_owned(),
         };
-        let token = WindowOutcome::Token {
-            token: "SECRET".to_owned(),
-            steam_id: None,
-            expires_at: None,
+        let account = WindowOutcome::OtherAccount {
+            steam_id: "SECRET".to_owned(),
         };
         assert!(!format!("{code:?}").contains("SECRET"));
-        assert!(!format!("{token:?}").contains("SECRET"));
+        assert!(!format!("{account:?}").contains("SECRET"));
     }
 }

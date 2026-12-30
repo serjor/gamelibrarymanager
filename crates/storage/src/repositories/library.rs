@@ -169,7 +169,7 @@ async fn mark_family(db: &Database, rows: &mut [LibraryRow]) -> Result<()> {
     // With no settings the `LEFT JOIN` gives no row, and with settings and an
     // empty list it gives one row with no appid.
     let list = sqlx::query(
-        "SELECT a.app_id, a.title, a.owners, a.igdb_id
+        "SELECT a.app_id, a.title, a.owners, a.igdb_id, a.last_played_at, a.playtime_minutes
            FROM steam_family f
            LEFT JOIN steam_family_app a
           ORDER BY a.title, a.app_id",

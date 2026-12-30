@@ -65,6 +65,15 @@ pub fn artwork_source(row: &LibraryRow, surface: ArtworkSurface) -> Option<&str>
     source.as_deref().filter(|url| !url.is_empty())
 }
 
+/// A copy without a record has no IGDB cover. Use Steam's portrait artwork
+/// when available. The image loader supplies the usual monogram on failure.
+pub fn steam_cover(app_id: &str) -> Option<String> {
+    let id = app_id.parse::<u32>().ok()?;
+    Some(format!(
+        "https://cdn.cloudflare.steamstatic.com/steam/apps/{id}/library_600x900.jpg"
+    ))
+}
+
 /// The artwork that belongs to a record: its image, or the fallback from its
 /// title.
 pub fn artwork(row: &LibraryRow, surface: ArtworkSurface) -> Artwork<'_> {

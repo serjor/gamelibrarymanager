@@ -109,8 +109,8 @@ impl SteamFamilyRepository<'_> {
                 value: format!("{:?}", app.owners),
             })?;
             sqlx::query(
-                "INSERT INTO steam_family_app (app_id, title, owners, igdb_id, captured_at)
-                 VALUES (?, ?, ?, ?, ?)
+                "INSERT INTO steam_family_app (app_id, title, owners, igdb_id, captured_at, last_played_at, playtime_minutes)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT (app_id) DO NOTHING",
             )
             .bind(&app.app_id)
@@ -118,6 +118,8 @@ impl SteamFamilyRepository<'_> {
             .bind(owners)
             .bind(app.igdb_id.or_else(|| known.get(&app.app_id).copied()))
             .bind(now)
+            .bind(app.last_played_at)
+            .bind(app.playtime_minutes)
             .execute(&mut *tx)
             .await?;
         }
@@ -152,7 +154,7 @@ impl SteamFamilyRepository<'_> {
     /// The list of the last stage that ended, in the order of the titles.
     pub async fn apps(&self) -> Result<Vec<FamilyApp>> {
         sqlx::query(
-            "SELECT app_id, title, owners, igdb_id FROM steam_family_app
+            "SELECT app_id, title, owners, igdb_id, last_played_at, playtime_minutes FROM steam_family_app
               ORDER BY title, app_id",
         )
         .fetch_all(self.0.pool())
@@ -203,6 +205,8 @@ pub(crate) fn app_from_row(row: &SqliteRow) -> Result<FamilyApp> {
         app_id: row.get("app_id"),
         title: row.get("title"),
         owners,
+        last_played_at: row.get("last_played_at"),
+        playtime_minutes: row.get("playtime_minutes"),
         igdb_id: row.get("igdb_id"),
     })
 }

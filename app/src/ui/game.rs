@@ -11,7 +11,7 @@ use crate::ui::artwork::{Art, art};
 use crate::ui::data::Data;
 use crate::ui::links;
 use crate::ui::theme::{E_2, T_L, T_XS, theme};
-use crate::view::artwork::{Artwork, ArtworkPattern, ArtworkSurface, artwork, monogram};
+use crate::view::artwork::{ArtworkPattern, ArtworkSurface, artwork_source, monogram};
 
 /// The art of a game, which fills the box that the caller gives it.
 ///
@@ -21,18 +21,19 @@ use crate::view::artwork::{Artwork, ArtworkPattern, ArtworkSurface, artwork, mon
 /// and the title decides the pattern: the same game has the same colour on
 /// each screen.
 pub fn game_art(row: &LibraryRow, surface: ArtworkSurface, cx: &mut App) -> Div {
+    title_art(&row.title, artwork_source(row, surface), cx)
+}
+
+/// The same artwork and fallback for games without a library record.
+pub fn title_art(title: &str, source: Option<&str>, cx: &mut App) -> Div {
     let frame = div().size_full().overflow_hidden();
-    let source = match artwork(row, surface) {
-        Artwork::Image(url) => Some(url.to_owned()),
-        Artwork::Fallback { .. } => None,
-    };
-    match source.map(|url| art(&url, cx)) {
+    match source.map(|url| art(url, cx)) {
         Some(Art::Ready(image)) => frame.child(img(image).size_full().object_fit(ObjectFit::Cover)),
         Some(Art::Loading) => frame.bg(theme(cx).colours.placeholder),
         Some(Art::Failed) | None => {
             let theme = theme(cx);
             let colours = &theme.colours;
-            let pattern = match crate::view::artwork::artwork_variant(&row.title) {
+            let pattern = match crate::view::artwork::artwork_variant(title) {
                 ArtworkPattern::A => colours.art_pattern_a,
                 ArtworkPattern::B => colours.art_pattern_b,
                 ArtworkPattern::C => colours.art_pattern_c,
@@ -49,7 +50,7 @@ pub fn game_art(row: &LibraryRow, surface: ArtworkSurface, cx: &mut App) -> Div 
                         .font_weight(FontWeight::BOLD)
                         .text_size(T_L)
                         .text_color(colours.text)
-                        .child(monogram(&row.title)),
+                        .child(monogram(title)),
                 )
         }
     }

@@ -297,7 +297,7 @@ login-steam-signed-out = the Steam store session expired: press Synchronise in U
 login-steam-timed-out = the Steam store did not answer in 30 seconds: the family was not updated
 login-steam-cancelled = the synchronisation was cancelled before the family
 login-steam-failed = could not open the Steam store: { $reason }
-login-steam-no-token = Steam opened the page of the store token but gave back no token. Try again; if this occurs again, Steam has changed the page and the family needs an update.
+login-steam-unreadable = Steam did not return valid family data. Try synchronising again.
 login-forget-failed = could not remove the session of Steam: { $reason }
 # $answer is the name of what the window answered, for a report of a fault.
 login-forget-unexpected = could not remove the session of Steam: the window answered { $answer }
@@ -334,4 +334,3 @@ error-family-switched-off = the family was switched off during the synchronisati
 error-family-connector-off = the Steam connector is switched off: the family was not updated
 error-family-no-account = connect a Steam account to read its family
 error-family-refused = Steam did not accept the store session: switch the family off and on in Utilities to sign in again
-error-family-other = the Steam family: { $error }

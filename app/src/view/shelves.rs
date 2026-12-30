@@ -1,111 +1,169 @@
-//! The shelf "Lately on Steam" of the home, pure and out of the interface.
-//!
-//! It is the one shelf that plan 0012 kept of the screen that proposed what to
-//! play: five covers from the last time played that Steam publishes, with no
-//! status in the rule. The home must not depend on data that the user writes.
+//! The last five games played on Steam, including loans and copies that
+//! still need review. A place on this shelf never creates a library record.
 
-use std::cmp::Ordering;
+use std::collections::HashSet;
 
+use domain::{EntryKind, FamilyApp};
 use storage::repositories::LibraryRow;
 
 use super::text::compare_titles;
+use crate::commands::ReviewItem;
 
-/// A live owned copy is necessary: a wished-for or removed record is not
-/// playable.
-fn has_live_copy(row: &LibraryRow) -> bool {
-    !row.owned_stores.is_empty()
-}
-
-fn by_title(a: &LibraryRow, b: &LibraryRow) -> Ordering {
-    compare_titles(&a.sort_title, &b.sort_title)
-}
-
-/// The most recent first, and the games that publish no date last.
-///
-/// Only Steam publishes the last time played, thus a GOG game comes here with
-/// no date even if you played it yesterday. It goes last, which is what you
-/// can declare; to hold it as "never played" would be to invent data.
-fn by_last_played(a: &LibraryRow, b: &LibraryRow) -> Ordering {
-    match (a.last_played_at, b.last_played_at) {
-        (None, None) => by_title(a, b),
-        (None, Some(_)) => Ordering::Greater,
-        (Some(_), None) => Ordering::Less,
-        (Some(a), Some(b)) => b.cmp(&a),
-    }
-}
-
-/// How many covers the shelf "Lately on Steam" of the home shows.
 pub const LATELY: usize = 5;
 
-/// The shelf "Lately on Steam" of the home: the records with a live owned copy
-/// and a last time played, the most recent first, [`LATELY`] at most.
-///
-/// No status is in the rule: the home must not depend on data that the user
-/// writes. Only Steam publishes the last time played, thus a game of GOG or of
-/// Epic is not on it, and a record with no live copy is not on it either (see
-/// `docs/ui/record-with-no-live-copy.md`).
-pub fn lately_on_steam(rows: &[LibraryRow]) -> Vec<usize> {
-    let mut found = select(rows, |row| row.last_played_at.is_some(), by_last_played);
-    found.truncate(LATELY);
-    found
+/// A position in one of the three lists, as for the suggestions of the question.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Recent {
+    Owned(usize),
+    Review(usize),
+    Family(usize),
 }
 
-/// The positions of the owned rows that pass `keep`, in the order of `order`.
-fn select(
+/// Sort all three lists together before taking five. Use app IDs for
+/// duplicates. A demo and the full game can have almost the same name.
+pub fn lately_on_steam(
     rows: &[LibraryRow],
-    keep: impl Fn(&LibraryRow) -> bool,
-    order: impl Fn(&LibraryRow, &LibraryRow) -> Ordering,
-) -> Vec<usize> {
-    let mut found: Vec<usize> = rows
-        .iter()
-        .enumerate()
-        .filter(|(_, row)| has_live_copy(row) && keep(row))
-        .map(|(at, _)| at)
-        .collect();
-    found.sort_by(|&a, &b| order(&rows[a], &rows[b]));
-    found
+    queue: &[ReviewItem],
+    family: &[FamilyApp],
+) -> Vec<Recent> {
+    let mut plays = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        if let Some(at) = row.last_played_at.filter(|&t| t > 0)
+            && row.owned_stores.iter().any(|store| store == "steam")
+        {
+            plays.push((
+                at,
+                row.title.as_str(),
+                row.steam_app_ids.as_slice(),
+                Recent::Owned(i),
+            ));
+        }
+    }
+    for (i, item) in queue.iter().enumerate() {
+        if item.store == "steam"
+            && item.kind == EntryKind::Owned
+            && let Some(at) = item.last_played_at.filter(|&t| t > 0)
+        {
+            plays.push((
+                at,
+                item.title.as_str(),
+                std::slice::from_ref(&item.store_app_id),
+                Recent::Review(i),
+            ));
+        }
+    }
+    for (i, app) in family.iter().enumerate() {
+        if let Some(at) = app.last_played_at.filter(|&t| t > 0) {
+            plays.push((
+                at,
+                app.title.as_str(),
+                std::slice::from_ref(&app.app_id),
+                Recent::Family(i),
+            ));
+        }
+    }
+    plays.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| compare_titles(a.1, b.1)));
+
+    let mut seen = HashSet::new();
+    plays
+        .into_iter()
+        .filter_map(|(_, _, ids, position)| {
+            if ids.iter().any(|id| seen.contains(id)) {
+                return None;
+            }
+            seen.extend(ids);
+            Some(position)
+        })
+        .take(LATELY)
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::view::fixtures::{row, titles, wished};
+    use crate::view::fixtures::{family_app, queued, row, wished};
 
-    #[test]
-    fn lately_on_steam_puts_the_most_recent_first_and_leaves_out_gog() {
-        let played = |title: &str, at: i64| LibraryRow {
+    fn played(title: &str, at: i64) -> LibraryRow {
+        LibraryRow {
             last_played_at: Some(at),
             ..row(title)
-        };
-        let gog = LibraryRow {
-            owned_stores: vec!["gog".to_owned()],
-            ..row("Only on GOG")
-        };
-        let mut rows = vec![gog, played("Old", 10), played("New", 30)];
-        rows.extend((0..5).map(|i| played(&format!("Middle {i}"), 20 - i)));
+        }
+    }
 
-        let shelf = lately_on_steam(&rows);
-
-        assert_eq!(shelf.len(), LATELY);
+    #[test]
+    fn all_three_sources_compete_for_the_same_five_places() {
+        let rows: Vec<_> = (1..=5).map(|i| played(&format!("Owned {i}"), i)).collect();
+        let demo = ReviewItem {
+            store_app_id: "10".to_owned(),
+            last_played_at: Some(6),
+            playtime_minutes: Some(165),
+            ..queued("Demo", "steam", EntryKind::Owned)
+        };
+        let loan = FamilyApp {
+            last_played_at: Some(7),
+            playtime_minutes: Some(5052),
+            ..family_app("20", "Loan", "Ana", None)
+        };
+        let shelf = lately_on_steam(&rows, &[demo], &[loan]);
         assert_eq!(
-            titles(&rows, &shelf),
-            ["New", "Middle 0", "Middle 1", "Middle 2", "Middle 3"]
+            shelf,
+            [
+                Recent::Family(0),
+                Recent::Review(0),
+                Recent::Owned(4),
+                Recent::Owned(3),
+                Recent::Owned(2)
+            ]
         );
     }
 
     #[test]
-    fn a_wished_or_gone_record_is_not_on_lately() {
-        let wished_one = LibraryRow {
-            last_played_at: Some(30),
-            ..wished("Wished")
+    fn the_latest_play_of_an_app_counts_once_even_if_the_title_changed() {
+        let game = LibraryRow {
+            steam_app_ids: vec!["10".to_owned()],
+            ..played("Game", 30)
         };
-        let gone = LibraryRow {
-            owned_stores: Vec::new(),
+        let loan = FamilyApp {
+            last_played_at: Some(10),
+            ..family_app("10", "Old name", "Ana", None)
+        };
+        let other = FamilyApp {
             last_played_at: Some(20),
-            ..row("Gone")
+            ..family_app("20", "Game", "Luis", None)
         };
-        let rows = [wished_one, gone];
+        let shelf = lately_on_steam(&[game], &[], &[loan, other]);
+        assert_eq!(shelf, [Recent::Owned(0), Recent::Family(1)]);
+    }
 
-        assert!(lately_on_steam(&rows).is_empty());
+    #[test]
+    fn a_wish_a_removed_copy_or_a_missing_play_date_cannot_enter_the_shelf() {
+        let rows = [
+            LibraryRow {
+                last_played_at: Some(30),
+                ..wished("Wished")
+            },
+            LibraryRow {
+                owned_stores: Vec::new(),
+                ..played("Gone", 20)
+            },
+            LibraryRow {
+                owned_stores: vec!["gog".to_owned()],
+                ..played("GOG", 30)
+            },
+            played("Never", 0),
+        ];
+        let queue = [
+            ReviewItem {
+                last_played_at: Some(40),
+                ..queued("Wanted", "steam", EntryKind::Wishlist)
+            },
+            ReviewItem {
+                last_played_at: Some(50),
+                ..queued("Other", "epic", EntryKind::Owned)
+            },
+        ];
+        assert!(
+            lately_on_steam(&rows, &queue, &[family_app("1", "Unplayed", "Ana", None)]).is_empty()
+        );
     }
 }
